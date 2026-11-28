@@ -149,7 +149,9 @@ class IcebergSink(OwnsConnection, _IcebergMutateMixin):
                 "IcebergSink requires pyarrow. Install it with: pip install pyarrow"
             ) from exc
 
-        arrow_batch: pa.Table = con.execute(f"SELECT * FROM {view_name}").arrow()
+        arrow_batch: pa.Table = con.execute(
+            f"SELECT * FROM {view_name}"
+        ).to_arrow_table()
         if not isinstance(arrow_batch, pa.Table):
             arrow_batch = arrow_batch.read_all()
         iceberg_table = self._catalog.load_table(f"{self._namespace}.{table_name}")

@@ -234,7 +234,7 @@ Use this for storing daily metric values compactly as a single array per month â
 
 1. Reads source with a value column and a date context
 2. Computes `day_offset = (target_date - month_start).days`
-3. Uses DuckDB `list_transform(range(31), i -> CASE WHEN i = offset THEN value ELSE 0.0 END)` to build the array entirely in SQL
+3. Uses DuckDB `list_transform(range(31), lambda i: CASE WHEN i = offset THEN value ELSE 0.0 END)` to build the array entirely in SQL
 
 ### Parameters
 
