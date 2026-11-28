@@ -43,7 +43,7 @@ def _sql_to_nw(source, con: duckdb.DuckDBPyConnection):
     from sqldim.sources import coerce_source
 
     sql = coerce_source(source).as_sql(con)
-    arrow = con.execute(sql).arrow()
+    arrow = con.execute(sql).to_arrow_table()
     return nw.from_arrow(arrow, backend="pandas")
 
 
@@ -51,7 +51,7 @@ def _read_nw(table: str, con: duckdb.DuckDBPyConnection):
     """Read a DuckDB in-memory table and return it as a Narwhals DataFrame."""
     import narwhals as nw
 
-    arrow = con.execute(f"SELECT * FROM {table}").arrow()
+    arrow = con.execute(f"SELECT * FROM {table}").to_arrow_table()
     return nw.from_arrow(arrow, backend="pandas")
 
 

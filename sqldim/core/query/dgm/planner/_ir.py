@@ -146,7 +146,7 @@ def _reserved_words() -> frozenset[str]:
     """DuckDB's reserved keywords, which cannot be unquoted identifiers."""
     import duckdb
 
-    rows = duckdb.sql(
+    rows = duckdb.execute(
         "SELECT keyword_name FROM duckdb_keywords() WHERE keyword_category = 'reserved'"
     ).fetchall()
     return frozenset(str(r[0]).upper() for r in rows)

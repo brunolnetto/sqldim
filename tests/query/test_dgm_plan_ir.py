@@ -264,7 +264,7 @@ def database_with(relations: set[str]) -> duckdb.DuckDBPyConnection:
 def referenced_tables(sql: str) -> set[str]:
     """Every BASE_TABLE reference DuckDB's parser finds in *sql*."""
     tree = json.loads(
-        duckdb.sql("SELECT json_serialize_sql(?)", params=[sql]).fetchone()[0]  # type: ignore[index]
+        duckdb.execute("SELECT json_serialize_sql(?)", [sql]).fetchall()[0][0]
     )
     assert tree["error"] is False, tree
     found: set[str] = set()
