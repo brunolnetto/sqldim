@@ -41,6 +41,7 @@ from sqldim.core.query.dgm.nl.supervisor._auth import (
     AuthContext,
     DataAccess,
     DatasetOpener,
+    thread_key,
 )
 from sqldim.core.query.dgm.nl.supervisor._planner import (
     KeywordDemoPlanner,
@@ -692,7 +693,11 @@ def run_supervisor(
             utterance=utterance, conversation_history=list(history or [])
         ).model_dump(),
         config={
-            "configurable": {"thread_id": f"{runtime.auth.tenant_id}:{thread_id}"},
+            "configurable": {
+                "thread_id": thread_key(
+                    "dgm.supervisor", runtime.auth.tenant_id, thread_id
+                )
+            },
             "recursion_limit": 200,
         },
     )

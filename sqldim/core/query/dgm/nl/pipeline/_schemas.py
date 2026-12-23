@@ -210,6 +210,7 @@ class OptionSet(_Contract):
     version: int = Field(ge=1)
     kind: Literal["candidates", "clarifications"]
     items: list[QueryCandidate] = Field(min_length=1)
+    schema_version: str = Field(min_length=1)  # the schema the items are drawn from
 
     @model_validator(mode="after")
     def _distinct(self) -> OptionSet:
@@ -394,6 +395,12 @@ class NLInterfaceState(_Contract):
         if self.final_result and ran_as != self.final_result.mode:
             raise ValueError("the result was not delivered as the gate decided")
         return self
+
+    @property
+    def holds_a_turn(self) -> bool:
+        """Whether a turn has begun here, so new text starts another one."""
+        begun = (self.entity_result, self.error, self.explanation)
+        return any(x is not None for x in begun)
 
     @property
     def outcome(self) -> TurnOutcome:

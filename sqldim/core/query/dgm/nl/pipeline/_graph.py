@@ -18,6 +18,7 @@ from enum import Enum
 from typing import Any
 
 import logfire
+from langgraph.config import get_config
 from langgraph.graph import END, StateGraph
 from langgraph.runtime import Runtime
 from pydantic import BaseModel
@@ -40,6 +41,7 @@ from sqldim.core.query.dgm.nl.pipeline._topology import (
     Component,
     Router,
 )
+from sqldim.core.query.dgm.nl.pipeline._turns import check_thread
 from sqldim.core.query.dgm.runtime import InvalidRuntimeArgument, NotConfigured
 
 __all__ = ["build_nl_pipeline"]
@@ -98,7 +100,8 @@ def _boundary(c: Component, agents: NLAgents, timeout_s: float) -> Callable[...,
     ) -> dict[str, Any]:
         # LangGraph injects the context by this parameter's name, `runtime`.
         context = _require(c, state, runtime.context)
-        ctx = NodeContext(context, agents, timeout_s, runtime.stream_writer)
+        key = check_thread(context, get_config()["configurable"].get("thread_id"))
+        ctx = NodeContext(context, agents, timeout_s, runtime.stream_writer, key)
         with logfire.span("dgm.nl.{node}", node=c.name):
             try:
                 update = await c.fn(state, ctx)
@@ -143,9 +146,10 @@ def build_nl_pipeline(
     *model* backs the five agents and *checkpointer* holds the state between
     a question and its answer; neither has a default.  Invoke with
     ``ainvoke({"utterance": ...}, config, context=DGMRuntime(...))`` and answer
-    an interrupt with ``Command(resume=...)`` under the same ``thread_id``,
-    passing the runtime again.  The returned values are plain data;
-    ``NLInterfaceState.model_validate`` gives the typed state and its outcome.
+    an interrupt with ``Command(resume=...)`` under the same config, passing
+    the runtime again.  ``thread_config`` builds the config, ``turn_result``
+    reads what ``ainvoke`` returns, and ``resume_turn`` continues a thread
+    after a failure.
     """
     if checkpointer is None or isinstance(checkpointer, bool):
         raise NotConfigured("the NL pipeline needs a checkpointer for its interrupts")

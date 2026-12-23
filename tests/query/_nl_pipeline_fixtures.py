@@ -28,6 +28,8 @@ from sqldim.core.query.dgm.nl.pipeline import (
     DGMRuntime,
     NLInterfaceState,
     build_nl_pipeline,
+    thread_config,
+    turn_state,
 )
 from sqldim.core.query.dgm.planner import ExportPlan, StaticCatalog
 from sqldim.core.query.dgm.planner._gate import AsyncTarget, ExecutionGate
@@ -198,14 +200,17 @@ def world(
     registry: GroundedEntityRegistry | None = None,
     space: QuestionSpace | None = None,
     relations: Mapping[str, str] = DATASETS,  # relation → dataset
+    tenant: str = "acme",
+    dag: Mapping[str, Any] | None = None,  # further QueryDAG arguments
     **limits: Any,
 ) -> World:
     costs = costs or Costs()
     sink = sink or RecordingSink()
     catalog = StaticCatalog(base=frozenset(relations))
-    dag, _ = make_dag(store, cost_model=costs, rewrites=dag_rewrites, catalog=catalog)
+    parts = {"cost_model": costs, "rewrites": dag_rewrites, "catalog": catalog}
+    query_dag, _ = make_dag(store, **{**parts, **(dag or {})})
     space = space or DeclaredQuestionSpace(questions, ATOMS)
-    recommender = RuntimeRecommender(dag=dag, space=space, cost_model=costs)
+    recommender = RuntimeRecommender(dag=query_dag, space=space, cost_model=costs)
     target = AsyncTarget(SINK, "https://host/callback") if async_target else None
     gate = ExecutionGate(
         refinements=recommender,
@@ -221,11 +226,11 @@ def world(
     runtime = DGMRuntime(
         schema=registry.vocab,
         entity_registry=registry,
-        query_dag=dag,
+        query_dag=query_dag,
         recommender=recommender,
         gate=gate,
         executor=PlanExecutor(
-            auth=auth(read=read, write=("results",)),
+            auth=auth(read=read, write=("results",), tenant=tenant),
             datasets=StaticDatasets(dict(relations)),
             catalog=catalog,
             backend=backend,
@@ -247,9 +252,9 @@ class Conversation:
     timeout_s: float = 5
     visited: list[str] = field(default_factory=list)
     streamed: list[Any] = field(default_factory=list)
-    config: Any = field(default_factory=lambda: {"configurable": {"thread_id": "t"}})
 
     def __post_init__(self) -> None:
+        self.config: Any = thread_config(self.world.runtime, "t")
         self.app = build_nl_pipeline(
             model=self.script.model,
             checkpointer=self.saver,
@@ -291,4 +296,4 @@ class Conversation:
 
     async def state(self) -> NLInterfaceState:
         snapshot = await self.app.aget_state(self.config)
-        return NLInterfaceState.model_validate(snapshot.values)
+        return turn_state(snapshot)

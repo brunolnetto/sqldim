@@ -153,11 +153,13 @@ DATASETS = {"dim_customer": "crm", "fact_sale": "sales"}
 
 
 def auth(
-    read: tuple[str, ...] = ("crm", "sales"), write: tuple[str, ...] = ()
+    read: tuple[str, ...] = ("crm", "sales"),
+    write: tuple[str, ...] = (),
+    tenant: str = "acme",
 ) -> AuthContext:
     grants = set(grants_for([d for d in read if d not in write], {Action.READ}))
     grants |= set(grants_for(write, {Action.READ, Action.WRITE}))
-    return AuthContext("alice", "acme", frozenset(grants))
+    return AuthContext("alice", tenant, frozenset(grants))
 
 
 def database() -> Any:
@@ -179,12 +181,17 @@ class RecordingSink:
     dataset_id: str = "results"
     fail: Exception | None = None
     ticket: Any = None
-    requests: list[JobRequest] = field(default_factory=list)
+    requests: list[JobRequest] = field(default_factory=list)  # as received
+    jobs: dict[tuple[str, str], JobTicket] = field(default_factory=dict)
 
     async def enqueue(self, request: JobRequest) -> JobTicket:
         self.requests.append(request)
+        slot = (request.tenant_id, request.submission_id)
+        if slot in self.jobs:  # the JobSink contract
+            return self.jobs[slot]
         if self.fail is not None:
             raise self.fail
         if self.ticket is not None:
             return self.ticket
-        return JobTicket(job_id=f"j_{len(self.requests)}", status="QUEUED")
+        self.jobs[slot] = JobTicket(job_id=f"j_{len(self.requests)}", status="QUEUED")
+        return self.jobs[slot]

@@ -112,6 +112,7 @@ class TestAgainstTheSpecification:
             entity_registry=None,
             query_dag=SimpleNamespace(
                 make_from_spec=lambda spec: 0,
+                schema_version="g1",
                 question_key=lambda node: "q",
                 plan_for=lambda ref: "plan",
                 decompose_by_key=lambda key: {},

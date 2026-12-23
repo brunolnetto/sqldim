@@ -28,3 +28,9 @@ from sqldim.core.query.dgm.nl.pipeline._topology import (  # noqa: F401
     COMPONENTS,
     EDGES,
 )
+from sqldim.core.query.dgm.nl.pipeline._turns import (  # noqa: F401
+    resume_turn,
+    thread_config,
+    turn_result,
+    turn_state,
+)

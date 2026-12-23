@@ -12,18 +12,20 @@ uses.
 
 ```python
 from langgraph.types import Command
-from sqldim.core.query.dgm.nl.pipeline import DGMRuntime, NLInterfaceState, build_nl_pipeline
+from sqldim.core.query.dgm.nl.pipeline import build_nl_pipeline, thread_config, turn_result
 
 app = build_nl_pipeline(model=model, checkpointer=saver)   # neither has a default
-config = {"configurable": {"thread_id": "t-1"}}
+config = thread_config(runtime, "t-1")                     # runtime: a DGMRuntime
 
-asked = await app.ainvoke({"utterance": "..."}, config, context=runtime)   # a DGMRuntime
-shown = asked["__interrupt__"][0].value                                    # the options
+shown = turn_result(await app.ainvoke({"utterance": "..."}, config, context=runtime))
 answer = {"action": "select", "option_set_version": shown["option_set_version"],
           "candidate_id": shown["options"][0]["candidate_id"]}
-done = await app.ainvoke(Command(resume=answer), config, context=runtime)
-NLInterfaceState.model_validate(done).outcome                              # TurnOutcome
+done = turn_result(await app.ainvoke(Command(resume=answer), config, context=runtime))
+done.outcome                                               # TurnOutcome
 ```
+
+`turn_result` gives the options while the turn waits for an answer, and the
+`NLInterfaceState` when it is over.
 
 ## Components
 
@@ -82,9 +84,39 @@ a stated value, and each lattice option names its filter:
 |---|---|
 | An agent's output is still invalid after two retries; no candidates; a missing grant; an unsupported plan; a backend error | `error` is set (`code`, `node`, `message`) and the turn goes to `explanation_rendering`; outcome `FAILED` |
 | The job sink refuses an ASYNC plan | `submission_error` is set; outcome `NOT_QUEUED`; nothing runs synchronously |
-| An agent times out or its model cannot be reached | `AgentTimeout` / `AgentUnavailable` leaves the graph; the checkpoint stays before the step, and `ainvoke(None, ...)` retries it |
+| An agent times out or its model cannot be reached | `AgentTimeout` / `AgentUnavailable` leaves the graph; the checkpoint stays before the step, and `resume_turn` retries it |
 | A model, checkpointer or runtime component is missing | `NotConfigured`, naming it, before anything runs |
 | A bug, or an update that breaks a state invariant | the exception leaves the graph |
+
+## Recovery
+
+A checkpoint is written after every step. After a failure or a restart,
+continue the thread with a new runtime:
+
+```python
+shown_or_state = await resume_turn(app, runtime, "t-1")
+```
+
+Only the step that did not finish runs again. A thread that waits for an answer
+shows the same options, and a finished turn runs nothing. The rules are in
+[ADR 0016](../adr/0016-a-turn-resumes-without-repeating-effects.md).
+
+- **To survive a restart**, use a durable LangGraph checkpointer and
+  `SqliteQuestionStore(path)`. Pass `durability="sync"` to `ainvoke`, so that
+  each checkpoint is on disk before the next step starts.
+- **A job is not submitted twice** if the `JobSink` accepts one job per
+  `(tenant_id, submission_id)`. A query that was interrupted does run again.
+- **A thread belongs to a tenant.** `thread_config` puts the tenant of the
+  runtime in the key, and the nodes refuse any other key. Do not reuse a
+  `thread_id` after deleting its checkpoints.
+- **After a schema change**, options already shown are refused and the question
+  must be asked again.
+- **Read a thread with `turn_state(snapshot)`**, not from the raw checkpoint:
+  until its first step finishes, a new question sits next to the previous
+  answer there.
+
+`tests/query/test_nl_recovery.py` injects a failure before and after the work
+of each of the fourteen nodes, and kills a process during a query.
 
 ## Limits
 
