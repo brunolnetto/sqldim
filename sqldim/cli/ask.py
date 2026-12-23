@@ -1,8 +1,9 @@
 """CLI ask command — ``sqldim nl ask``.
 
-Demo only until the §11.10 pipeline lands (#143): the question is answered by
-the heuristic path selected with ``--demo`` (D47); without it the NL pipeline
-reports NOT_IMPLEMENTED.
+A question about a bundled dataset goes through the §11.10 pipeline
+(:mod:`sqldim.cli.nl_session`): it needs ``--model-provider``, shows its
+options and runs only what the user picks.  ``--demo`` selects the heuristic
+path instead (D47); nothing falls back to it.
 """
 
 from __future__ import annotations
@@ -86,8 +87,11 @@ def cmd_ask(args: argparse.Namespace) -> int:
     When ``--mode supervisor`` is given the question is decomposed across
     multiple datasets using the supervisor agent instead.
 
-    The LLM backend is selected via ``--model-provider`` (default: ``ollama``)
-    with an optional ``--model`` override for the model name.
+    The LLM backend is selected via ``--model-provider``, with an optional
+    ``--model`` override for the model name.  There is no default provider.
+
+    Without ``--demo``, only ``dataset`` sources are answered: the other two
+    declare no DGM model, and the pipeline does not infer one.
     """
     mode: str = getattr(args, "mode", "ask")
 
@@ -117,12 +121,15 @@ def cmd_ask(args: argparse.Namespace) -> int:
     if source is None:
         return 1
 
+    demo = bool(getattr(args, "demo", False))
+    if not demo and args.source == "dataset":
+        from sqldim.cli.nl_session import run_nl_question
+
+        return run_nl_question(
+            args.question, source, dataset=args.dataset, model=llm_model
+        )
     return run_ask_from_source(
-        args.question,
-        source,
-        verbose=args.verbose,
-        model=llm_model,
-        demo=bool(getattr(args, "demo", False)),
+        args.question, source, verbose=args.verbose, model=llm_model, demo=demo
     )
 
 

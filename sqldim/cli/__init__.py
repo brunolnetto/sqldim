@@ -2,7 +2,7 @@
 sqldim CLI — dimensional modelling, NL querying, evals, and benchmarks.
 
 Usage:
-    sqldim nl ask "<question>" --dataset <dataset>
+    sqldim nl ask "<question>" --dataset <dataset> --model-provider PROVIDER
     sqldim nl ask "<question>" --mode supervisor [--datasets DS ...]
     sqldim nl chat [--datasets DS ...]
     sqldim nl showtime [--datasets DS ...]
@@ -16,11 +16,11 @@ Usage:
     sqldim exercise bench list
     sqldim exercise bench run [CASE ...] [--max-tier TIER] [--source SOURCE]
 
-The ``nl`` commands are demonstrations, not a capability (D47, ADR 0013):
-the §11.10 NL pipeline does not serve questions yet (#143), so a data question is
-answered only by the heuristic demo path, selected with ``--demo`` (always, for
-``showtime`` and the eval suites) and marked demo in every result.  Without
-``--demo`` the NL pipeline reports NOT_IMPLEMENTED.  ``ops migrations generate``,
+``nl ask --dataset`` answers through the §11.10 NL pipeline: it needs a model,
+shows its options and runs only the one the user picks.  The other ``nl``
+commands answer a data question only through the heuristic demo path (D47,
+ADR 0013), selected with ``--demo`` (always, for ``showtime`` and the eval
+suites) and marked demo in every result.  ``ops migrations generate``,
 ``ops migrations show`` and ``ops schema graph`` print guidance only.  See
 docs/reference/capabilities.md.
 
@@ -331,8 +331,8 @@ def build_parser() -> argparse.ArgumentParser:
     nl = subparsers.add_parser(
         "nl",
         help=(
-            "Natural-language querying and evaluation — demonstrations only "
-            "until the §11.10 pipeline lands (#143, D47)"
+            "Natural-language querying and evaluation; only 'nl ask' on a "
+            "dataset is not a demonstration (D47)"
         ),
     )
     nl_sub = nl.add_subparsers(dest="subcommand")
@@ -341,8 +341,9 @@ def build_parser() -> argparse.ArgumentParser:
     ask = nl_sub.add_parser(
         "ask",
         help=(
-            "Ask a natural-language question — demo only: answering it needs "
-            "--demo; without it the NL pipeline reports NOT_IMPLEMENTED"
+            "Ask a question about one bundled dataset: shows its options and "
+            "runs the one you pick; needs --model-provider (--demo runs the "
+            "heuristic demonstration instead)"
         ),
     )
     ask.add_argument(
@@ -405,9 +406,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--model-provider",
         dest="model_provider",
         choices=["ollama", "openai", "anthropic", "gemini", "groq", "mistral"],
-        default="ollama",
+        default=None,
         help=(
-            "LLM backend to use (default: ollama). Each provider reads its API "
+            "LLM backend to use; there is no default. Each provider reads its API "
             "key from the corresponding environment variable "
             "(OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY, "
             "GROQ_API_KEY, MISTRAL_API_KEY)."
@@ -437,8 +438,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Run the heuristic demo path: in --mode ask the heuristic NL graph, "
             "in --mode supervisor the keyword planner and demo dgm_query. "
-            "Without it the NL pipeline reports NOT_IMPLEMENTED. Its results "
-            "are marked demo and are not contract results (D47)."
+            "Its results are marked demo and are not contract results (D47)."
         ),
     )
     ask.set_defaults(func=cmd_ask)

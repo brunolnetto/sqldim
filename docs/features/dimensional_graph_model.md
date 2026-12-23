@@ -595,15 +595,12 @@ configuration, which of the nine tools are available. With every component
 configured, these are still unavailable: `dgm_query`, `dgm_correlate`,
 `dgm_explore_from`, `dgm_sensitivity_sweep`.
 
-The fourteen-node graph of §11.10 exists as a library API
-([NL pipeline](../reference/nl-pipeline.md)), but no command serves questions
-through it yet: the natural-language interface of §11 is **demo only**. `build_nl_graph()`
-raises `NLPipelineUnavailable` unless `demo=True`. The CLI commands
-`sqldim nl ask`, `nl chat`, `nl showtime` and `nl evals` answer a data
-question only through the heuristic demo path: a keyword planner, template or
-LLM-written SQL and nodes that confirm automatically. That path runs only
-with `--demo`, or always for `showtime` and the evals, and every result
-carries `demo = true` (D47, [ADR 0013](../adr/0013-explicit-demo-mode.md)).
+`sqldim nl ask --dataset` answers a question through the fourteen-node graph of
+§11.10 ([NL pipeline](../reference/nl-pipeline.md)) and runs only the option the
+user picks. The heuristic demo path is separate: a keyword planner, template or
+LLM-written SQL and nodes that confirm automatically. It runs only with
+`--demo`, or always for `nl showtime` and `nl evals`, and every result carries
+`demo = true` (D47, [ADR 0013](../adr/0013-explicit-demo-mode.md)).
 Demo output is not a DGM result and is not conformance evidence.
 
 ---

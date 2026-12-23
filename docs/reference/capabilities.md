@@ -41,17 +41,19 @@ for staleness:
   *Not evidenced* means the specification states the claim, and may give a
   proof, but nothing checks it independently.
 
-### The NL interface is a demonstration
+### Which NL commands are demonstrations
 
-`sqldim nl ask`, `sqldim nl chat`, `sqldim nl showtime` and the eval suites
-under `sqldim nl evals` answer a data question only through the heuristic
-demo path. That path is a keyword planner, template or LLM-written SQL and
-nodes that confirm automatically, and it is not the
-[§11.10 pipeline](nl-pipeline.md), whose integration is tracked in #143. Without `--demo`, `nl ask` reports `NOT_IMPLEMENTED`.
-`nl chat` and `nl ask --mode supervisor` with a model plan only over the
-contract tools listed as available below; `dgm_query` is not one of them.
-`showtime` and the eval suites always run in demo mode. Eval scores are not
-conformance evidence.
+`sqldim nl ask --dataset` answers a question through the
+[§11.10 pipeline](nl-pipeline.md): it shows its options and runs the one the
+user picks. It needs `--model-provider` and a dataset that declares a DGM
+model; without either it stops with a typed error.
+
+`nl showtime`, the eval suites under `nl evals`, and any command run with
+`--demo` use the heuristic demo path: a keyword planner, template or
+LLM-written SQL and nodes that confirm automatically. Nothing falls back to it.
+Without `--demo`, `nl chat` and `nl ask --mode supervisor` with a model plan
+only over the contract tools listed as available below; `dgm_query` is not one
+of them. Eval scores are not conformance evidence.
 
 ## Generated
 
@@ -62,15 +64,17 @@ Regenerate with `PYTHONPATH=. python -m tests.conformance.capabilities --write`.
 
 ### Natural-language interface (§11)
 
-**Demo only.** `build_nl_graph()` raises `NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller selects the demo mode (`demo=True`, `--demo`). The §11.10 graph is implemented as a library API ([NL pipeline](nl-pipeline.md)); to answer a question through it, these are missing:
+**Partly available.** `sqldim nl ask --dataset` answers through the §11.10 graph ([NL pipeline](nl-pipeline.md)). The graph still lacks:
 
-- a host that builds the DGMRuntime of a dataset — cost model, watermarks, grants — for the `sqldim nl` commands (#143)
+- a turn without a user to pick an option, as `dgm_query` needs (#153)
 - recovery evidence for checkpoint and resume after a failure (#223)
 - status, cancellation and completion of ASYNC jobs (#224)
 
+`build_nl_graph()` holds only the heuristic graph: it raises `NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller selects the demo mode (`demo=True`, `--demo`).
+
 | Command | Help |
 |---|---|
-| `sqldim nl ask` | Ask a natural-language question — demo only: answering it needs --demo; without it the NL pipeline reports NOT_IMPLEMENTED |
+| `sqldim nl ask` | Ask a question about one bundled dataset: shows its options and runs the one you pick; needs --model-provider (--demo runs the heuristic demonstration instead) |
 | `sqldim nl chat` | Interactive REPL over the supervisor — demo only: answering a data question needs --demo (dgm_query is NOT_IMPLEMENTED without it) |
 | `sqldim nl showtime` | Guided demo walkthrough of the DGM Supervisor; always runs in demo mode (D47) |
 | `sqldim nl evals` | NL interface evaluation suite — runs the heuristic NL graph in demo mode; its scores are not conformance evidence (D47) |

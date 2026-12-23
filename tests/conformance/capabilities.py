@@ -111,13 +111,14 @@ def _nl_section() -> list[str]:
     lines = ["### Natural-language interface (§11)", ""]
     if missing:
         lines += [
-            "**Demo only.** `build_nl_graph()` raises `NLPipelineUnavailable` "
-            "(`NOT_IMPLEMENTED`) unless the caller selects the demo mode "
-            "(`demo=True`, `--demo`). The §11.10 graph is implemented as a library "
-            "API ([NL pipeline](nl-pipeline.md)); to answer a question through "
-            "it, these are missing:",
+            "**Partly available.** `sqldim nl ask --dataset` answers through the "
+            "§11.10 graph ([NL pipeline](nl-pipeline.md)). The graph still lacks:",
             "",
             *(f"- {m}" for m in missing),
+            "",
+            "`build_nl_graph()` holds only the heuristic graph: it raises "
+            "`NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller "
+            "selects the demo mode (`demo=True`, `--demo`).",
         ]
     else:
         lines.append("`build_nl_graph()` builds the §11.10 pipeline.")

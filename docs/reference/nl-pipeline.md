@@ -5,8 +5,10 @@
 nine deterministic nodes. It is not the heuristic graph behind `--demo`
 ([ADR 0013](../adr/0013-explicit-demo-mode.md)) and shares no node with it.
 
-**Status.** The graph is a library API. The `sqldim nl` commands do not use it
-yet; the [capability page](capabilities.md) lists what is missing.
+**Status.** [`sqldim nl ask --dataset`](cli.md) answers through this graph;
+the [capability page](capabilities.md) lists what is missing. A host of your
+own builds a `DGMRuntime`; `sqldim.application.nl_host` is the one the command
+uses.
 
 ```python
 from langgraph.types import Command
@@ -86,6 +88,8 @@ a stated value, and each lattice option names its filter:
 
 ## Limits
 
+- The local host has no job sink and no result cache: a question too costly for
+  its budget is refused, never queued. Costs are DuckDB's own estimates.
 - `STREAM` and `PAGINATE` results are emitted chunk by chunk on LangGraph's
   `custom` stream, and the complete result is also kept in the state, so a
   large result is held in memory and in the checkpoint.

@@ -81,8 +81,7 @@ __all__ = [
 
 
 CONTRACT_PIPELINE_MISSING: tuple[str, ...] = (
-    "a host that builds the DGMRuntime of a dataset — cost model, watermarks, "
-    "grants — for the `sqldim nl` commands (#143)",
+    "a turn without a user to pick an option, as `dgm_query` needs (#153)",
     "recovery evidence for checkpoint and resume after a failure (#223)",
     "status, cancellation and completion of ASYNC jobs (#224)",
 )
@@ -91,10 +90,10 @@ CONTRACT_PIPELINE_MISSING: tuple[str, ...] = (
 class NLPipelineUnavailable(RuntimeError):
     """No contract answer is available through this builder (``NOT_IMPLEMENTED``).
 
-    The §11.10 graph exists (:mod:`sqldim.core.query.dgm.nl.pipeline`), but
-    what is needed to serve a question through it end to end does not.
-    Raised at build time, before anything runs (ADR 0012).  ``missing``
-    names each absent component.
+    The §11.10 graph is :func:`sqldim.core.query.dgm.nl.pipeline.build_nl_pipeline`
+    and ``sqldim nl ask`` serves questions through it; this module holds only
+    the heuristic graph.  Raised at build time, before anything runs (ADR
+    0012).  ``missing`` names what the §11.10 pipeline itself still lacks.
     """
 
     kind = "NOT_IMPLEMENTED"
@@ -102,7 +101,8 @@ class NLPipelineUnavailable(RuntimeError):
     def __init__(self, missing: tuple[str, ...] = CONTRACT_PIPELINE_MISSING) -> None:
         self.missing = missing
         super().__init__(
-            "the §11.10 NL pipeline cannot serve questions yet; missing: "
+            "this builder has only the heuristic graph; the §11.10 pipeline "
+            "(build_nl_pipeline, `sqldim nl ask --dataset`) still lacks: "
             + "; ".join(missing)
             + ". Select demo mode explicitly to run the heuristic path (D47)."
         )

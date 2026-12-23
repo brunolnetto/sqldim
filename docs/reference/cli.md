@@ -3,8 +3,8 @@
 The `sqldim` command has three groups:
 
 - `exercise` runs the bundled examples and the benchmark suite.
-- `nl` holds the natural-language commands. They are demonstrations, not
-  a capability (see [below](#nl--natural-language-demonstrations-only)).
+- `nl` holds the natural-language commands. Only `nl ask` on a dataset is not
+  a demonstration (see [below](#nl--natural-language-questions)).
 - `ops` prints migration and schema guidance. It does not inspect or
   change your schema.
 
@@ -49,20 +49,40 @@ Lists or runs the application benchmark groups (A–T). The options of
 
 ---
 
-## `nl` — natural-language demonstrations only
+## `nl` — natural-language questions
 
-The §11.10 [NL pipeline](nl-pipeline.md) does not serve questions yet (#143). Every `nl` command
-answers a data question only through the heuristic demo path: a keyword
-planner, template or LLM-written SQL and nodes that confirm automatically.
-That path is a demonstration, not a capability (D47,
-[ADR 0013](../adr/0013-explicit-demo-mode.md)). It runs only when selected,
-and every result is marked demo and is never a contract result. The
-[capability page](capabilities.md) lists, from the code, what is missing and
-which supervisor tools are available.
+### `nl ask "<question>" --dataset DS`
+
+Answers a question about one bundled dataset through the
+[§11.10 pipeline](nl-pipeline.md).
+
+```bash
+sqldim nl ask "total quantity of US customers by loyalty tier" \
+    --dataset commerce --model-provider anthropic
+```
+
+The command prints the questions it can answer, each with its filter. Pick a
+number, type `more` or `quit`, or rephrase the question. Nothing runs before
+you pick. The question text and the names in the dataset's declared model are
+sent to the model provider you select. So are the options shown and the
+result's column names and row count, but not its rows.
+
+It answers questions that relate two or more node types of the dataset. The
+[limits](nl-pipeline.md#limits) list what it refuses.
+
+### The demo path
+
+Every other way of answering a data question is a demonstration, not a
+capability (D47, [ADR 0013](../adr/0013-explicit-demo-mode.md)): a keyword
+planner, template or LLM-written SQL and nodes that confirm automatically. It
+runs only when selected, and every result is marked demo and is never a
+contract result. The [capability page](capabilities.md) lists, from the code,
+what is missing and which supervisor tools are available.
 
 | Command | Without `--demo` | With `--demo` |
 |---|---|---|
-| `nl ask "<q>" --dataset DS` | reports `NOT_IMPLEMENTED` | the heuristic NL graph |
+| `nl ask "<q>" --dataset DS` | the §11.10 pipeline | the heuristic NL graph |
+| `nl ask "<q>" --source medallion` or `observatory` | reports `NOT_IMPLEMENTED`: these sources declare no DGM model | the heuristic NL graph |
 | `nl ask "<q>" --mode supervisor` | with a model, the supervisor plans over the available contract tools; `dgm_query` is `NOT_IMPLEMENTED` | keyword planner and the demo `dgm_query` |
 | `nl chat` | as `--mode supervisor`, interactively | as `--mode supervisor`, interactively |
 | `nl showtime` | — (always demo) | guided walkthrough of curated questions |
@@ -97,8 +117,8 @@ schema graph, build a `SchemaGraph` from your models (see the
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | No command given, an unknown example name, a failed eval case, or an NL turn or supervisor run that did not complete |
-| `2` | `nl ask` in single-dataset mode without `--demo`: the NL pipeline is `NOT_IMPLEMENTED` |
+| `1` | No command given, an unknown example name, a failed eval case, or an NL turn (including one you leave without picking an option) or supervisor run that did not complete |
+| `2` | `nl ask` without `--demo` could not start: no model selected, or a source with no declared DGM model |
 
 ## See also
 

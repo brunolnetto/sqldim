@@ -1,0 +1,249 @@
+"""Local host of the §11.10 NL pipeline: the :class:`DGMRuntime` of a dataset.
+
+:func:`open_session` builds, for one open source and one principal, every
+component a turn needs: the declared model as schema, the question lattice as
+question space, DuckDB's own estimates as costs, and an executor bound to the
+principal's grants.  Nothing is inferred: a source that declares no model has
+no session (:class:`ModelNotDeclared`).
+
+What this host does not offer is refused by the pipeline, not replaced:
+
+* no job sink, so its budget has no ``ASYNC`` zone — a question is answered
+  now or not at all;
+* no watermarks: the data is loaded into memory for the session, and results
+  are not cached;
+* checkpoints live in this process, for one conversation.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from typing import Any
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+
+from sqldim.core.query.dgm.lattice import schema_version
+from sqldim.core.query.dgm.model import DGMModel, RelationTable
+from sqldim.core.query.dgm.nl.pipeline import (
+    DGMRuntime,
+    NLInterfaceState,
+    build_nl_pipeline,
+)
+from sqldim.core.query.dgm.nl.supervisor._auth import AuthContext
+from sqldim.core.query.dgm.planner import ExportPlan, StaticCatalog
+from sqldim.core.query.dgm.planner._gate import ExecutionBudget, ExecutionGate
+from sqldim.core.query.dgm.planner._ir_identity import Dependency
+from sqldim.core.query.dgm.planner._targets import CostEstimate
+from sqldim.core.query.dgm.runtime import (
+    DuckDBBackend,
+    GroundedEntityRegistry,
+    InMemoryQuestionStore,
+    LatticeQuestionSpace,
+    PlanEstimate,
+    PlanExecutor,
+    QueryDAG,
+    RuntimeRecommender,
+    SchemaVocabulary,
+    StaticDatasets,
+)
+
+__all__ = [
+    "DuckDBCostModel",
+    "NLSession",
+    "alias_of",
+    "local_runtime",
+    "open_session",
+]
+
+MAX_ANCHORS = 4
+MAX_HOPS = 2
+STREAM_BATCH = 1_000
+
+
+# ---------------------------------------------------------------------------
+# Costs
+# ---------------------------------------------------------------------------
+
+
+class DuckDBCostModel:
+    """Row estimates of DuckDB's optimizer for the plan it would run.
+
+    ``cpu_ops`` is the sum of the estimated rows of every operator and
+    ``io_ops`` that of the table scans.  A plan with a scan of unknown size
+    has no cost (``None``), so the gate does not admit it.
+    """
+
+    def __init__(self, connection: Any) -> None:
+        self._con = connection
+
+    def estimate(self, plan: ExportPlan) -> PlanEstimate:
+        row = (
+            self._con.cursor()
+            .execute(f"EXPLAIN (FORMAT JSON) {plan.query_text}")
+            .fetchone()
+        )
+        total = scanned = 0
+        stack = list(json.loads(row[1]))
+        rows = _cardinality(stack[0])
+        while stack:
+            op = stack.pop()
+            stack += op["children"]
+            n = _cardinality(op)
+            if n is None and _is_scan(op):
+                return PlanEstimate(None)
+            total += n or 0
+            scanned += (n or 0) if _is_scan(op) else 0
+        return PlanEstimate(CostEstimate(cpu_ops=total, io_ops=scanned), rows)
+
+
+def _is_scan(op: dict[str, Any]) -> bool:
+    return str(op["name"]).strip().endswith("_SCAN")
+
+
+def _cardinality(op: dict[str, Any]) -> int | None:
+    text = str(op.get("extra_info", {}).get("Estimated Cardinality", ""))
+    return int(text) if text.isdigit() else None
+
+
+class _Unversioned:
+    """The session's tables have no watermark (§8.14): nothing may be cached."""
+
+    def watermark(self, dep: Dependency) -> None:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Runtime
+# ---------------------------------------------------------------------------
+
+
+def alias_of(node_type: str) -> str:
+    """The alias a node type is spoken of by: ``DailySales`` → ``daily_sales``."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", node_type).lower()
+
+
+def _relations(model: DGMModel) -> frozenset[str]:
+    """Every relation the declared mapping reads."""
+    tables = {n.mapping.relation for n in model.node_types if n.mapping is not None}
+    links = {
+        e.mapping.relation
+        for e in model.edge_types
+        if isinstance(e.mapping, RelationTable)
+    }
+    return frozenset(tables | links)
+
+
+def _interactive(budget: ExecutionBudget) -> ExecutionBudget:
+    """*budget* without a ``DEFERRED`` zone: this host has nowhere to queue."""
+    return replace(budget, async_threshold=budget.max_estimated_cost)
+
+
+def local_runtime(
+    model: DGMModel,
+    connection: Any,
+    *,
+    dataset: str,
+    auth: AuthContext,
+    budget: ExecutionBudget,
+) -> DGMRuntime:
+    """The runtime of *dataset*, whose declared *model* maps to *connection*."""
+    vocab = SchemaVocabulary(model)
+    # `t_` keeps an alias such as `order` from being a reserved word.
+    registry = GroundedEntityRegistry(
+        vocab, {f"t_{alias_of(n)}": n for n in model.node_names}
+    )
+    relations = _relations(model)
+    catalog = StaticCatalog(base=relations)
+    costs = DuckDBCostModel(connection)
+    dag = QueryDAG(
+        schema_version=schema_version(model),
+        store=InMemoryQuestionStore(),
+        catalog=catalog,
+        watermarks=_Unversioned(),
+        cost_model=costs,
+    )
+    space = LatticeQuestionSpace(registry, max_anchors=MAX_ANCHORS, max_hops=MAX_HOPS)
+    recommender = RuntimeRecommender(dag=dag, space=space, cost_model=costs)
+    gate = ExecutionGate(refinements=recommender)
+    recommender.attach_gate(gate)
+    return DGMRuntime(
+        schema=vocab,
+        entity_registry=registry,
+        query_dag=dag,
+        recommender=recommender,
+        gate=gate,
+        executor=PlanExecutor(
+            auth=auth,
+            datasets=StaticDatasets(dict.fromkeys(relations, dataset)),
+            catalog=catalog,
+            backend=DuckDBBackend(connection),
+            job_sinks={},
+            stream_batch_size=STREAM_BATCH,
+        ),
+        budget=_interactive(budget),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Session
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class NLSession:
+    """One conversation: :meth:`ask`, then :meth:`answer` while options are shown."""
+
+    app: Any
+    runtime: DGMRuntime
+    thread_id: str
+
+    async def ask(self, utterance: str) -> dict[str, Any] | NLInterfaceState:
+        return await self._step({"utterance": utterance})
+
+    async def answer(self, **selection: Any) -> dict[str, Any] | NLInterfaceState:
+        return await self._step(Command(resume=selection))
+
+    async def _step(self, value: Any) -> dict[str, Any] | NLInterfaceState:
+        """The options now shown, or the state the turn ended in."""
+        config = {"configurable": {"thread_id": self.thread_id}}
+        out = await self.app.ainvoke(value, config, context=self.runtime)
+        if "__interrupt__" in out:
+            shown: dict[str, Any] = out["__interrupt__"][0].value
+            return shown
+        return NLInterfaceState.model_validate(out)
+
+
+@contextmanager
+def open_session(
+    source: Any,
+    *,
+    dataset: str,
+    auth: AuthContext,
+    model: Any,
+    budget: ExecutionBudget,
+) -> Iterator[NLSession]:
+    """Load *source*, which declares a DGM model, for one conversation.
+
+    *model* is the language model of the five agents; without one this raises
+    ``NotConfigured`` before any data is loaded.
+    """
+    app = build_nl_pipeline(model=model, checkpointer=InMemorySaver())
+    declared = source.dgm_model()
+    source.setup()
+    try:
+        runtime = local_runtime(
+            declared,
+            source.get_connection(),
+            dataset=dataset,
+            auth=auth,
+            budget=budget,
+        )
+        yield NLSession(app, runtime, f"nl-{uuid.uuid4().hex}")
+    finally:
+        source.teardown()
