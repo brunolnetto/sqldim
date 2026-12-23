@@ -209,16 +209,18 @@ proved in the specification but not independently evidenced. The laws are set
 laws, and `UNION`, `INTERSECT` and `EXCEPT` emit the SQL set operations, so a
 minimised algebra returns the rows of the original.
 
-#### Natural-language interface — demo only
+#### Natural-language interface
 
-`sqldim nl ask`, `nl chat`, `nl showtime` and `nl evals` are demonstrations,
-not a capability (D47, [ADR 0013](./docs/adr/0013-explicit-demo-mode.md)). The
-§11.10 NL pipeline is not implemented yet (#143). A data question is answered
-only by a heuristic path (keyword planner, template or LLM-written SQL), which
-runs only with `--demo` and marks every result as demo. Without `--demo`, the
-NL pipeline reports `NOT_IMPLEMENTED`. Most supervisor tools are unavailable
-and fail closed; the [capability page](./docs/reference/capabilities.md) lists
-which ones are available and what each missing one needs.
+`sqldim nl ask "<question>" --dataset DS --model-provider PROVIDER` answers
+through the [§11.10 pipeline](./docs/reference/nl-pipeline.md): it shows the
+questions it can answer, each with its filter, and runs the one you pick.
+
+The other `nl` commands, and `--demo`, use a heuristic path that is a
+demonstration, not a capability
+(D47, [ADR 0013](./docs/adr/0013-explicit-demo-mode.md)); nothing falls back to
+it. Most supervisor tools are unavailable and fail closed; the
+[capability page](./docs/reference/capabilities.md) lists which ones are
+available and what each missing one needs.
 
 #### Graph operations — `TraversalEngine`
 

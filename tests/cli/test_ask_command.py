@@ -583,11 +583,14 @@ class TestFailClosedWithoutDemo:
         assert "NOT_IMPLEMENTED" in out and "--demo" in out
         assert opener.opened == []
 
-    def test_cli_without_demo_is_not_implemented(self, monkeypatch, capsys):
-        monkeypatch.setattr("sqldim.application.ask.make_model", lambda *a, **kw: None)
+    def test_cli_without_demo_never_runs_the_demo(self, monkeypatch, capsys):
+        def boom(*a, **kw):
+            raise AssertionError("the heuristic graph must not run")
+
+        monkeypatch.setattr("sqldim.application.ask.build_nl_graph", boom)
         rc = main(["nl", "ask", "show me customers", "--dataset", "commerce"])
         assert rc == 2
-        assert "NOT_IMPLEMENTED" in capsys.readouterr().out
+        assert "NOT_CONFIGURED" in capsys.readouterr().out
 
     def test_graph_without_demo_names_what_is_missing(self):
         from sqldim.core.query.dgm.nl._graph import (
@@ -600,7 +603,7 @@ class TestFailClosedWithoutDemo:
             build_nl_graph()
         assert exc.value.kind == "NOT_IMPLEMENTED"
         assert exc.value.missing == CONTRACT_PIPELINE_MISSING
-        assert "#143" in str(exc.value)
+        assert "#223" in str(exc.value) and "build_nl_pipeline" in str(exc.value)
 
     def test_demo_run_is_announced(self, monkeypatch, capsys):
         monkeypatch.setattr("sqldim.application.ask.make_model", lambda *a, **kw: None)

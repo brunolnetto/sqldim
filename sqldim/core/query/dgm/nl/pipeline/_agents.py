@@ -130,6 +130,12 @@ def _known_types(ctx: Ctx, exc: UnknownIdentifier) -> ModelRetry:
     return ModelRetry(f"{exc}; declared: {sorted(ctx.deps.schema.node_types)}")
 
 
+def _declared_aliases(ctx: Ctx) -> str:
+    """The node types the tools can be asked about, each with its alias."""
+    bound = sorted(ctx.deps.entity_registry.alias_types.items())
+    return "Declared aliases: " + ", ".join(f"{a} ({t})" for a, t in bound) + "."
+
+
 def get_valid_prop_refs(ctx: Ctx, node_type: str) -> list[str]:
     """Every valid 'alias.prop' for the aliases bound to the given node type."""
     try:
@@ -209,6 +215,7 @@ def build_agents(model: Any) -> NLAgents:
     if model is None:
         raise NotConfigured("the NL pipeline needs a model for its five agents")
     entity = _agent(model, EntityResolutionResult, _ENTITY)
+    entity.instructions(_declared_aliases)
     entity.tool(get_valid_prop_refs)
     entity.tool(get_value_type)
     entity.tool(get_verb_labels)

@@ -24,6 +24,7 @@ import pytest
 from sqldim.application._pipeline_sources import DatasetPipelineSource
 from sqldim.application.ask import KNOWN_DATASETS, load_dataset
 from sqldim.application.datasets.model_decl import ASSESSED_KINDS
+from sqldim.application.nl_host import DuckDBCostModel
 from sqldim.application.supervisor_host import local_auth_context
 from sqldim.core.query.dgm.annotations import (
     Additivity,
@@ -710,6 +711,8 @@ def test_lattice_questions_run_and_count_what_the_tables_hold(opened: Any) -> No
         counted = False
         for q in space.questions(Grounding(0, (), ends)):
             plan = ExportPlan.from_ir(decode_spec(q.spec).ir, QueryTarget.SQL_DUCKDB)
+            estimate = DuckDBCostModel(con).estimate(plan)  # the gate needs both
+            assert estimate.cost is not None and estimate.rows is not None
             rows = con.execute(plan.query_text).fetchall()
             if q.description == f"Number of {edge.target} records; no filter; {path}":
                 counted = True

@@ -686,10 +686,10 @@ class TestMakeModel:
 
 
 class TestAskParserModelFlags:
-    def test_model_provider_defaults_to_ollama(self):
+    def test_no_model_provider_is_chosen_by_default(self):  # D42
         parser = build_parser()
         args = parser.parse_args(["nl", "ask", "test", "--dataset", "commerce"])
-        assert args.model_provider == "ollama"
+        assert args.model_provider is None
 
     def test_model_provider_openai_accepted(self):
         parser = build_parser()
