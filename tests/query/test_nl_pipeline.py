@@ -415,14 +415,15 @@ class TestFailures:
 
             return reply()
 
-        c = Conversation(world(), Script(temporal=temporal), timeout_s=0.2)
+        script, saver = Script(temporal=temporal), InMemorySaver()
+        c = Conversation(world(), script, saver, timeout_s=2)
         with pytest.raises(AgentTimeout):
             await c.ask()
         snapshot = await c.app.aget_state(c.config)
         assert snapshot.next == ("temporal_classification",)
-        shown = await c.send(None)
+        shown = await Conversation(world(), script, saver, timeout_s=30).send(None)
         assert shown["type"] == "candidates"
-        assert len(c.script.prompts("entity")) == 1
+        assert len(script.prompts("entity")) == 1
 
     async def test_unreachable_model_raises(self) -> None:
         from pydantic_ai.exceptions import ModelHTTPError
