@@ -15,13 +15,19 @@ the supervisor — can report the failure without parsing a message:
 ``NOT_EXECUTABLE``  a decision or mode that does not execute a plan
 ``SUBMISSION``      an ASYNC submission that was not accepted
 ``NO_CANDIDATES``   a candidate request with nothing to offer
+``NO_RESULT``       a job that has no result: not done, or it ended without one
 ==================  ==========================================================
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from sqldim.core.query.dgm.nl.supervisor._auth import NOT_AUTHORIZED_OR_NOT_FOUND
 from sqldim.exceptions import SemanticError
+
+if TYPE_CHECKING:
+    from sqldim.core.query.dgm.runtime._jobs import JobRecord
 
 __all__ = [
     "RuntimeAPIError",
@@ -34,6 +40,7 @@ __all__ = [
     "NotExecutable",
     "SubmissionFailed",
     "NoCandidates",
+    "NoJobResult",
 ]
 
 
@@ -87,3 +94,14 @@ class SubmissionFailed(RuntimeAPIError):
 
 class NoCandidates(RuntimeAPIError):
     code = "NO_CANDIDATES"
+
+
+class NoJobResult(RuntimeAPIError):
+    """The job has no result to read; ``status`` says why (§11.9)."""
+
+    code = "NO_RESULT"
+
+    def __init__(self, job: JobRecord) -> None:
+        self.status = job.status
+        why = f": {job.error}" if job.error else ""
+        super().__init__(f"the job is {job.status.value} and has no result{why}")

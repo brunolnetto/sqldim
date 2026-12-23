@@ -182,7 +182,7 @@ class World:
 
     runtime: DGMRuntime
     backend: SpyBackend
-    sink: RecordingSink
+    sink: Any
 
 
 def world(
@@ -190,7 +190,7 @@ def world(
     costs: Costs | None = None,
     questions: tuple[DeclaredQuestion, ...] = QUESTIONS,
     read: tuple[str, ...] = ("crm", "sales"),
-    sink: RecordingSink | None = None,
+    sink: Any = None,  # a JobSink
     async_target: bool = True,
     gate_rewrites: Any = None,
     dag_rewrites: Any = None,
