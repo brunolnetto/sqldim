@@ -51,7 +51,7 @@ Lists or runs the application benchmark groups (A–T). The options of
 
 ## `nl` — natural-language demonstrations only
 
-The §11.10 NL pipeline is not implemented yet (#143). Every `nl` command
+The §11.10 [NL pipeline](nl-pipeline.md) does not serve questions yet (#143). Every `nl` command
 answers a data question only through the heuristic demo path: a keyword
 planner, template or LLM-written SQL and nodes that confirm automatically.
 That path is a demonstration, not a capability (D47,

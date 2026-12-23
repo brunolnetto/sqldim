@@ -4899,14 +4899,14 @@ The NL interface is implemented as a LangGraph state graph of specialist Pydanti
 
 DGM's formal types are the Pydantic output schemas. Every agent output must be drawn from a closed set validated against the live graph. An agent that produces a `PropRef` outside the declared properties fails validation and is asked again — the output vocabulary is constrained at generation, not filtered afterwards.
 
-**Reference versions.** The code below is written against Pydantic-AI 2.x (documentation as of v2.60.0, 2026-10-22; Output API: https://pydantic.dev/docs/ai/core-concepts/output/) and LangGraph 1.x (https://docs.langchain.com/oss/python/langgraph/graph-api). It is a specification sketch, not a module. The schema and agent blocks were executed once against `pydantic-ai-slim` 1.71.0 with Pydantic-AI's test model (construction of the five agents, the `get_valid_prop_refs` tool, an awaited `agent.run` and its `.output`); the names used exist from that version through the 2.x documentation. The graph block was checked for syntax only and was not run against LangGraph. The names it relies on:
+**Reference versions.** The code below is written against Pydantic-AI 2.x (documentation as of v2.60.0, 2026-10-22; Output API: https://pydantic.dev/docs/ai/core-concepts/output/) and LangGraph 1.x (https://docs.langchain.com/oss/python/langgraph/graph-api). It is a specification sketch, not a module. The schema and agent blocks were executed once against `pydantic-ai-slim` 1.71.0 with Pydantic-AI's test model (construction of the five agents, the `get_valid_prop_refs` tool, an awaited `agent.run` and its `.output`); the names used exist from that version through the 2.x documentation. The graph block is executed by `tests/query/test_nl_pipeline_topology.py` against the locked LangGraph (1.1.3), with test models and a stand-in runtime, and its nodes and edges are compared with the implementation (`sqldim/core/query/dgm/nl/pipeline/`). The names it relies on:
 
 | Library | Name used here | Note |
 |---|---|---|
 | Pydantic-AI | `Agent(..., output_type=...)`, `result.output` | `result_type` and `.data` were removed in v0.6.0 |
 | Pydantic-AI | model id `'<provider>:<model>'` | a bare model name raises `UserError` from v2.0.0 |
 | Pydantic-AI | `await agent.run(...)` | `run_sync` drives an event loop itself and is not called from async nodes |
-| LangGraph | `StateGraph(State, context_schema=...)`, `Runtime[Context]`, `invoke/ainvoke(..., context=...)` | runtime dependencies stay out of the checkpointed state |
+| LangGraph | `StateGraph(State, context_schema=...)`, `Runtime[Context]`, `invoke/ainvoke(..., context=...)` | runtime dependencies stay out of the checkpointed state; a node receives them only through a parameter named `runtime` |
 | LangGraph | `InMemorySaver`, `interrupt()`, `Command(resume=...)` | a checkpointer and a `thread_id` are required for interrupts |
 
 **Identifiers.** Three kinds of identity appear, and they are different types:
@@ -5018,10 +5018,16 @@ class BudgetDecisionModel(BaseModel):
     sink:     str | None = None
     callback: str | None = None
     ttl_s:    int | None = None
+    page_size: int | None = None            # of PAGINATE
 
 class JobTicket(BaseModel):
     job_id: str
     status: str                             # initial status reported by the executor, e.g. "QUEUED"
+
+class TurnError(BaseModel):                 # the typed failure that ended the turn
+    code:    str
+    node:    str
+    message: str
 
 class ExplanationRenderResult(BaseModel):
     explanation:           str
@@ -5046,6 +5052,7 @@ class NLInterfaceState(BaseModel):          # every field is serialisable
     submission_error:  str | None = None
     final_result:      dict | None = None
     explanation:       str | None = None
+    error:             TurnError | None = None
 ```
 
 **The five specialist agents.** Each agent takes `DGMRuntime` as its dependency type and returns a typed output.
@@ -5139,52 +5146,53 @@ async def run_agent(agent, prompt: str, ctx: DGMRuntime):
 
 # ---- LLM-backed nodes (5) ----
 
-async def entity_resolution_node(s: NLInterfaceState, rt: Ctx) -> dict:
-    out = await run_agent(entity_agent, s.utterance, rt.context)
+async def entity_resolution_node(s: NLInterfaceState, runtime: Ctx) -> dict:
+    out = await run_agent(entity_agent, s.utterance, runtime.context)
     return {"entity_result": out.model_copy(update={"utterance_version": s.utterance_version})}
 
-async def temporal_classification_node(s: NLInterfaceState, rt: Ctx) -> dict:
-    out = await run_agent(temporal_agent, s.utterance, rt.context)
+async def temporal_classification_node(s: NLInterfaceState, runtime: Ctx) -> dict:
+    out = await run_agent(temporal_agent, s.utterance, runtime.context)
     return {"temporal_result": out.model_copy(update={"utterance_version": s.utterance_version})}
 
-async def compositional_detection_node(s: NLInterfaceState, rt: Ctx) -> dict:
-    out = await run_agent(compositional_agent, s.utterance, rt.context)
+async def compositional_detection_node(s: NLInterfaceState, runtime: Ctx) -> dict:
+    out = await run_agent(compositional_agent, s.utterance, runtime.context)
     return {"compositional": out.model_copy(update={"utterance_version": s.utterance_version})}
 
-async def candidate_ranking_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def candidate_ranking_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     shown  = {c.candidate_id: c.description for c in s.options.items}
-    out    = await run_agent(ranking_agent, f"Utterance: {s.utterance}\nCandidates: {shown}", rt.context)
+    out    = await run_agent(ranking_agent, f"Utterance: {s.utterance}\nCandidates: {shown}", runtime.context)
     by_id  = {c.candidate_id: c for c in s.options.items}
     if sorted(out.order) != sorted(by_id):                 # not a permutation: keep the recommender's order
         return {}
     return {"options": OptionSet(version=s.options.version + 1, kind=s.options.kind,
                                  items=[by_id[i] for i in out.order])}
 
-async def explanation_rendering_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def explanation_rendering_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     facts = {
         "decision":         s.budget_decision.model_dump() if s.budget_decision else None,
         "job":              s.job.model_dump() if s.job else None,          # present only if accepted
         "submission_error": s.submission_error,
-        "decomposition":    rt.context.query_dag.decompose_by_key(s.plan.question_key) if s.plan else None,
+        "error":            s.error.model_dump() if s.error else None,
+        "decomposition":    runtime.context.query_dag.decompose_by_key(s.plan.question_key) if s.plan else None,
         "has_result":       s.final_result is not None,
     }
-    out = await run_agent(explanation_agent, str(facts), rt.context)
+    out = await run_agent(explanation_agent, str(facts), runtime.context)
     return {"explanation": out.explanation}
 
 # ---- Deterministic nodes (9) ----
 
-async def candidate_generation_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def candidate_generation_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     v = s.utterance_version                                 # refuse results of an older utterance
     assert s.entity_result.utterance_version == v
     assert s.temporal_result.utterance_version == v and s.compositional.utterance_version == v
-    items = rt.context.recommender.top_k_candidates(
+    items = runtime.context.recommender.top_k_candidates(
         entity_result=s.entity_result, temporal_result=s.temporal_result,
         compositional=s.compositional, k=5, page=s.option_page)
     version = (s.options.version + 1) if s.options else 1
     return {"options": OptionSet(version=version, kind="candidates", items=items),
             "selection": None, "selection_error": None}
 
-async def confirmation_loop_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def confirmation_loop_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     answer = interrupt({                                    # payload is JSON-serialisable
         "type": s.options.kind,
         "option_set_version": s.options.version,
@@ -5202,7 +5210,7 @@ async def confirmation_loop_node(s: NLInterfaceState, rt: Ctx) -> dict:
         return {"selection": sel, "selected": picked, "selection_error": None, "invalid_picks": 0}
     return {"selection": sel, "selected": None, "selection_error": None, "invalid_picks": 0}
 
-async def apply_refinement_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def apply_refinement_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     if s.selection.action == "more":                        # same utterance: next page of candidates
         return {"option_page": s.option_page + 1}
     return {"utterance": s.selection.text,                  # new text: everything derived from the old
@@ -5210,25 +5218,26 @@ async def apply_refinement_node(s: NLInterfaceState, rt: Ctx) -> dict:
             "entity_result": None, "temporal_result": None, "compositional": None,
             "options": None, "option_page": 0, "selected": None, "plan": None}
 
-async def dag_construction_node(s: NLInterfaceState, rt: Ctx) -> dict:
-    dag = rt.context.query_dag
+async def dag_construction_node(s: NLInterfaceState, runtime: Ctx) -> dict:
+    dag = runtime.context.query_dag
     node: DagNodeId = dag.make_from_spec(s.selected.spec)   # the DAG node is created HERE
     return {"plan": PlanRef(question_key=dag.question_key(node))}   # only the persistent key is stored
 
-async def budget_gate_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def budget_gate_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     if s.gate_rounds >= MAX_GATE_ROUNDS:
         return {"budget_decision": BudgetDecisionModel(
             type="REJECT", reason="No executable form found after the allowed number of attempts.")}
-    plan = rt.context.query_dag.plan_for(s.plan)            # rebuilt from the PlanRef
-    d    = rt.context.gate(plan, rt.context.budget)         # §6.3: at most one REWRITE, already delivered
+    plan = runtime.context.query_dag.plan_for(s.plan)            # rebuilt from the PlanRef
+    d    = runtime.context.gate(plan, runtime.context.budget)         # §6.3: at most one REWRITE, already delivered
     return {"gate_rounds": s.gate_rounds + 1,
             "budget_decision": BudgetDecisionModel(
                 type=d.type, delivery=getattr(d, "then_type", None),
                 rewrite_rule=getattr(d, "rewrite_rule", None), warning=getattr(d, "warning", None),
                 reason=getattr(d, "reason", None), sink=getattr(d, "sink", None),
-                callback=getattr(d, "callback", None), ttl_s=getattr(d, "ttl_s", None))}
+                callback=getattr(d, "callback", None), ttl_s=getattr(d, "ttl_s", None),
+                page_size=getattr(d, "page_size", None))}
 
-async def apply_rewrite_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def apply_rewrite_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     rule = s.budget_decision.rewrite_rule
     assert rule not in s.plan.applied_rewrites              # the same transformation is never reapplied
     return {"plan": s.plan.model_copy(update={
@@ -5236,26 +5245,26 @@ async def apply_rewrite_node(s: NLInterfaceState, rt: Ctx) -> dict:
                 "applied_rewrites": s.plan.applied_rewrites + [rule]})}
     # The rewritten plan is NOT gated again: its delivery is budget_decision.delivery (§6.3).
 
-async def enqueue_async_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def enqueue_async_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     d = s.budget_decision
     try:
-        ticket = await rt.context.executor.submit(          # idempotent on the result key (§8.14)
-            plan=rt.context.query_dag.plan_for(s.plan),
+        ticket = await runtime.context.executor.submit(          # idempotent on the result key (§8.14)
+            plan=runtime.context.query_dag.plan_for(s.plan),
             sink=d.sink, callback=d.callback, ttl_s=d.ttl_s,
-            idempotency_key=rt.context.query_dag.result_key(s.plan))
+            idempotency_key=runtime.context.query_dag.result_key(s.plan))
     except Exception as e:                                  # submission failure is not an accepted job
         return {"job": None, "submission_error": str(e)}
     return {"job": JobTicket(job_id=ticket.job_id, status=ticket.status), "submission_error": None}
 
-async def execution_node(s: NLInterfaceState, rt: Ctx) -> dict:
+async def execution_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     d    = s.budget_decision
     mode = d.delivery if d.type in ("REWRITE", "SAMPLE") else d.type
-    plan = rt.context.query_dag.plan_for(s.plan)
-    result = await asyncio.to_thread(rt.context.executor.run, plan, mode)   # blocking work off the loop
+    plan = runtime.context.query_dag.plan_for(s.plan)
+    result = await asyncio.to_thread(runtime.context.executor.run, plan, mode)   # blocking work off the loop
     return {"final_result": result}
 
-async def clarification_node(s: NLInterfaceState, rt: Ctx) -> dict:
-    items = rt.context.recommender.clarification_options(s.plan, budget=rt.context.budget)
+async def clarification_node(s: NLInterfaceState, runtime: Ctx) -> dict:
+    items = runtime.context.recommender.clarification_options(s.plan, budget=runtime.context.budget)
     return {"options": OptionSet(version=s.options.version + 1, kind="clarifications", items=items),
             "selection": None, "selection_error": None}
 
@@ -5351,7 +5360,7 @@ nl_app = graph.compile(checkpointer=InMemorySaver())
 
 *Refinement restarts at entity resolution.* New text increments `utterance_version` and clears every result derived from the previous utterance; `candidate_generation` refuses inputs whose version does not match. Asking for more options keeps the grounding and advances the page.
 
-*Fail closed (D42; ADR 0012).* The graph is built only with all fourteen components: the five agents and the nine deterministic nodes above. A component that cannot be constructed — a missing model, agent, schema, checkpointer or backend — is a startup error naming the component. No node is replaced by a passthrough or stub, and the topology is never reduced to run without it. At run time, an agent that fails validation after its bounded retries ends the turn with a typed error in `explanation_rendering`; it does not route around the agent or rewrite the question by heuristic. An `ASYNC` decision is always enqueued; a failed submission is reported (§11.9) and never converted into synchronous execution.
+*Fail closed (D42; ADR 0012).* The graph is built only with all fourteen components: the five agents and the nine deterministic nodes above. A component that cannot be constructed — a missing model, agent, schema, checkpointer or backend — is a startup error naming the component. No node is replaced by a passthrough or stub, and the topology is never reduced to run without it. At run time, an agent that fails validation after its bounded retries ends the turn with a typed error in `explanation_rendering`; it does not route around the agent or rewrite the question by heuristic. The error is recorded in `error`, and every node has a `failed` edge to `explanation_rendering` that is taken when it is set; the sketch above omits these edges. An agent that times out or cannot be reached has not answered at all: that raises, and the checkpoint stays before the step. An `ASYNC` decision is always enqueued; a failed submission is reported (§11.9) and never converted into synchronous execution.
 
 *Rewrites make progress and terminate.* The gate returns at most one `REWRITE`, already carrying the delivery of the rewritten plan (§6.3). `apply_rewrite` records the rule in the `PlanRef`, increments `plan_version` and routes straight to delivery; the plan is not gated again and `dag_construction` is not revisited. A plan with no viable rewrite never yields `REWRITE`. Clarification can bring the conversation back to the gate; `MAX_GATE_ROUNDS` bounds that, after which the decision is `REJECT`.
 

@@ -1,0 +1,278 @@
+"""Schemas and node boundaries of the §11.10 pipeline (#222)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import timedelta
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+from sqldim.core.query.dgm.nl.pipeline import _schemas as m
+from sqldim.core.query.dgm.nl.pipeline._agents import build_agents, run_agent
+from sqldim.core.query.dgm.nl.pipeline._graph import _boundary
+from sqldim.core.query.dgm.nl.pipeline._topology import COMPONENTS
+from sqldim.core.query.dgm.planner._gate import (
+    AsyncDecision,
+    PaginateDecision,
+    ProceedDecision,
+    RejectDecision,
+    RewriteDecision,
+    SampleDecision,
+    SampleMethod,
+    StreamDecision,
+    Substitution,
+)
+from sqldim.core.query.dgm.runtime import InvalidRuntimeArgument, SchemaVocabulary
+from tests.query._nl_pipeline_fixtures import SINK, schema, world
+from tests.query._runtime_fixtures import plan_of, q_eu
+
+CANDIDATE = {
+    "candidate_id": "a",
+    "spec": {},
+    "description": "d",
+    "band_coverage": ["B1"],
+    "cost_estimate": 1.0,
+}
+ASYNC = AsyncDecision(sink=SINK, callback="cb", ttl=timedelta(hours=1))
+GATE_ASYNC = {"type": "ASYNC", "sink": "S", "callback": "cb", "ttl_s": 1}
+RESULT = {"mode": "PROCEED", "columns": [], "rows": []}
+
+
+@pytest.mark.parametrize(
+    ("model", "data"),
+    [
+        (m.TemporalClassificationResult, {"confidence": 1.1}),
+        (m.TemporalClassificationResult, {"confidence": 1, "window_type": "WEEKLY"}),
+        (m.TemporalClassificationResult, {"confidence": 1, "mode": "SAFETY"}),
+        (
+            m.TemporalClassificationResult,
+            {"confidence": 1, "mode": "NEXT", "window_type": "YTD"},
+        ),
+        (m.CompositionalDetectionResult, {"confidence": 1, "operation": "JOIN"}),
+        (m.CompositionalDetectionResult, {"confidence": 1, "operation": "EXCEPT"}),
+        (
+            m.CompositionalDetectionResult,
+            {
+                "confidence": 1,
+                "operation": "UNION",
+                "join_key": {"alias": "c", "prop": "id"},
+            },
+        ),
+        (m.CandidateRankingResult, {"order": ["a"], "confidence": []}),
+        (
+            m.ExplanationRenderResult,
+            {"explanation": " \n", "follow_up_suggestions": []},
+        ),
+        (m.EntityResolutionResult, {"resolved": []}),
+        (m.OptionSet, {"version": 1, "kind": "candidates", "items": []}),
+        (
+            m.OptionSet,
+            {"version": 1, "kind": "candidates", "items": [CANDIDATE, CANDIDATE]},
+        ),
+        (m.QueryCandidate, {**CANDIDATE, "dag_node_id": 1}),
+        (m.Selection, {"action": "select", "candidate_id": "a"}),
+        (m.Selection, {"action": "refine"}),
+        (m.PlanRefModel, {"question_key": "q", "plan_version": 1}),
+        (
+            m.PlanRefModel,
+            {"question_key": "q", "plan_version": 2, "applied_rewrites": ["R", "R"]},
+        ),
+        (m.BudgetDecisionModel, {"type": "REWRITE", "delivery": "PROCEED"}),
+        (m.BudgetDecisionModel, {"type": "SAMPLE"}),
+        (m.BudgetDecisionModel, {"type": "SAMPLE", "delivery": "ASYNC"}),
+        (m.BudgetDecisionModel, {"type": "ASYNC", "sink": "S"}),
+        (m.BudgetDecisionModel, {"type": "PAGINATE"}),
+        (m.BudgetDecisionModel, {"type": "REJECT"}),
+        (m.BudgetDecisionModel, {"type": "PROCEED", "delivery": "STREAM"}),
+        (m.JobTicketModel, {"job_id": "", "status": "QUEUED"}),
+        (m.NLInterfaceState, {"utterance": "  "}),
+        (m.NLInterfaceState, {"utterance": "x", "unknown": 1}),
+        (m.NLInterfaceState, {"utterance": "x", "final_result": RESULT}),
+        (
+            m.NLInterfaceState,
+            {
+                "utterance": "x",
+                "budget_decision": {"type": "PROCEED"},
+                "job": {"job_id": "j", "status": "QUEUED"},
+            },
+        ),
+        (
+            m.NLInterfaceState,
+            {
+                "utterance": "x",
+                "budget_decision": GATE_ASYNC,
+                "job": {"job_id": "j", "status": "QUEUED"},
+                "submission_error": "no",
+            },
+        ),
+        (
+            m.NLInterfaceState,
+            {"utterance": "x", "budget_decision": GATE_ASYNC, "final_result": RESULT},
+        ),
+    ],
+)
+def test_invalid_data_is_refused(model: Any, data: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        model.model_validate(data)
+
+
+def test_the_model_is_not_asked_for_the_utterance_version() -> None:
+    for name in ("entity_resolution", "temporal_classification"):
+        output = COMPONENTS[name].schema
+        assert "utterance_version" in output.model_fields
+        assert "utterance_version" not in output.model_json_schema()["properties"]
+
+
+@pytest.mark.parametrize(
+    ("decision", "runs_as", "carries"),
+    [
+        (ProceedDecision(), "PROCEED", {}),
+        (StreamDecision(), "STREAM", {}),
+        (PaginateDecision(page_size=7), "PAGINATE", {"page_size": 7}),
+        (ASYNC, "ASYNC", {"sink": SINK.value, "callback": "cb", "ttl_s": 3600}),
+        (RejectDecision(reason="r"), "REJECT", {"reason": "r"}),
+        (
+            RewriteDecision(
+                plan=plan_of(q_eu()),
+                substitution=Substitution.CONE_SCOPE,
+                warning="w",
+                then=ASYNC,
+            ),
+            "ASYNC",
+            {"rewrite_rule": "CONE_SCOPE", "warning": "w", "ttl_s": 3600},
+        ),
+        (
+            SampleDecision(
+                plan=plan_of(q_eu()),
+                fraction=0.1,
+                method=SampleMethod.RANDOM,
+                error_bound=0.05,
+                confidence=0.95,
+                then=PaginateDecision(page_size=3),
+            ),
+            "PAGINATE",
+            {"page_size": 3},
+        ),
+    ],
+)
+def test_every_gate_decision_is_carried(
+    decision: Any, runs_as: str, carries: dict[str, Any]
+) -> None:
+    d = m.BudgetDecisionModel.of(decision)
+    assert (d.type, d.runs_as) == (decision.kind, runs_as)
+    assert {k: getattr(d, k) for k in carries} == carries
+
+
+# ---------------------------------------------------------------------------
+# Boundary
+# ---------------------------------------------------------------------------
+
+
+async def _enter(component: Any, **state: Any) -> dict[str, Any]:
+    node = _boundary(component, agents=None, timeout_s=1)  # type: ignore[arg-type]
+    runtime = SimpleNamespace(context=world().runtime, stream_writer=lambda _: None)
+    return await node(m.NLInterfaceState(utterance="x", **state), runtime)
+
+
+@pytest.mark.parametrize("name", [n for n, c in COMPONENTS.items() if c.needs[0] != "utterance"])  # fmt: skip
+async def test_a_node_refuses_an_incomplete_state(name: str) -> None:
+    with pytest.raises(InvalidRuntimeArgument, match=f"{name} started without"):
+        await _enter(COMPONENTS[name])
+
+
+def _returning(update: dict[str, Any]) -> Any:
+    async def dag_construction(s: Any, c: Any) -> dict[str, Any]:
+        return update
+
+    return replace(COMPONENTS["dag_construction"], fn=dag_construction, needs=())
+
+
+async def test_a_node_writes_only_its_declared_fields() -> None:
+    with pytest.raises(InvalidRuntimeArgument, match="may not write"):
+        await _enter(_returning({"final_result": RESULT}))
+
+
+async def test_an_invalid_update_does_not_reach_the_state() -> None:
+    with pytest.raises(ValidationError):
+        await _enter(_returning({"plan": {"question_key": ""}}))
+
+
+async def test_a_programming_error_is_not_recorded_as_a_turn_failure() -> None:
+    async def dag_construction(s: Any, c: Any) -> dict[str, Any]:
+        raise KeyError("bug")
+
+    component = replace(COMPONENTS["dag_construction"], fn=dag_construction, needs=())
+    with pytest.raises(KeyError):
+        await _enter(component)
+
+
+async def test_results_of_another_utterance_are_refused() -> None:
+    """Agreeing with each other is not enough: they must match the state."""
+    old = {"utterance_version": 1}
+    update = await _enter(
+        COMPONENTS["candidate_generation"],
+        utterance_version=2,
+        entity_result={"resolved": [], "unresolved": [], "node_aliases": {}, **old},
+        temporal_result={"confidence": 0, **old},
+        compositional={"confidence": 0, **old},
+    )
+    assert update["error"]["code"] == "INVALID"
+
+
+# ---------------------------------------------------------------------------
+# Grounding tools and runtime (§11.3, §11.8)
+# ---------------------------------------------------------------------------
+
+
+async def _call_tool(tool: str, args: dict[str, Any]) -> Any:
+    """What the entity agent's model reads back after calling *tool*."""
+    seen: list[Any] = []
+
+    async def model(messages: list[Any], info: AgentInfo) -> ModelResponse:
+        if len(messages) == 1:
+            return ModelResponse(parts=[ToolCallPart(tool, args)])
+        seen.append(messages[-1].parts[0].content)
+        answer = {"resolved": [], "unresolved": [], "node_aliases": {}}
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
+
+    agent = build_agents(FunctionModel(model)).entity
+    await run_agent(agent, "x", world().runtime, 5)
+    return seen[0]
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "answer"),
+    [
+        ("get_valid_prop_refs", {"node_type": "Customer"}, ["c.id", "c.region"]),
+        ("get_verb_labels", {"from_type": "Customer", "to_type": "Sale"}, ["placed"]),
+        ("get_verb_labels", {"from_type": "Sale", "to_type": "Customer"}, []),
+    ],
+)
+async def test_tools_read_the_declared_schema(
+    tool: str, args: dict[str, Any], answer: list[str]
+) -> None:
+    assert await _call_tool(tool, args) == answer
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("get_valid_prop_refs", {"node_type": "Supplier"}),
+        ("get_verb_labels", {"from_type": "Customer", "to_type": "Supplier"}),
+    ],
+)
+async def test_an_unknown_type_is_told_apart_from_no_match(
+    tool: str, args: dict[str, Any]
+) -> None:
+    reply = await _call_tool(tool, args)
+    assert "'Supplier' is not declared" in reply and "['Customer', 'Sale']" in reply
+
+
+def test_the_registry_and_the_schema_are_the_same_grounding() -> None:
+    with pytest.raises(InvalidRuntimeArgument, match="another schema"):
+        replace(world().runtime, schema=SchemaVocabulary(schema()))

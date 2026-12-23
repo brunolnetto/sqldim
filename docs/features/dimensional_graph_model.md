@@ -595,7 +595,9 @@ configuration, which of the nine tools are available. With every component
 configured, these are still unavailable: `dgm_query`, `dgm_correlate`,
 `dgm_explore_from`, `dgm_sensitivity_sweep`.
 
-The natural-language interface of §11 is **demo only**. `build_nl_graph()`
+The fourteen-node graph of §11.10 exists as a library API
+([NL pipeline](../reference/nl-pipeline.md)), but no command serves questions
+through it yet: the natural-language interface of §11 is **demo only**. `build_nl_graph()`
 raises `NLPipelineUnavailable` unless `demo=True`. The CLI commands
 `sqldim nl ask`, `nl chat`, `nl showtime` and `nl evals` answer a data
 question only through the heuristic demo path: a keyword planner, template or

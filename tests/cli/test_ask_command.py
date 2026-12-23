@@ -600,7 +600,7 @@ class TestFailClosedWithoutDemo:
             build_nl_graph()
         assert exc.value.kind == "NOT_IMPLEMENTED"
         assert exc.value.missing == CONTRACT_PIPELINE_MISSING
-        assert "D26" in str(exc.value)
+        assert "#143" in str(exc.value)
 
     def test_demo_run_is_announced(self, monkeypatch, capsys):
         monkeypatch.setattr("sqldim.application.ask.make_model", lambda *a, **kw: None)

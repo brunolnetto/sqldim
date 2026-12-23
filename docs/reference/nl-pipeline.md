@@ -1,0 +1,77 @@
+# NL pipeline (§11.10)
+
+`sqldim.core.query.dgm.nl.pipeline` implements the graph of
+[§11.10](../motivation/dimensional_graph_modelling.md): five agent nodes and
+nine deterministic nodes. It is not the heuristic graph behind `--demo`
+([ADR 0013](../adr/0013-explicit-demo-mode.md)) and shares no node with it.
+
+**Status.** The graph is a library API. The `sqldim nl` commands do not use it
+yet; the [capability page](capabilities.md) lists what is missing.
+
+```python
+from langgraph.types import Command
+from sqldim.core.query.dgm.nl.pipeline import DGMRuntime, NLInterfaceState, build_nl_pipeline
+
+app = build_nl_pipeline(model=model, checkpointer=saver)   # neither has a default
+config = {"configurable": {"thread_id": "t-1"}}
+
+asked = await app.ainvoke({"utterance": "..."}, config, context=runtime)   # a DGMRuntime
+shown = asked["__interrupt__"][0].value                                    # the options
+answer = {"action": "select", "option_set_version": shown["option_set_version"],
+          "candidate_id": shown["options"][0]["candidate_id"]}
+done = await app.ainvoke(Command(resume=answer), config, context=runtime)
+NLInterfaceState.model_validate(done).outcome                              # TurnOutcome
+```
+
+## Components
+
+The table is generated from the tables the graph is assembled from, and
+`tests/query/test_nl_pipeline_topology.py` compares nodes and edges with the
+graph that the code blocks of §11.10 build when executed.
+
+<!-- BEGIN GENERATED: tests/conformance/nl_pipeline.py -->
+
+| Component | Kind | Callable | Schema | Needs | Writes | Next | Test |
+|---|---|---|---|---|---|---|---|
+| `entity_resolution` | agent (`NLAgents.entity`) | `pipeline._nodes.entity_resolution` | `EntityResolutionResult` | `utterance` | `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision`, `selection`, `invalid_picks`, `gate_rounds`, `job`, `submission_error`, `final_result`, `explanation`, `follow_up_suggestions`, `error` | `temporal_classification` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
+| `temporal_classification` | agent (`NLAgents.temporal`) | `pipeline._nodes.temporal_classification` | `TemporalClassificationResult` | `entity_result` | `temporal_result` | `compositional_detection` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
+| `compositional_detection` | agent (`NLAgents.compositional`) | `pipeline._nodes.compositional_detection` | `CompositionalDetectionResult` | `temporal_result` | `compositional` | `candidate_generation` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
+| `candidate_ranking` | agent (`NLAgents.ranking`) | `pipeline._nodes.candidate_ranking` | `CandidateRankingResult` | `options` | `options` | `confirmation_loop` | `TestConfirmation::test_ranking_reorders_and_versions_the_list` |
+| `explanation_rendering` | agent (`NLAgents.explanation`) | `pipeline._nodes.explanation_rendering` | `ExplanationRenderResult` | `utterance` | `explanation`, `follow_up_suggestions` | end of the turn | `TestFailures::test_failed_explanation_keeps_the_result` |
+| `candidate_generation` | deterministic | `pipeline._nodes.candidate_generation` | `OptionSet` | `entity_result`, `temporal_result`, `compositional` | `options`, `option_page`, `selection`, `selection_error` | `candidate_ranking` | `TestRefinement::test_more_pages_without_resolving_again` |
+| `confirmation_loop` | deterministic | `pipeline._nodes.confirmation_loop` | `Selection` | `options` | `selection`, `selected`, `selection_error`, `invalid_picks` | `route_after_confirmation`: confirmed → `dag_construction`; revise → `apply_refinement`; invalid → `confirmation_loop`; give_up → `explanation_rendering` | `TestConfirmation::test_stale_version_and_unknown_id_are_rejected` |
+| `apply_refinement` | deterministic | `pipeline._nodes.apply_refinement` | `NLInterfaceState` | `selection` | `utterance`, `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision` | `route_after_revision`: reresolve → `entity_resolution`; regenerate → `candidate_generation` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
+| `dag_construction` | deterministic | `pipeline._nodes.dag_construction` | `PlanRefModel` | `selected` | `plan` | `budget_gate` | `TestConfirmation::test_nothing_runs_before_the_user_picks` |
+| `budget_gate` | deterministic | `pipeline._nodes.budget_gate` | `BudgetDecisionModel` | `plan` | `gate_rounds`, `budget_decision` | `route_budget`: execute → `execution`; enqueue → `enqueue_async`; rewrite → `apply_rewrite`; clarify → `clarification`; explain → `explanation_rendering` | `TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` |
+| `apply_rewrite` | deterministic | `pipeline._nodes.apply_rewrite` | `PlanRefModel` | `plan`, `budget_decision` | `plan` | `route_after_rewrite`: execute → `execution`; enqueue → `enqueue_async` | `TestRewrite::test_allowed_rewrite_runs_once_without_a_second_gate` |
+| `enqueue_async` | deterministic | `pipeline._nodes.enqueue_async` | `JobTicketModel` | `plan`, `budget_decision` | `job`, `submission_error` | `explanation_rendering` | `TestAsync::test_accepted_job_has_a_ticket_and_no_rows` |
+| `execution` | deterministic | `pipeline._nodes.execution` | `ResultPayload` | `plan`, `budget_decision` | `final_result` | `explanation_rendering` | `TestDelivery::test_every_row_is_delivered` |
+| `clarification` | deterministic | `pipeline._nodes.clarification` | `OptionSet` | `plan`, `options` | `options`, `option_page`, `selection`, `selection_error` | `confirmation_loop` | `TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` |
+
+Callables are relative to `sqldim.core.query.dgm.nl`; tests are in `tests/query/test_nl_pipeline.py`.
+
+<!-- END GENERATED -->
+
+"Needs" are the state fields that must be set when the node starts. "Writes"
+are the only fields it may change; a node that writes another field, or an
+invalid value, stops the graph. Any node may also set `error`.
+
+## Failures
+
+| What happened | Effect |
+|---|---|
+| An agent's output is still invalid after two retries; no candidates; a missing grant; an unsupported plan; a backend error | `error` is set (`code`, `node`, `message`) and the turn goes to `explanation_rendering`; outcome `FAILED` |
+| The job sink refuses an ASYNC plan | `submission_error` is set; outcome `NOT_QUEUED`; nothing runs synchronously |
+| An agent times out or its model cannot be reached | `AgentTimeout` / `AgentUnavailable` leaves the graph; the checkpoint stays before the step, and `ainvoke(None, ...)` retries it |
+| A model, checkpointer or runtime component is missing | `NotConfigured`, naming it, before anything runs |
+| A bug, or an update that breaks a state invariant | the exception leaves the graph |
+
+## Limits
+
+- `STREAM` and `PAGINATE` results are emitted chunk by chunk on LangGraph's
+  `custom` stream, and the complete result is also kept in the state, so a
+  large result is held in memory and in the checkpoint.
+- A `SAMPLE` decision ends in `NOT_IMPLEMENTED`: a `PlanRef` cannot carry a
+  sampled plan, and the full query is not run in its place.
+- Candidates come from the questions the host declares
+  (`DeclaredQuestionSpace`), not yet from the question lattice.
