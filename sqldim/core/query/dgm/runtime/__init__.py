@@ -97,6 +97,14 @@ from sqldim.core.query.dgm.runtime._registry import (  # noqa: F401
     VerbLabels,
     GroundedEntityRegistry,
 )
+from sqldim.core.query.dgm.runtime._values import (  # noqa: F401
+    GroundedValue,
+    InvalidValue,
+    read_value,
+)
+from sqldim.core.query.dgm.runtime._lattice_space import (  # noqa: F401
+    LatticeQuestionSpace,
+)
 from sqldim.core.query.dgm.runtime._cache import (  # noqa: F401
     CacheStoreError,
     CachePolicy,

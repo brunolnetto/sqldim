@@ -217,7 +217,13 @@ async def test_results_of_another_utterance_are_refused() -> None:
     update = await _enter(
         COMPONENTS["candidate_generation"],
         utterance_version=2,
-        entity_result={"resolved": [], "unresolved": [], "node_aliases": {}, **old},
+        entity_result={
+            "resolved": [],
+            "values": [],
+            "unresolved": [],
+            "node_aliases": {},
+            **old,
+        },
         temporal_result={"confidence": 0, **old},
         compositional={"confidence": 0, **old},
     )
@@ -237,7 +243,7 @@ async def _call_tool(tool: str, args: dict[str, Any]) -> Any:
         if len(messages) == 1:
             return ModelResponse(parts=[ToolCallPart(tool, args)])
         seen.append(messages[-1].parts[0].content)
-        answer = {"resolved": [], "unresolved": [], "node_aliases": {}}
+        answer = {"resolved": [], "values": [], "unresolved": [], "node_aliases": {}}
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
 
     agent = build_agents(FunctionModel(model)).entity
@@ -251,6 +257,7 @@ async def _call_tool(tool: str, args: dict[str, Any]) -> Any:
         ("get_valid_prop_refs", {"node_type": "Customer"}, ["c.id", "c.region"]),
         ("get_verb_labels", {"from_type": "Customer", "to_type": "Sale"}, ["placed"]),
         ("get_verb_labels", {"from_type": "Sale", "to_type": "Customer"}, []),
+        ("get_value_type", {"alias": "s", "prop": "revenue"}, "Real"),
     ],
 )
 async def test_tools_read_the_declared_schema(
@@ -271,6 +278,11 @@ async def test_an_unknown_type_is_told_apart_from_no_match(
 ) -> None:
     reply = await _call_tool(tool, args)
     assert "'Supplier' is not declared" in reply and "['Customer', 'Sale']" in reply
+
+
+async def test_the_type_of_an_undeclared_property_is_refused() -> None:
+    reply = await _call_tool("get_value_type", {"alias": "c", "prop": "salary"})
+    assert "c.salary is not a declared property" in reply
 
 
 def test_the_registry_and_the_schema_are_the_same_grounding() -> None:

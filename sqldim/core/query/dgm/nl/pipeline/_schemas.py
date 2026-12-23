@@ -52,6 +52,7 @@ __all__ = [
     "TemporalModeEnum",
     "TemporalPropertyEnum",
     "TurnOutcome",
+    "ValueMention",
     "WindowType",
 ]
 
@@ -102,11 +103,25 @@ class PropRefModel(_Contract):
         return f"{self.alias}.{self.prop}"
 
 
+class ValueMention(_Contract):
+    """A value the user stated: ``ref op value`` (§11.3, ADR 0015).
+
+    ``words`` are the user's own words for the value; code reads the value
+    from them (:func:`~sqldim.core.query.dgm.runtime.read_value`).
+    """
+
+    ref: PropRefModel
+    op: Literal["=", "!=", "<", "<=", ">", ">="]
+    words: str = Field(min_length=1, pattern=r"\S")
+    value: bool | int | float | str
+
+
 class EntityResolutionResult(_Contract):
     """Agent 1.  ``unresolved`` terms are asked back, never guessed."""
 
     utterance_version: Stamp = UNSTAMPED
     resolved: list[PropRefModel]
+    values: list[ValueMention]
     unresolved: list[str]
     node_aliases: dict[str, str]  # NL term → alias
 

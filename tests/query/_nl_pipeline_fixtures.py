@@ -7,7 +7,7 @@ the real ones.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -29,7 +29,7 @@ from sqldim.core.query.dgm.nl.pipeline import (
     NLInterfaceState,
     build_nl_pipeline,
 )
-from sqldim.core.query.dgm.planner import ExportPlan
+from sqldim.core.query.dgm.planner import ExportPlan, StaticCatalog
 from sqldim.core.query.dgm.planner._gate import AsyncTarget, ExecutionGate
 from sqldim.core.query.dgm.planner._targets import SinkTarget
 from sqldim.core.query.dgm.runtime import (
@@ -39,13 +39,13 @@ from sqldim.core.query.dgm.runtime import (
     GroundedEntityRegistry,
     PlanEstimate,
     PlanExecutor,
+    QuestionSpace,
     RefinementAtom,
     RuntimeRecommender,
     SchemaVocabulary,
     StaticDatasets,
 )
 from tests.query._runtime_fixtures import (
-    CATALOG,
     DATASETS,
     RecordingSink,
     auth,
@@ -76,6 +76,7 @@ Reply = dict[str, Any] | Exception | Callable[[str], Any]
 def _customer(prompt: str) -> dict[str, Any]:
     return {
         "resolved": [{"alias": "c", "prop": "region"}],
+        "values": [],
         "unresolved": [],
         "node_aliases": {"customers": "c"},
     }
@@ -194,12 +195,16 @@ def world(
     sampling: Any = None,
     store: Any = None,
     con: Any = None,
+    registry: GroundedEntityRegistry | None = None,
+    space: QuestionSpace | None = None,
+    relations: Mapping[str, str] = DATASETS,  # relation → dataset
     **limits: Any,
 ) -> World:
     costs = costs or Costs()
     sink = sink or RecordingSink()
-    dag, _ = make_dag(store, cost_model=costs, rewrites=dag_rewrites)
-    space = DeclaredQuestionSpace(questions, ATOMS)
+    catalog = StaticCatalog(base=frozenset(relations))
+    dag, _ = make_dag(store, cost_model=costs, rewrites=dag_rewrites, catalog=catalog)
+    space = space or DeclaredQuestionSpace(questions, ATOMS)
     recommender = RuntimeRecommender(dag=dag, space=space, cost_model=costs)
     target = AsyncTarget(SINK, "https://host/callback") if async_target else None
     gate = ExecutionGate(
@@ -210,17 +215,19 @@ def world(
     )
     recommender.attach_gate(gate)
     backend = SpyBackend(con or database())
-    vocab = SchemaVocabulary(schema())
+    registry = registry or GroundedEntityRegistry(
+        SchemaVocabulary(schema()), {"c": "Customer", "s": "Sale"}
+    )
     runtime = DGMRuntime(
-        schema=vocab,
-        entity_registry=GroundedEntityRegistry(vocab, {"c": "Customer", "s": "Sale"}),
+        schema=registry.vocab,
+        entity_registry=registry,
         query_dag=dag,
         recommender=recommender,
         gate=gate,
         executor=PlanExecutor(
             auth=auth(read=read, write=("results",)),
-            datasets=StaticDatasets(DATASETS),
-            catalog=CATALOG,
+            datasets=StaticDatasets(dict(relations)),
+            catalog=catalog,
             backend=backend,
             job_sinks={SINK.value: sink},
             stream_batch_size=2,
