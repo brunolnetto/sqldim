@@ -154,6 +154,11 @@ class JoinCtx:
         self._branches = _Branches(self)
         self._universes: dict[tuple[Term, ...], tuple[Term, ...]] = {}
 
+    @property
+    def constellation(self) -> bool:
+        """Two or more fact branches: DA1–DA3 apply (§5.2.2)."""
+        return self._branches.constellation
+
     # -- Refs and types -------------------------------------------------------
 
     @cached_property

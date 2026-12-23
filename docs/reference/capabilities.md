@@ -64,7 +64,6 @@ Regenerate with `PYTHONPATH=. python -m tests.conformance.capabilities --write`.
 
 **Demo only.** `build_nl_graph()` raises `NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller selects the demo mode (`demo=True`, `--demo`). The §11.10 graph is implemented as a library API ([NL pipeline](nl-pipeline.md)); to answer a question through it, these are missing:
 
-- candidates generated from the question lattice (§8.11); only questions the host declares are offered (#143)
 - a host that builds the DGMRuntime of a dataset — cost model, watermarks, grants — for the `sqldim nl` commands (#143)
 - recovery evidence for checkpoint and resume after a failure (#223)
 - status, cancellation and completion of ASYNC jobs (#224)

@@ -323,12 +323,16 @@ class TestSubmit:
 
 
 def grounding(
-    *aliases: str, unresolved: tuple[str, ...] = (), version: int = 1
+    *aliases: str,
+    unresolved: tuple[str, ...] = (),
+    values: tuple[dict, ...] = (),
+    version: int = 1,
 ) -> dict:
     return {
         "entity_result": {
             "utterance_version": version,
             "resolved": [{"alias": a, "prop": "region"} for a in aliases],
+            "values": list(values),
             "unresolved": list(unresolved),
             "node_aliases": {f"term_{a}": a for a in aliases},
         },

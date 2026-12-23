@@ -152,7 +152,12 @@ class TestRefinement:
     async def test_new_text_restarts_at_entity_resolution(self) -> None:
         def entity(prompt: str) -> dict[str, Any]:
             alias = "s" if "sales" in prompt else "c"
-            return {"resolved": [], "unresolved": [], "node_aliases": {"x": alias}}
+            return {
+                "resolved": [],
+                "values": [],
+                "unresolved": [],
+                "node_aliases": {"x": alias},
+            }
 
         c = Conversation(world(), Script(entity=entity))
         assert len((await c.ask("customers"))["options"]) == 3
@@ -317,6 +322,7 @@ class TestFailures:
                 "entity",
                 {
                     "resolved": [{"alias": "c", "prop": "salary"}],
+                    "values": [],
                     "unresolved": [],
                     "node_aliases": {},
                 },
@@ -324,7 +330,12 @@ class TestFailures:
             ),
             (
                 "entity",
-                {"resolved": [], "unresolved": [], "node_aliases": {"x": "zz"}},
+                {
+                    "resolved": [],
+                    "values": [],
+                    "unresolved": [],
+                    "node_aliases": {"x": "zz"},
+                },
                 "entity_resolution",
             ),
             (
@@ -383,7 +394,12 @@ class TestFailures:
         assert s.error.node == "temporal_classification" and s.explanation is None
 
     async def test_unresolved_terms_are_asked_back(self) -> None:
-        reply = {"resolved": [], "unresolved": ["churn"], "node_aliases": {}}
+        reply = {
+            "resolved": [],
+            "values": [],
+            "unresolved": ["churn"],
+            "node_aliases": {},
+        }
         c = Conversation(world(), Script(entity=reply))
         s = await c.ask("churn")
         assert (s.error.code, s.options) == ("NO_CANDIDATES", None)

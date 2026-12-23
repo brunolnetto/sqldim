@@ -81,8 +81,6 @@ __all__ = [
 
 
 CONTRACT_PIPELINE_MISSING: tuple[str, ...] = (
-    "candidates generated from the question lattice (§8.11); only questions "
-    "the host declares are offered (#143)",
     "a host that builds the DGMRuntime of a dataset — cost model, watermarks, "
     "grants — for the `sqldim nl` commands (#143)",
     "recovery evidence for checkpoint and resume after a failure (#223)",

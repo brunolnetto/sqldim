@@ -1,0 +1,192 @@
+"""Values the user stated, read by code (§11.3 *Value mentions*, ADR 0015).
+
+A filter needs a value, and only the user can supply it.  The entity agent
+says which words of the utterance are a value and which property they
+constrain; :func:`read_value` checks both against the text and the declared
+type and returns the literal, or raises :class:`InvalidValue`:
+
+* the words occur in the utterance, not inside a longer word or number;
+* the property's type admits the operator (§4.1 *Compare*);
+* the value is what the words say.  Numbers, dates and strings are read from
+  the words, an ``Enum`` value is a declared member.  Only a ``Boolean`` has
+  no reading of its own: which of true and false the words mean is the
+  agent's judgement, and the user sees it before anything runs.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime
+
+from sqldim.core.query.dgm.lattice._space import ops_for, parse_type
+from sqldim.core.query.dgm.model import PropType
+from sqldim.core.query.dgm.runtime._errors import InvalidRuntimeArgument
+
+__all__ = ["OPS", "GroundedValue", "InvalidValue", "Scalar", "read_value"]
+
+Scalar = bool | int | float | str
+
+#: SQL spelling of each comparison operator → its spelling in §4.1.
+OPS = {"=": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥"}
+
+
+class InvalidValue(InvalidRuntimeArgument):
+    """A value is not in the utterance or does not fit the property."""
+
+
+@dataclass(frozen=True)
+class GroundedValue:
+    """``alias.prop op value``, with the words of the utterance it came from."""
+
+    alias: str
+    prop: str
+    op: str
+    words: str
+    value: Scalar
+
+
+# ---------------------------------------------------------------------------
+# The words
+# ---------------------------------------------------------------------------
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def _occurs(words: str, utterance: str) -> bool:
+    """*words* stand on their own in *utterance*, ignoring case and spacing."""
+    w = _squash(words)
+    if not w:
+        return False
+    before, after = r"(?<!\w)", r"(?!\w)"
+    if w[0].isdigit():  # not the tail of -3, 1.3 or 2024-03
+        before += r"(?<![-−])(?<!\d[.,/:])"
+    if w[-1].isdigit():  # not the head of 3.5, 3,000 or 2024-03
+        after += r"(?![.,/:-]\d)"
+    return re.search(before + re.escape(w) + after, _squash(utterance)) is not None
+
+
+# ---------------------------------------------------------------------------
+# One reader per type: (declared type, op, words, value) → literal
+# ---------------------------------------------------------------------------
+
+_NUMBER = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
+_DAY_FORMATS = ("%Y-%m-%d", "%d %B %Y", "%B %d %Y", "%B %d, %Y")
+
+
+def _agree(read: Scalar, value: Scalar, words: str) -> None:
+    if isinstance(value, bool) or read != value:
+        raise InvalidValue(f"{words!r} reads as {read!r}, not {value!r}")
+
+
+def _integer(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
+    if not _NUMBER.fullmatch(words) or "." in words:
+        raise InvalidValue(f"{words!r} is not a whole number written in digits")
+    read = int(words.replace(",", ""))
+    _agree(read, value, words)
+    return read
+
+
+def _real(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
+    if not _NUMBER.fullmatch(words):
+        raise InvalidValue(f"{words!r} is not a number written in digits")
+    read = float(words.replace(",", ""))
+    if not math.isfinite(read):
+        raise InvalidValue(f"{words!r} is out of range")
+    _agree(read, value, words)
+    return read
+
+
+def _string(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
+    if not isinstance(value, str) or _squash(value) != _squash(words):
+        raise InvalidValue(f"the value of {words!r} must be those words, not {value!r}")
+    return value
+
+
+def _enum(declared: PropType, op: str, words: str, value: Scalar) -> Scalar:
+    members = declared.values
+    if value not in members:
+        raise InvalidValue(f"{value!r} is not one of the declared values {members}")
+    assert isinstance(value, str)
+    if _squash(value.replace("_", " ")) != _squash(words.replace("_", " ")):
+        raise InvalidValue(f"{words!r} does not name the declared value {value!r}")
+    return value
+
+
+def _boolean(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
+    if not isinstance(value, bool):
+        raise InvalidValue(f"a Boolean value is true or false, not {value!r}")
+    return value
+
+
+def _day(words: str) -> date | None:
+    for form in _DAY_FORMATS:
+        try:
+            return datetime.strptime(words, form).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _date(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
+    day = _day(words)
+    if day is None:
+        raise InvalidValue(f"{words!r} is not one full date, such as 2024-03-01")
+    _agree(day.isoformat(), value, words)
+    return day.isoformat()
+
+
+def _instant(text: object) -> datetime | None:
+    try:
+        at = datetime.fromisoformat(str(text))
+    except ValueError:
+        return None
+    return at if at.tzinfo is None else None
+
+
+def _timestamp(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
+    day = _day(words)
+    if day is not None and op not in (">=", "<"):
+        raise InvalidValue(
+            f"{words!r} is a whole day and the property is an instant: a day "
+            f"alone is exact only with >= (from that day) or < (before it), not {op}"
+        )
+    at = _instant(words) if day is None else datetime(day.year, day.month, day.day)
+    if at is None:
+        raise InvalidValue(f"{words!r} is not a date and time without a time zone")
+    if _instant(value) != at:
+        raise InvalidValue(f"{words!r} reads as {at}, not {value!r}")
+    return at.isoformat(sep=" ")
+
+
+_READERS: dict[str, Callable[[PropType, str, str, Scalar], Scalar]] = {
+    "String": _string,
+    "Integer": _integer,
+    "Real": _real,
+    "Boolean": _boolean,
+    "Date": _date,
+    "Timestamp": _timestamp,
+    "Enum": _enum,
+}
+
+
+def read_value(
+    declared: PropType, op: str, words: str, value: Scalar, utterance: str | None = None
+) -> Scalar:
+    """The literal *words* state for a property of type *declared*.
+
+    *utterance* is the text the words must occur in; without it only the
+    reading is checked (the utterance was checked when the words were taken).
+    """
+    if utterance is not None and not _occurs(words, utterance):
+        raise InvalidValue(f"{words!r} does not occur in the utterance")
+    type_ = parse_type(declared)
+    assert type_ is not None  # every PropType is a base type or an Enum
+    if OPS.get(op) not in ops_for(type_):
+        admitted = [s for s, o in OPS.items() if o in ops_for(type_)]
+        raise InvalidValue(f"{declared} admits {admitted}, not {op!r}")
+    return _READERS[declared.name](declared, op, words.strip(), value)

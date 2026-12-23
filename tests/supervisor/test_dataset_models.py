@@ -60,6 +60,15 @@ from sqldim.core.query.dgm.nl.supervisor._types import (
     ToolErrorKind,
 )
 from sqldim.core.query.dgm.nl.supervisor._validation import bind_plan
+from sqldim.core.query.dgm.planner import ExportPlan
+from sqldim.core.query.dgm.planner._targets import QueryTarget
+from sqldim.core.query.dgm.runtime import (
+    GroundedEntityRegistry,
+    Grounding,
+    LatticeQuestionSpace,
+    SchemaVocabulary,
+    decode_spec,
+)
 from tests.supervisor._fakes import plan, step, tool_context
 
 DECLARED = (
@@ -653,3 +662,56 @@ def test_a_semi_additive_measure_is_resolved_without_sum() -> None:
     kinds = {measures[m] for m in measures if m[1] == "balance"}
     assert kinds == {"SEMI_ADDITIVE"}
     assert _BY_KIND["SEMI_ADDITIVE"] == {"COUNT", "MIN", "MAX", "AVG"}
+
+
+# ---------------------------------------------------------------------------
+# Lattice questions run on the real tables (#143)
+# ---------------------------------------------------------------------------
+
+
+def _linked(model: DGMModel, edge: Any) -> str:
+    """Inner-join SQL counting the target instances of *edge*, from ``M`` alone."""
+    src, dst = (model.node(n).mapping for n in (edge.source, edge.target))
+    m = edge.mapping
+
+    def on(left: str, cols: Any, right: str, key: Any) -> str:
+        return " AND ".join(f"{left}.{a} = {right}.{b}" for a, b in zip(cols, key))
+
+    if isinstance(m, RelationTable):
+        link = (
+            f"{m.relation} b JOIN {src.relation} s ON "
+            f"{on('b', m.source, 's', src.entity_key)} JOIN {dst.relation} t ON "
+            f"{on('b', m.target, 't', dst.entity_key)}"
+        )
+    else:
+        held = m.holder is Holder.TARGET
+        cond = (
+            on("t", m.columns, "s", src.entity_key)
+            if held
+            else on("s", m.columns, "t", dst.entity_key)
+        )
+        link = f"{src.relation} s JOIN {dst.relation} t ON {cond}"
+    keys = ", ".join(f"t.{c}" for c in dst.entity_key)
+    return f"SELECT COUNT(*) FROM (SELECT DISTINCT {keys} FROM {link})"
+
+
+def test_lattice_questions_run_and_count_what_the_tables_hold(opened: Any) -> None:
+    model, con = opened
+    registry = GroundedEntityRegistry(
+        SchemaVocabulary(model), {f"n{i}": n for i, n in enumerate(model.node_names)}
+    )
+    alias = {t: a for a, t in registry.alias_types.items()}
+    space = LatticeQuestionSpace(registry, max_anchors=3, max_hops=1)
+    for edge in model.edge_types:
+        if edge.source == edge.target:
+            continue  # two anchors of one type need roles (AS2)
+        ends = {edge.source: alias[edge.source], edge.target: alias[edge.target]}
+        path = f"through {edge.source} {edge.label} {edge.target}"
+        counted = False
+        for q in space.questions(Grounding(0, (), ends)):
+            plan = ExportPlan.from_ir(decode_spec(q.spec).ir, QueryTarget.SQL_DUCKDB)
+            rows = con.execute(plan.query_text).fetchall()
+            if q.description == f"Number of {edge.target} records; no filter; {path}":
+                counted = True
+                assert rows == con.execute(_linked(model, edge)).fetchall()
+        assert counted, f"{edge.term} is not counted"

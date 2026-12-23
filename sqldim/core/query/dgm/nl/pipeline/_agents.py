@@ -15,6 +15,7 @@ from typing import Any, TypeVar
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.exceptions import ModelAPIError
 
+from sqldim.core.query.dgm.model import PropType
 from sqldim.core.query.dgm.nl.pipeline._errors import AgentTimeout, AgentUnavailable
 from sqldim.core.query.dgm.nl.pipeline._runtime import DGMRuntime
 from sqldim.core.query.dgm.nl.pipeline._schemas import (
@@ -24,11 +25,14 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     ExplanationRenderResult,
     PropRefModel,
     TemporalClassificationResult,
+    ValueMention,
 )
 from sqldim.core.query.dgm.runtime import (
     GroundedEntityRegistry,
+    InvalidValue,
     NotConfigured,
     UnknownIdentifier,
+    read_value,
 )
 
 __all__ = ["AGENT_TIMEOUT_S", "OUTPUT_RETRIES", "NLAgents", "build_agents", "run_agent"]
@@ -76,16 +80,41 @@ def _undeclared(reg: GroundedEntityRegistry, refs: list[PropRefModel]) -> list[s
     return [str(r) for r in refs if str(r) not in known]
 
 
+def _declared_type(reg: GroundedEntityRegistry, ref: PropRefModel) -> PropType:
+    node = reg.vocab.model.node(reg.alias_types[ref.alias])
+    assert node is not None
+    return node.properties[ref.prop]
+
+
+def _read_values(ctx: Ctx, mentions: list[ValueMention]) -> list[ValueMention]:
+    """Each value as its words state it; one that is not there is sent back."""
+    read, problems = [], []
+    for m in mentions:
+        declared = _declared_type(ctx.deps.entity_registry, m.ref)
+        try:
+            value = read_value(declared, m.op, m.words, m.value, str(ctx.prompt or ""))
+        except InvalidValue as exc:
+            problems.append(f"{m.ref}: {exc}")
+        else:
+            read.append(m.model_copy(update={"value": value}))
+    if problems:
+        raise ModelRetry(
+            f"{'; '.join(problems)}. Quote the user's exact words, or list them "
+            "as unresolved"
+        )
+    return read
+
+
 def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutionResult:
     reg = ctx.deps.entity_registry
-    unknown = _undeclared(reg, out.resolved)
+    unknown = _undeclared(reg, [*out.resolved, *(m.ref for m in out.values)])
     unknown += sorted(set(out.node_aliases.values()) - set(reg.alias_types))
     if unknown:
         raise ModelRetry(
             f"{unknown} are not declared; use only values the tools return and "
             "list the terms they stand for as unresolved"
         )
-    return out
+    return out.model_copy(update={"values": _read_values(ctx, out.values)})
 
 
 def _declared_key(
@@ -109,6 +138,14 @@ def get_valid_prop_refs(ctx: Ctx, node_type: str) -> list[str]:
         raise _known_types(ctx, exc) from exc
 
 
+def get_value_type(ctx: Ctx, alias: str, prop: str) -> str:
+    """The declared type of alias.prop, with its allowed values if it lists them."""
+    ref = PropRefModel(alias=alias, prop=prop)
+    if _undeclared(ctx.deps.entity_registry, [ref]):
+        raise ModelRetry(f"{ref} is not a declared property")
+    return str(_declared_type(ctx.deps.entity_registry, ref))
+
+
 def get_verb_labels(ctx: Ctx, from_type: str, to_type: str) -> list[str]:
     """Verb labels of the edges declared from one node type to another."""
     try:
@@ -125,6 +162,12 @@ _ENTITY = (
     "Map natural language terms to DGM PropRef values. "
     "Use get_valid_prop_refs to check what exists. "
     "Only return PropRef values the tool confirms. "
+    "Put a value the user states for a property (a filter) in values: the "
+    "property, the comparison, the user's exact words for the value alone, and "
+    "the value they mean; get_value_type says what the property takes. "
+    "Never supply a value the user did not state. "
+    "List a property in resolved only if it is measured or grouped by, not "
+    "because it is filtered. "
     "Mark anything not found as unresolved — do not guess."
 )
 _TEMPORAL = (
@@ -167,6 +210,7 @@ def build_agents(model: Any) -> NLAgents:
         raise NotConfigured("the NL pipeline needs a model for its five agents")
     entity = _agent(model, EntityResolutionResult, _ENTITY)
     entity.tool(get_valid_prop_refs)
+    entity.tool(get_value_type)
     entity.tool(get_verb_labels)
     entity.output_validator(_declared_entities)
     compositional = _agent(model, CompositionalDetectionResult, _COMPOSITIONAL)

@@ -15,8 +15,8 @@
   options the gate admitted under C1–C3; the recommender adds none.
 
 :class:`DeclaredQuestionSpace` is a :class:`QuestionSpace` over questions
-and refinement atoms the host declares.  The space generated from the
-question lattice ``L(G_AB)`` is the subject of #131.
+and refinement atoms the host declares; ``LatticeQuestionSpace``
+(:mod:`._lattice_space`) draws them from the question lattice.
 """
 
 from __future__ import annotations
@@ -35,10 +35,13 @@ from sqldim.core.query.dgm.planner._gate import (
 )
 from sqldim.core.query.dgm.planner._ir import (
     BandQuery,
+    Compare,
     Compose,
     Conj,
     DrillAcross,
+    Fragment,
     Join,
+    Literal,
     PlanIdentityUnavailable,
     PlanIR,
     PlanNode,
@@ -61,6 +64,7 @@ from sqldim.core.query.dgm.runtime._spec import (
     encode_spec,
     spec_hash,
 )
+from sqldim.core.query.dgm.runtime._values import GroundedValue
 
 __all__ = [
     "Grounding",
@@ -88,11 +92,14 @@ class Grounding:
     node_aliases: Mapping[str, str]  # NL term → alias
     temporal: Any = None
     compositional: Any = None
+    values: tuple[GroundedValue, ...] = ()  # what the user stated (ADR 0015)
 
     @property
     def aliases(self) -> frozenset[str]:
-        return frozenset(a for a, _ in self.resolved) | frozenset(
-            self.node_aliases.values()
+        return (
+            frozenset(a for a, _ in self.resolved)
+            | frozenset(self.node_aliases.values())
+            | frozenset(v.alias for v in self.values)
         )
 
 
@@ -107,7 +114,10 @@ class ProposedQuestion:
 
 class QuestionSpace(Protocol):
     def questions(self, grounding: Grounding) -> Sequence[ProposedQuestion]:
-        """Questions of ``Q_valid`` that use the grounded aliases."""
+        """Questions of ``Q_valid`` that use the grounded aliases and values.
+
+        A question that does not apply one of the values is not returned.
+        """
         ...
 
     def refinements(self, ir: PlanIR) -> Sequence[ProposedQuestion]:
@@ -163,6 +173,17 @@ def _version(obj: object, what: str) -> int:
     return v
 
 
+def _value(mention: object) -> GroundedValue:
+    ref = _field(mention, "ref")
+    return GroundedValue(
+        str(_field(ref, "alias")),
+        str(_field(ref, "prop")),
+        str(_field(mention, "op")),
+        str(_field(mention, "words")),
+        _field(mention, "value"),
+    )
+
+
 def _grounding(entity: object, temporal: object, compositional: object) -> Grounding:
     if entity is None or temporal is None or compositional is None:
         raise InvalidRuntimeArgument(
@@ -187,7 +208,8 @@ def _grounding(entity: object, temporal: object, compositional: object) -> Groun
         for r in _field(entity, "resolved")
     )
     aliases = dict(_field(entity, "node_aliases"))
-    return Grounding(versions.pop(), resolved, aliases, temporal, compositional)
+    values = tuple(_value(v) for v in _field(entity, "values"))
+    return Grounding(versions.pop(), resolved, aliases, temporal, compositional, values)
 
 
 # ---------------------------------------------------------------------------
@@ -442,6 +464,20 @@ def _aliases(ir: PlanIR) -> frozenset[str]:
     return frozenset(out)
 
 
+def _applies(spec: Mapping[str, object], values: Sequence[GroundedValue]) -> bool:
+    """Every value is a conjunct of the question's B1 filter."""
+    if not values:
+        return True
+    root = decode_spec(spec).ir.root
+    if not isinstance(root, BandQuery):
+        return False
+    have = _conjuncts(root.where)
+    return all(
+        Compare(Fragment(f"{v.alias}.{v.prop}"), v.op, Literal(v.value)) in have
+        for v in values
+    )
+
+
 @dataclass
 class DeclaredQuestionSpace:
     """A :class:`QuestionSpace` over host-declared questions and atoms.
@@ -451,6 +487,10 @@ class DeclaredQuestionSpace:
     whose alias the question's anchor or joins bind, and that is not already a
     conjunct, to the question's B1 filter.  Every declaration is decoded at
     construction, so a malformed one fails there.
+
+    A value the user stated is applied when the declared question has it as a
+    conjunct of its B1 filter, written as ``alias.prop``; a question without
+    it is not returned.
     """
 
     questions_declared: Sequence[DeclaredQuestion] = ()
@@ -470,7 +510,7 @@ class DeclaredQuestionSpace:
         return [
             ProposedQuestion(q.spec, q.description, i)
             for i, (q, bound) in enumerate(self._decoded)
-            if need <= bound
+            if need <= bound and _applies(q.spec, grounding.values)
         ]
 
     def refinements(self, ir: PlanIR) -> list[ProposedQuestion]:

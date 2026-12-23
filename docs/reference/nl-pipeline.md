@@ -56,6 +56,24 @@ Callables are relative to `sqldim.core.query.dgm.nl`; tests are in `tests/query/
 are the only fields it may change; a node that writes another field, or an
 invalid value, stops the graph. Any node may also set `error`.
 
+## Candidates
+
+The recommender takes its questions from a `QuestionSpace`:
+
+| Space | Questions |
+|---|---|
+| `LatticeQuestionSpace(registry, max_anchors=, max_hops=)` | points of the question lattice (§8.11) over the declared model, lowered to a plan through its mapping |
+| `DeclaredQuestionSpace(questions, atoms)` | the questions the host declares |
+
+A filter value comes from the user's words
+([ADR 0015](../adr/0015-values-come-from-the-user.md)). The entity agent quotes
+the words; code checks that they are in the question and reads the value by the
+property's declared type. Both spaces leave out a question that would not apply
+a stated value, and each lattice option names its filter:
+
+> Total Order revenue for each Customer region; only where Store city =
+> 'Lyon'; through Customer placed Order, Store sold Order
+
 ## Failures
 
 | What happened | Effect |
@@ -73,5 +91,9 @@ invalid value, stops the graph. Any node may also set `error`.
   large result is held in memory and in the checkpoint.
 - A `SAMPLE` decision ends in `NOT_IMPLEMENTED`: a `PlanRef` cannot carry a
   sampled plan, and the full query is not run in its place.
-- Candidates come from the questions the host declares
-  (`DeclaredQuestionSpace`), not yet from the question lattice.
+- `LatticeQuestionSpace` refuses, with a typed error, what it cannot turn into
+  a plan: a time window or pattern, a composed question, a constellation, a
+  versioned dimension, an edge with a validity window, two values for one
+  property and operator, and a question about a single node type.
+- It offers no refinements when the gate answers `CLARIFY`: a further filter
+  needs a value the user has not given.
