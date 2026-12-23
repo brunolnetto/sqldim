@@ -91,7 +91,7 @@ class LazyArrayMetricLoader:
                 '{ms}'::DATE         AS month_start,
                 list_transform(
                     range(31),
-                    i -> CASE
+                    lambda i: CASE
                              WHEN i = {day_offset}
                              THEN CAST({vc} AS DOUBLE)
                              ELSE 0.0

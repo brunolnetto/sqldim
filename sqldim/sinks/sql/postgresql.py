@@ -394,7 +394,7 @@ class PostgreSQLWriteIdSink:
             "row_count BIGINT NOT NULL, committed_at TIMESTAMP NOT NULL)"
         )
         con.execute(f"CALL postgres_execute({_literal(self._alias)}, {_literal(ddl)})")
-        con.execute("CALL pg_clear_cache()")
+        con.execute("CALL postgres_clear_cache()")
 
     def _require_attached(self, con: duckdb.DuckDBPyConnection) -> None:
         if not self._attached(con):
