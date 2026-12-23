@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from langchain_core.runnables.config import var_child_runnable_config
 from pydantic import ValidationError
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -27,6 +28,7 @@ from sqldim.core.query.dgm.planner._gate import (
     StreamDecision,
     Substitution,
 )
+from sqldim.core.query.dgm.nl.pipeline import thread_config
 from sqldim.core.query.dgm.runtime import InvalidRuntimeArgument, SchemaVocabulary
 from tests.query._nl_pipeline_fixtures import SINK, schema, world
 from tests.query._runtime_fixtures import plan_of, q_eu
@@ -37,6 +39,12 @@ CANDIDATE = {
     "description": "d",
     "band_coverage": ["B1"],
     "cost_estimate": 1.0,
+}
+OPTIONS = {
+    "version": 1,
+    "kind": "candidates",
+    "items": [CANDIDATE],
+    "schema_version": "g1",
 }
 ASYNC = AsyncDecision(sink=SINK, callback="cb", ttl=timedelta(hours=1))
 GATE_ASYNC = {"type": "ASYNC", "sink": "S", "callback": "cb", "ttl_s": 1}
@@ -69,11 +77,9 @@ RESULT = {"mode": "PROCEED", "columns": [], "rows": []}
             {"explanation": " \n", "follow_up_suggestions": []},
         ),
         (m.EntityResolutionResult, {"resolved": []}),
-        (m.OptionSet, {"version": 1, "kind": "candidates", "items": []}),
-        (
-            m.OptionSet,
-            {"version": 1, "kind": "candidates", "items": [CANDIDATE, CANDIDATE]},
-        ),
+        (m.OptionSet, {**OPTIONS, "items": []}),
+        (m.OptionSet, {**OPTIONS, "items": [CANDIDATE, CANDIDATE]}),
+        (m.OptionSet, {**OPTIONS, "schema_version": ""}),
         (m.QueryCandidate, {**CANDIDATE, "dag_node_id": 1}),
         (m.Selection, {"action": "select", "candidate_id": "a"}),
         (m.Selection, {"action": "refine"}),
@@ -119,6 +125,10 @@ RESULT = {"mode": "PROCEED", "columns": [], "rows": []}
 def test_invalid_data_is_refused(model: Any, data: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         model.model_validate(data)
+
+
+def test_the_refused_option_sets_differ_from_a_valid_one() -> None:
+    assert m.OptionSet.model_validate(OPTIONS).get("a") is not None
 
 
 def test_the_model_is_not_asked_for_the_utterance_version() -> None:
@@ -175,8 +185,14 @@ def test_every_gate_decision_is_carried(
 
 async def _enter(component: Any, **state: Any) -> dict[str, Any]:
     node = _boundary(component, agents=None, timeout_s=1)  # type: ignore[arg-type]
-    runtime = SimpleNamespace(context=world().runtime, stream_writer=lambda _: None)
-    return await node(m.NLInterfaceState(utterance="x", **state), runtime)
+    context = world().runtime
+    runtime = SimpleNamespace(context=context, stream_writer=lambda _: None)
+    # The graph sets the config of a running step here.
+    token = var_child_runnable_config.set(thread_config(context, "t"))  # type: ignore[arg-type]
+    try:
+        return await node(m.NLInterfaceState(utterance="x", **state), runtime)
+    finally:
+        var_child_runnable_config.reset(token)
 
 
 @pytest.mark.parametrize("name", [n for n, c in COMPONENTS.items() if c.needs[0] != "utterance"])  # fmt: skip
