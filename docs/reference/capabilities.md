@@ -67,7 +67,6 @@ Regenerate with `PYTHONPATH=. python -m tests.conformance.capabilities --write`.
 **Partly available.** `sqldim nl ask --dataset` answers through the §11.10 graph ([NL pipeline](nl-pipeline.md)). The graph still lacks:
 
 - a turn without a user to pick an option, as `dgm_query` needs (#153)
-- recovery evidence for checkpoint and resume after a failure (#223)
 - status, cancellation and completion of ASYNC jobs (#224)
 
 `build_nl_graph()` holds only the heuristic graph: it raises `NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller selects the demo mode (`demo=True`, `--demo`).

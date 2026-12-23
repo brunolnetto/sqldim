@@ -34,6 +34,8 @@ from sqldim.core.query.dgm.nl.pipeline import (
     DGMRuntime,
     NLInterfaceState,
     build_nl_pipeline,
+    thread_config,
+    turn_result,
 )
 from sqldim.core.query.dgm.nl.supervisor._auth import AuthContext
 from sqldim.core.query.dgm.planner import ExportPlan, StaticCatalog
@@ -211,12 +213,8 @@ class NLSession:
 
     async def _step(self, value: Any) -> dict[str, Any] | NLInterfaceState:
         """The options now shown, or the state the turn ended in."""
-        config = {"configurable": {"thread_id": self.thread_id}}
-        out = await self.app.ainvoke(value, config, context=self.runtime)
-        if "__interrupt__" in out:
-            shown: dict[str, Any] = out["__interrupt__"][0].value
-            return shown
-        return NLInterfaceState.model_validate(out)
+        config = thread_config(self.runtime, self.thread_id)
+        return turn_result(await self.app.ainvoke(value, config, context=self.runtime))
 
 
 @contextmanager

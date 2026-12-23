@@ -15,6 +15,7 @@ not exist are reported identically — ``UNAUTHORIZED`` with the message
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
@@ -168,3 +169,30 @@ def describe_grants(auth: AuthContext) -> Mapping[str, list[str]]:
         g.dataset_id: sorted(a.value for a in g.actions)
         for g in sorted(auth.grants, key=lambda g: g.dataset_id)
     }
+
+
+# ---------------------------------------------------------------------------
+# Threads
+# ---------------------------------------------------------------------------
+
+
+def thread_key(scope: str, tenant_id: str, thread_id: str) -> str:
+    """The checkpoint key of ``(tenant_id, thread_id)`` (§12.10).
+
+    A JSON list, so no two pairs share a key whatever characters they contain.
+    *scope* separates graphs that share a checkpointer.
+    """
+    if not isinstance(thread_id, str) or not thread_id:
+        raise ValueError("a thread_id is a non-empty string")
+    return json.dumps([scope, tenant_id, thread_id])
+
+
+def owns_thread(key: object, scope: str, tenant_id: str) -> bool | None:
+    """Whether *key* belongs to *tenant_id*; ``None`` if it is no key of *scope*."""
+    try:
+        parts = json.loads(key) if isinstance(key, str) else None
+    except ValueError:
+        return None
+    if not isinstance(parts, list) or len(parts) != 3 or parts[0] != scope:
+        return None
+    return bool(parts[1] == tenant_id)

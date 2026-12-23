@@ -161,7 +161,11 @@ class JobTicket:
 
 @dataclass(frozen=True)
 class JobRequest:
-    """One ASYNC job as handed to a :class:`JobSink`."""
+    """One ASYNC job as handed to a :class:`JobSink`.
+
+    ``submission_id`` is the same when one submission is sent again after a
+    failure; ``idempotency_key`` names the result (§8.14).
+    """
 
     query_text: str
     query_target: QueryTarget
@@ -172,10 +176,16 @@ class JobRequest:
     idempotency_key: ResultKey
     principal_id: str
     tenant_id: str
+    submission_id: str
 
 
 class JobSink(Protocol):
-    """A host-configured destination for ASYNC jobs (§6.3 Strategy 4)."""
+    """A host-configured destination for ASYNC jobs (§6.3 Strategy 4).
+
+    ``enqueue`` accepts one job per ``(tenant_id, submission_id)``: a request
+    it has already accepted returns the ticket of that job (§11.9).  Only the
+    sink can tell, because the process that sent the request may be gone.
+    """
 
     dataset_id: str  # where the job materialises its result
 
@@ -345,6 +355,7 @@ class PlanExecutor:
         self._sinks = dict(job_sinks)
         self._batch = _positive(stream_batch_size, "stream_batch_size")
         self._tickets: dict[tuple[str, str], JobTicket] = {}
+        self._submitted: dict[str, tuple[str, JobTicket]] = {}
         self._lock = asyncio.Lock()
         if artifacts is not None and artifacts.auth != auth:
             raise NotConfigured("the ArtifactRuntime acts for another principal")
@@ -472,6 +483,7 @@ class PlanExecutor:
         callback: object,
         ttl_s: object,
         key: object,
+        submission_id: object,
     ) -> tuple[JobSink, JobRequest]:
         datasets = self._admit(plan)
         target = self._sink(sink)
@@ -480,6 +492,8 @@ class PlanExecutor:
             raise NotConfigured("the ASYNC decision names no callback")
         ttl = timedelta(seconds=_positive(ttl_s, "ttl_s"))
         rkey = self._check_key(plan, key)
+        if not isinstance(submission_id, str) or not submission_id:
+            raise InvalidRuntimeArgument("submission_id must be a non-empty string")
         req = JobRequest(
             plan.query_text,
             plan.query_target,
@@ -490,8 +504,22 @@ class PlanExecutor:
             rkey,
             self._auth.principal_id,
             self._auth.tenant_id,
+            submission_id,
         )
         return target, req
+
+    def _known_ticket(self, req: JobRequest) -> JobTicket | None:
+        """The ticket this executor already holds for *req*, if any."""
+        key = req.idempotency_key
+        if req.submission_id in self._submitted:
+            submitted, ticket = self._submitted[req.submission_id]
+            if submitted != key.dag_hash:
+                raise InvalidRuntimeArgument(
+                    "the submission_id was used for another plan"
+                )
+            return ticket
+        slot = (self._auth.tenant_id, key.value)
+        return self._tickets.get(slot) if key.versioned else None
 
     async def submit(
         self,
@@ -501,17 +529,21 @@ class PlanExecutor:
         callback: str | None,
         ttl_s: int | None,
         idempotency_key: ResultKey,
+        submission_id: str,
     ) -> JobTicket:
-        """Submit an ASYNC plan; idempotent on a versioned ``result_key``."""
-        target, req = self._request(plan, sink, callback, ttl_s, idempotency_key)
-        slot = (self._auth.tenant_id, req.idempotency_key.value)
-        reuse = req.idempotency_key.versioned
+        """Submit an ASYNC plan once per *submission_id*.
+
+        A versioned ``result_key`` also returns the existing job (§8.14).
+        """
+        target, req = self._request(
+            plan, sink, callback, ttl_s, idempotency_key, submission_id
+        )
+        key = req.idempotency_key
         async with self._lock:
-            if reuse and slot in self._tickets:
-                return self._tickets[slot]
-            ticket = await _enqueue(target.enqueue, req)
-            if reuse:
-                self._tickets[slot] = ticket
+            ticket = self._known_ticket(req) or await _enqueue(target.enqueue, req)
+            self._submitted[submission_id] = (key.dag_hash, ticket)
+            if key.versioned:
+                self._tickets[(self._auth.tenant_id, key.value)] = ticket
             return ticket
 
 

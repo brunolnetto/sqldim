@@ -42,6 +42,9 @@ from sqldim.core.query.dgm.runtime._dag import (  # noqa: F401
     Decomposition,
     QueryDAG,
 )
+from sqldim.core.query.dgm.runtime._question_store import (  # noqa: F401
+    SqliteQuestionStore,
+)
 from sqldim.core.query.dgm.runtime._executor import (  # noqa: F401
     DatasetResolver,
     StaticDatasets,

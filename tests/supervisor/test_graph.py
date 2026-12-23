@@ -6,7 +6,11 @@ import json
 
 import pytest
 
-from sqldim.core.query.dgm.nl.supervisor._auth import Action
+from sqldim.core.query.dgm.nl.supervisor._auth import (
+    Action,
+    owns_thread,
+    thread_key,
+)
 from sqldim.core.query.dgm.nl.supervisor._graph import (
     SUPERVISOR_NODE_NAMES,
     build_supervisor_graph,
@@ -318,7 +322,18 @@ class TestIsolation:
             )
             run_supervisor("q", rt, thread_id="same", checkpointer=saver)
         threads = {c.config["configurable"]["thread_id"] for c in saver.list(None)}
-        assert {"t1:same", "t2:same"} <= threads
+        assert {thread_key("dgm.supervisor", t, "same") for t in ("t1", "t2")} <= (
+            threads
+        )
+
+    def test_no_two_tenants_share_a_thread_key(self) -> None:
+        assert thread_key("s", "a:b", "c") != thread_key("s", "a", "b:c")
+        assert owns_thread(thread_key("s", "a", "b"), "s", "a") is True
+        assert owns_thread(thread_key("s", "a", "b"), "s", "b") is False
+        for other in (thread_key("t", "a", "b"), "a:b", "[1", None):
+            assert owns_thread(other, "s", "a") is None
+        with pytest.raises(ValueError):
+            thread_key("s", "a", "")
 
 
 class TestDemoMode:

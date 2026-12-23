@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -231,9 +232,30 @@ class TestSubmit:
             "callback": "https://host/cb",
             "ttl_s": 3600,
             "idempotency_key": key,
+            "submission_id": uuid.uuid4().hex,
         }
         args.update(kw)
         return asyncio.run(ex.submit(**args))
+
+    def test_one_submission_is_one_job_even_unversioned(self) -> None:
+        sink = RecordingSink()
+        ex = executor(sink=sink)
+        plan, key = self.key(marks=Watermarks({}))
+        assert not key.versioned
+        first = self.submit(ex, plan, key, submission_id="s1")
+        assert self.submit(ex, plan, key, submission_id="s1") == first
+        assert self.submit(ex, plan, key, submission_id="s2") != first
+        assert [r.submission_id for r in sink.requests] == ["s1", "s2"]
+
+    def test_a_submission_id_names_one_plan(self) -> None:
+        ex = executor()
+        plan, key = self.key()
+        self.submit(ex, plan, key, submission_id="s1")
+        other, other_key = self.key(q_eu())
+        with pytest.raises(InvalidRuntimeArgument, match="another plan"):
+            self.submit(ex, other, other_key, submission_id="s1")
+        with pytest.raises(InvalidRuntimeArgument, match="submission_id"):
+            self.submit(ex, plan, key, submission_id="")
 
     def test_ticket_and_idempotency(self) -> None:
         sink = RecordingSink()

@@ -29,6 +29,7 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     ResultPayload,
     Selection,
 )
+from sqldim.core.query.dgm.planner._canon import canonical_hash
 from sqldim.core.query.dgm.planner._gate import (
     BudgetDecision,
     BudgetDecisionKind,
@@ -62,6 +63,7 @@ class NodeContext:
     agents: NLAgents
     agent_timeout_s: float
     emit: Callable[[Any], None]  # LangGraph's custom stream
+    thread_key: str
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +104,7 @@ async def entity_resolution(s: NLInterfaceState, c: NodeContext) -> Update:
     """Agent 1.  On a thread that already holds a turn, starts a new one."""
     update: Update = {}
     version = s.utterance_version
-    if s.entity_result or s.error or s.explanation is not None:
+    if s.holds_a_turn:
         version += 1
         update = {**_defaults(_PER_TURN), "utterance_version": version}
     out = await run_agent(c.agents.entity, s.utterance, c.runtime, c.agent_timeout_s)
@@ -133,7 +135,7 @@ async def candidate_ranking(s: NLInterfaceState, c: NodeContext) -> Update:
     if sorted(out.order) != sorted(by_id):
         return {}
     items = [by_id[i] for i in out.order]
-    return {"options": _next_options(s, s.options.kind, items)}
+    return {"options": _next_options(s, c, s.options.kind, items)}
 
 
 def _decomposition(s: NLInterfaceState, c: NodeContext) -> Update:
@@ -184,10 +186,16 @@ async def explanation_rendering(s: NLInterfaceState, c: NodeContext) -> Update:
 
 
 def _next_options(
-    s: NLInterfaceState, kind: str, items: list[QueryCandidate]
+    s: NLInterfaceState, c: NodeContext, kind: str, items: list[QueryCandidate]
 ) -> OptionSet:
-    version = s.options.version + 1 if s.options else 1
-    return OptionSet.model_validate({"version": version, "kind": kind, "items": items})
+    return OptionSet.model_validate(
+        {
+            "version": s.options.version + 1 if s.options else 1,
+            "kind": kind,
+            "items": items,
+            "schema_version": c.runtime.query_dag.schema_version,
+        }
+    )
 
 
 def _check_grounding(s: NLInterfaceState) -> None:
@@ -220,7 +228,7 @@ async def candidate_generation(s: NLInterfaceState, c: NodeContext) -> Update:
         }
     items = [QueryCandidate.of(q) for q in found]
     return {
-        "options": _next_options(s, "candidates", items),
+        "options": _next_options(s, c, "candidates", items),
         "selection": None,
         "selection_error": None,
     }
@@ -281,8 +289,12 @@ async def apply_refinement(s: NLInterfaceState, c: NodeContext) -> Update:
 
 
 async def dag_construction(s: NLInterfaceState, c: NodeContext) -> Update:
-    assert s.selected is not None
+    assert s.selected is not None and s.options is not None
     dag = c.runtime.query_dag
+    if s.options.schema_version != dag.schema_version:
+        raise InvalidRuntimeArgument(
+            "the options were shown under another schema version; ask again"
+        )
     node = dag.make_from_spec(s.selected.spec)
     return {"plan": PlanRefModel(question_key=dag.question_key(node))}
 
@@ -336,6 +348,14 @@ async def apply_rewrite(s: NLInterfaceState, c: NodeContext) -> Update:
     return {"plan": _with_rule(s.plan, s.budget_decision.rewrite_rule)}
 
 
+def _submission_id(s: NLInterfaceState, c: NodeContext) -> str:
+    """The same for every repetition of this step, and for no other step."""
+    assert s.plan is not None
+    step = (c.thread_key, s.utterance_version, s.gate_rounds)
+    rules = tuple(s.plan.applied_rewrites)
+    return canonical_hash("nl_submission", *step, s.plan.question_key, rules)
+
+
 async def enqueue_async(s: NLInterfaceState, c: NodeContext) -> Update:
     """Submit the job; a refusal is reported and never becomes a synchronous run."""
     d, dag = s.budget_decision, c.runtime.query_dag
@@ -347,6 +367,7 @@ async def enqueue_async(s: NLInterfaceState, c: NodeContext) -> Update:
             callback=d.callback,
             ttl_s=d.ttl_s,
             idempotency_key=dag.result_key(s.plan),
+            submission_id=_submission_id(s, c),
         )
     except (RuntimeAPIError, PlanIRError) as exc:
         return {"job": None, "submission_error": str(exc)}
@@ -404,7 +425,7 @@ async def clarification(s: NLInterfaceState, c: NodeContext) -> Update:
     found = rt.recommender.clarification_options(s.plan, budget=rt.budget)
     items = [QueryCandidate.of(q) for q in found]
     return {
-        "options": _next_options(s, "clarifications", items),
+        "options": _next_options(s, c, "clarifications", items),
         "selection": None,
         "selection_error": None,
     }
