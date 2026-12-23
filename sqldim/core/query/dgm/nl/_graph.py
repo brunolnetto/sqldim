@@ -81,19 +81,20 @@ __all__ = [
 
 
 CONTRACT_PIPELINE_MISSING: tuple[str, ...] = (
-    "dag_construction by DGM synthesis over the question lattice (D26; "
-    "the current node writes template or LLM-authored SQL)",
-    "the three §11.10 deterministic nodes absent from this graph (#143)",
-    "human confirmation in confirmation_loop and clarification "
-    "(the current nodes auto-confirm)",
-    "gate cost estimates from the planner (§6.3; the current gate uses "
-    "the SQL text length)",
+    "candidates generated from the question lattice (§8.11); only questions "
+    "the host declares are offered (#143)",
+    "a host that builds the DGMRuntime of a dataset — cost model, watermarks, "
+    "grants — for the `sqldim nl` commands (#143)",
+    "recovery evidence for checkpoint and resume after a failure (#223)",
+    "status, cancellation and completion of ASYNC jobs (#224)",
 )
 
 
 class NLPipelineUnavailable(RuntimeError):
-    """The §11.10 contract pipeline is not available (``NOT_IMPLEMENTED``).
+    """No contract answer is available through this builder (``NOT_IMPLEMENTED``).
 
+    The §11.10 graph exists (:mod:`sqldim.core.query.dgm.nl.pipeline`), but
+    what is needed to serve a question through it end to end does not.
     Raised at build time, before anything runs (ADR 0012).  ``missing``
     names each absent component.
     """
@@ -103,7 +104,7 @@ class NLPipelineUnavailable(RuntimeError):
     def __init__(self, missing: tuple[str, ...] = CONTRACT_PIPELINE_MISSING) -> None:
         self.missing = missing
         super().__init__(
-            "the §11.10 NL pipeline is not implemented; missing: "
+            "the §11.10 NL pipeline cannot serve questions yet; missing: "
             + "; ".join(missing)
             + ". Select demo mode explicitly to run the heuristic path (D47)."
         )
@@ -223,8 +224,9 @@ def build_nl_graph(
     """Construct and compile the eleven-node heuristic NL graph (demo, D47).
 
     Raises :class:`NLPipelineUnavailable` unless ``demo=True``: the §11.10
-    contract pipeline is not implemented yet (#143), and nothing selects
-    the heuristic path on the caller's behalf.
+    contract graph is built by :func:`~.pipeline.build_nl_pipeline` and is not
+    served from here yet (#143), and nothing selects the heuristic path on the
+    caller's behalf.
 
     In demo mode, when *both* ``context`` and ``model`` are provided the
     five LLM nodes invoke Pydantic-AI agents; otherwise they are

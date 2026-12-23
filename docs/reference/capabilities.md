@@ -46,8 +46,8 @@ for staleness:
 `sqldim nl ask`, `sqldim nl chat`, `sqldim nl showtime` and the eval suites
 under `sqldim nl evals` answer a data question only through the heuristic
 demo path. That path is a keyword planner, template or LLM-written SQL and
-nodes that confirm automatically, and it is not the §11.10 pipeline, which is
-tracked in #143. Without `--demo`, `nl ask` reports `NOT_IMPLEMENTED`.
+nodes that confirm automatically, and it is not the
+[§11.10 pipeline](nl-pipeline.md), whose integration is tracked in #143. Without `--demo`, `nl ask` reports `NOT_IMPLEMENTED`.
 `nl chat` and `nl ask --mode supervisor` with a model plan only over the
 contract tools listed as available below; `dgm_query` is not one of them.
 `showtime` and the eval suites always run in demo mode. Eval scores are not
@@ -62,12 +62,12 @@ Regenerate with `PYTHONPATH=. python -m tests.conformance.capabilities --write`.
 
 ### Natural-language interface (§11)
 
-**Demo only.** `build_nl_graph()` raises `NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller selects the demo mode (`demo=True`, `--demo`). The §11.10 pipeline is missing:
+**Demo only.** `build_nl_graph()` raises `NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller selects the demo mode (`demo=True`, `--demo`). The §11.10 graph is implemented as a library API ([NL pipeline](nl-pipeline.md)); to answer a question through it, these are missing:
 
-- dag_construction by DGM synthesis over the question lattice (D26; the current node writes template or LLM-authored SQL)
-- the three §11.10 deterministic nodes absent from this graph (#143)
-- human confirmation in confirmation_loop and clarification (the current nodes auto-confirm)
-- gate cost estimates from the planner (§6.3; the current gate uses the SQL text length)
+- candidates generated from the question lattice (§8.11); only questions the host declares are offered (#143)
+- a host that builds the DGMRuntime of a dataset — cost model, watermarks, grants — for the `sqldim nl` commands (#143)
+- recovery evidence for checkpoint and resume after a failure (#223)
+- status, cancellation and completion of ASYNC jobs (#224)
 
 | Command | Help |
 |---|---|

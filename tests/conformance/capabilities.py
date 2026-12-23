@@ -113,7 +113,9 @@ def _nl_section() -> list[str]:
         lines += [
             "**Demo only.** `build_nl_graph()` raises `NLPipelineUnavailable` "
             "(`NOT_IMPLEMENTED`) unless the caller selects the demo mode "
-            "(`demo=True`, `--demo`). The §11.10 pipeline is missing:",
+            "(`demo=True`, `--demo`). The §11.10 graph is implemented as a library "
+            "API ([NL pipeline](nl-pipeline.md)); to answer a question through "
+            "it, these are missing:",
             "",
             *(f"- {m}" for m in missing),
         ]

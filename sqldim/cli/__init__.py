@@ -17,7 +17,7 @@ Usage:
     sqldim exercise bench run [CASE ...] [--max-tier TIER] [--source SOURCE]
 
 The ``nl`` commands are demonstrations, not a capability (D47, ADR 0013):
-the §11.10 NL pipeline is not implemented (#143), so a data question is
+the §11.10 NL pipeline does not serve questions yet (#143), so a data question is
 answered only by the heuristic demo path, selected with ``--demo`` (always, for
 ``showtime`` and the eval suites) and marked demo in every result.  Without
 ``--demo`` the NL pipeline reports NOT_IMPLEMENTED.  ``ops migrations generate``,
