@@ -289,7 +289,7 @@ Bronze  →  Silver  →  Gold
 |---|---|
 | Semantic time-travel | Fluent `AS OF` join resolution via the semantic layer ([guide](./docs/guides/semantic_layer.md)) |
 | Bitmask retention | L7/L28/L90 activity flags packed in 32-bit integers ([guide](./docs/guides/vectorized_etl.md)) |
-| CLI | `sqldim exercise` runs the examples and benchmarks; `sqldim nl` is a demonstration (demo only); `sqldim ops` prints migration and schema guidance only ([reference](./docs/reference/cli.md)) |
+| CLI | `sqldim exercise` runs the examples and benchmarks; `sqldim nl ask --dataset` answers through the §11.10 pipeline, and the other `nl` commands are listed in the [capability page](./docs/reference/capabilities.md); `sqldim ops` prints migration and schema guidance only ([reference](./docs/reference/cli.md)) |
 | Config | `SqldimConfig` for memory limits, spill thresholds, and batch sizes ([reference](./docs/reference/config.md)) |
 
 ---
