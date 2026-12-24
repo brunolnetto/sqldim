@@ -28,6 +28,7 @@ from typing import Any
 from sqldim.core.query.dgm.lattice import (
     InvalidAnchors,
     LatticeUnsupported,
+    Question,
     QuestionLattice,
     Skeleton,
 )
@@ -43,15 +44,24 @@ from sqldim.core.query.dgm.lattice._enumerate import joins
 from sqldim.core.query.dgm.lattice._lower import lower_skeleton
 from sqldim.core.query.dgm.lattice._skeleton import TRUE_FILTER, Filter
 from sqldim.core.query.dgm.lattice._space import NUMERIC, Space
-from sqldim.core.query.dgm.model import AnnotationNotDeclared
-from sqldim.core.query.dgm.planner._ir import PlanIR, UnsupportedConstruct
+from sqldim.core.query.dgm.model import AnnotationNotDeclared, DGMModel, NodeKind
+from sqldim.core.query.dgm.planner._ir import (
+    BandQuery,
+    PlanIR,
+    UnsupportedConstruct,
+)
 from sqldim.core.query.dgm.runtime._errors import (
     InvalidRuntimeArgument,
     NoCandidates,
     UnknownIdentifier,
     UnsupportedOperation,
 )
-from sqldim.core.query.dgm.runtime._recommender import Grounding, ProposedQuestion
+from sqldim.core.query.dgm.runtime._recommender import (
+    Grounding,
+    Neighbour,
+    Neighbourhood,
+    ProposedQuestion,
+)
 from sqldim.core.query.dgm.runtime._registry import GroundedEntityRegistry
 from sqldim.core.query.dgm.runtime._spec import encode_spec
 from sqldim.core.query.dgm.runtime._values import (
@@ -62,7 +72,7 @@ from sqldim.core.query.dgm.runtime._values import (
     read_value,
 )
 
-__all__ = ["MAX_JOINS", "MAX_JOINS_SCANNED", "LatticeQuestionSpace"]
+__all__ = ["MAX_JOINS", "MAX_JOINS_SCANNED", "LatticeQuestionSpace", "fact_types"]
 
 MAX_JOINS = 8
 """Ways of connecting the anchors that are proposed for one grounding."""
@@ -192,6 +202,12 @@ class LatticeQuestionSpace:
                 raise NoCandidates("Σ or the typing rules reject the question")
             yield _proposal(ctx, sk, bindings)
 
+    def _skeleton(self, point: Mapping[str, Any]) -> Skeleton:
+        sk = Skeleton.from_json(json.dumps(point["skeleton"]))
+        if not self._lattice.contains(sk):
+            raise InvalidRuntimeArgument("the point is not a question of this schema")
+        return sk
+
     # -- parametric moves -------------------------------------------------------
 
     def with_parameter(
@@ -202,15 +218,9 @@ class LatticeQuestionSpace:
         Raises :class:`UnknownIdentifier` for a name that is no slot of the
         question and :class:`InvalidValue` for a value outside its domain.
         """
-        sk = Skeleton.from_json(json.dumps(point["skeleton"]))
-        if not self._lattice.contains(sk):
-            raise InvalidRuntimeArgument("the point is not a question of this schema")
+        sk = self._skeleton(point)
         ctx = join_ctx(self._space(sk.anchors), sk.join)
-        slots = {
-            _slot_name(ctx, atom): atom
-            for atom in sk.where[0]
-            if atom[0] == "cmp" and atom[3][0] == "param"
-        }
+        slots = _slot_atoms(ctx, sk)
         if parameter not in slots:
             raise UnknownIdentifier(
                 f"{parameter!r} is not a parameter of the question; it has "
@@ -229,6 +239,29 @@ class LatticeQuestionSpace:
         except InvalidValue as exc:
             raise InvalidValue(f"{_slot_name(ctx, atom)}: {exc}") from exc
 
+    # -- structural moves -------------------------------------------------------
+
+    def neighbourhood(self, point: Mapping[str, Any]) -> Neighbourhood:
+        """The members of ``Q_valid`` one move (§8.16.6) from *point*.
+
+        A neighbour keeps the value of every slot that has the same name in
+        *point*.  One without a lowering, or whose Join binds a node type twice
+        (its slots would share names), is counted in ``not_offered``.
+        """
+        sk = self._skeleton(point)
+        space, given = self._space(sk.anchors), point["parameters"]
+        ctx = join_ctx(space, sk.join)
+        slots = _slot_atoms(ctx, sk)
+        source = _proposal(ctx, sk, {slots[name]: v for name, v in given.items()})
+        found, left_out = [], 0
+        for q in self._lattice.neighbours(sk):
+            there = join_ctx(space, q.skeleton.join)
+            try:
+                found.append(_neighbour((ctx, sk), (there, q.skeleton), given, q))
+            except UnsupportedConstruct:
+                left_out += 1
+        return Neighbourhood(source, tuple(found), left_out)
+
     def refinements(self, ir: PlanIR) -> list[ProposedQuestion]:
         """None: a descent step adds a slot, and only the user has its value."""
         return []
@@ -240,6 +273,39 @@ def _slot_name(ctx: JoinCtx, atom: Term) -> str:
     return f"{ctx.alias_type[alias]}.{prop} {_SQL[op]}"
 
 
+def _slot_atoms(ctx: JoinCtx, sk: Skeleton) -> dict[str, Term]:
+    """The parameter slots of the Where of *sk*, by name."""
+    return {
+        _slot_name(ctx, atom): atom
+        for atom in sk.where[0]
+        if atom[0] == "cmp" and atom[3][0] == "param"
+    }
+
+
+def _columns(ctx: JoinCtx, sk: Skeleton, plan: PlanIR) -> dict[str, dict[str, str]]:
+    """What each column of the result holds: a GroupBy key or an aggregate."""
+    root = plan.root
+    assert isinstance(root, BandQuery)
+    out = {
+        sql.sql.rpartition(".")[2]: {"key": f"{ctx.alias_type[alias]}.{prop}"}
+        for sql, (_, alias, prop) in zip(root.group_by, sk.group_by or (), strict=True)
+    }
+    for (name, _), (_, fn, arg) in zip(root.aggregates, sk.aggregates, strict=True):
+        what = ".".join([ctx.alias_type[arg[1]], *arg[2:]])
+        out[name] = {"aggregate": fn, "of": what}
+    return out
+
+
+def fact_types(model: DGMModel, point: Mapping[str, Any]) -> frozenset[str]:
+    """The fact types that the question of *point* passes through."""
+    _, join, *_ = point["skeleton"]
+    ends = {
+        t for _, hops in join for source, _, target, _ in hops for t in (source, target)
+    }
+    nodes = [n for t in ends if (n := model.node(t)) is not None]
+    return frozenset(n.name for n in nodes if n.kind is NodeKind.FACT)
+
+
 def _proposal(
     ctx: JoinCtx, sk: Skeleton, bindings: dict[Term, Scalar]
 ) -> ProposedQuestion:
@@ -249,8 +315,63 @@ def _proposal(
     point = {
         "skeleton": json.loads(sk.to_json()),
         "parameters": {_slot_name(ctx, a): v for a, v in bindings.items()},
+        "columns": _columns(ctx, sk, plan),
     }
     return ProposedQuestion(encode_spec(plan), text, point=point)
+
+
+Placed = tuple[JoinCtx, Skeleton]
+
+
+def _neighbour(
+    source: Placed, target: Placed, given: Mapping[str, Any], q: Question
+) -> Neighbour:
+    """The question of *target*; raises if it cannot be run even with values."""
+    ctx, sk = target
+    if not _binds_once(ctx):
+        raise UnsupportedConstruct("the Join binds a node type twice")
+    slots = _slot_atoms(ctx, sk)
+    needs = tuple(name for name in slots if name not in given)
+    # A needed slot is lowered with a stand-in only to learn whether the
+    # question has a plan; that plan is dropped, and the slot stays open.
+    plan = lower_skeleton(ctx, sk, {a: given.get(n, 0) for n, a in slots.items()})
+    known = {a: given.get(n) for n, a in slots.items()}
+    text = _describe(ctx, sk.group_by or (), sk.aggregates, known)
+    return Neighbour(
+        question_key=q.question_key,
+        move=_move(source, target, given),
+        description=text,
+        skeleton=json.loads(sk.to_json()),
+        parameters={n: given.get(n) for n in slots},
+        needs=needs,
+        question=None if needs else ProposedQuestion(encode_spec(plan), text),
+    )
+
+
+def _changed(old: Sequence[Term], new: Sequence[Term]) -> tuple[Term, Term]:
+    """The one term that a move replaced, and the one that took its place."""
+    (before,), (after,) = set(old) - set(new), set(new) - set(old)
+    return before, after
+
+
+def _move(source: Placed, target: Placed, given: Mapping[str, Any]) -> str:
+    """Which of the four moves of §8.16.6 leads from *source* to *target*."""
+    (old_ctx, old), (ctx, new) = source, target
+    if old.join != new.join:
+        return f"go through {_route(ctx)} instead of {_route(old_ctx)}"
+    if old.where != new.where:
+        had, has = set(_slot_atoms(old_ctx, old)), set(_slot_atoms(ctx, new))
+        if has - had:
+            return f"add a filter on {', '.join(has - had)}"
+        gone = ", ".join(f"{n} {_literal(given[n])}" for n in had - has)
+        return f"remove the filter {gone}"
+    if old.group_by != new.group_by:
+        before, after = _changed(old.group_by or (), new.group_by or ())
+        return f"group by {_phrase(ctx, after)} instead of {_phrase(ctx, before)}"
+    before, after = _changed(old.aggregates, new.aggregates)
+    return (
+        f"compute the {_aggregate(ctx, after)} instead of the {_aggregate(ctx, before)}"
+    )
 
 
 def _refuse_intents(g: Grounding) -> None:
@@ -274,12 +395,16 @@ def _refuse_intents(g: Grounding) -> None:
         )
 
 
+def _binds_once(ctx: JoinCtx) -> bool:
+    types = [t for _, t in ctx.aliases]
+    return len(set(types)) == len(types)
+
+
 def _simple_joins(space: Space) -> Iterator[tuple[PathJoin, ...]]:
     """Joins that bind each node type once, in enumeration order (shortest first)."""
 
     def simple(join: tuple[PathJoin, ...]) -> bool:
-        types = [t for _, t in join_ctx(space, join).aliases]
-        return len(set(types)) == len(types)
+        return _binds_once(join_ctx(space, join))
 
     return islice(filter(simple, islice(joins(space), MAX_JOINS_SCANNED)), MAX_JOINS)
 
@@ -353,10 +478,14 @@ def _aggregate(ctx: JoinCtx, term: Term) -> str:
     _, fn, arg = term
     if arg[0] == "node":
         return f"number of {ctx.alias_type[arg[1]]} records"
+    if fn == "COUNT":
+        return f"number of {_phrase(ctx, arg)} values"
     return f"{_TOTALS[fn]} {_phrase(ctx, arg)}"
 
 
-def _literal(value: Scalar) -> str:
+def _literal(value: Scalar | None) -> str:
+    if value is None:
+        return "(a value to state)"
     if isinstance(value, bool):
         return "true" if value else "false"
     return f"'{value}'" if isinstance(value, str) else str(value)
@@ -373,7 +502,7 @@ def _describe(
     ctx: JoinCtx,
     keys: Sequence[Term],
     aggs: Sequence[Term],
-    bindings: dict[Term, Scalar],
+    bindings: Mapping[Term, Scalar | None],
 ) -> str:
     """What is computed, per what, under which filter and over which edges."""
     text = " and ".join(_aggregate(ctx, a) for a in aggs)

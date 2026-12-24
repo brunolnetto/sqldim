@@ -81,8 +81,8 @@ Columns are `build_registry()` with the default configuration, with a knowledge 
 |---|---|---|---|---|---|---|
 | `dgm_query` | **unavailable** | **unavailable** | **unavailable** | available | demo only | `sqldim.core.query.dgm.nl.supervisor._tools_query.ContractQueryTool` |
 | `dgm_what_can_i_answer` | available | available | available | available | available | `sqldim.core.query.dgm.nl.supervisor._tools_lattice.WhatCanIAnswerTool` |
-| `dgm_correlate` | **unavailable** | **unavailable** | **unavailable** | **unavailable** | **unavailable** | missing: drill-across over conformed keys (§5.2.2, Rule 12) |
-| `dgm_explore_from` | **unavailable** | **unavailable** | **unavailable** | **unavailable** | **unavailable** | missing: structural moves from a question key (§8.16.6) |
+| `dgm_correlate` | **unavailable** | **unavailable** | **unavailable** | available | **unavailable** | `sqldim.core.query.dgm.nl.supervisor._tools_correlate.CorrelateTool` |
+| `dgm_explore_from` | **unavailable** | **unavailable** | **unavailable** | available | **unavailable** | `sqldim.core.query.dgm.nl.supervisor._tools_explore.ExploreFromTool` |
 | `dgm_sensitivity_sweep` | **unavailable** | **unavailable** | **unavailable** | available | **unavailable** | `sqldim.core.query.dgm.nl.supervisor._tools_sweep.SensitivitySweepTool` |
 | `dgm_validate_invariant` | available | available | available | available | available | `sqldim.core.query.dgm.nl.supervisor._tools_invariants.ValidateInvariantTool` |
 | `dgm_store_finding` | **unavailable** | available | available | **unavailable** | **unavailable** | `sqldim.core.query.dgm.nl.supervisor._tools_kb.StoreFindingTool` |

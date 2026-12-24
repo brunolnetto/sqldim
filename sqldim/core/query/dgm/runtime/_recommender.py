@@ -22,7 +22,7 @@ and refinement atoms the host declares; ``LatticeQuestionSpace``
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from sqldim.core.query.dgm.planner._gate import (
@@ -69,6 +69,8 @@ from sqldim.core.query.dgm.runtime._values import GroundedValue
 __all__ = [
     "Grounding",
     "ProposedQuestion",
+    "Neighbour",
+    "Neighbourhood",
     "QuestionSpace",
     "QuestionCandidate",
     "RefinementAtom",
@@ -107,14 +109,46 @@ class Grounding:
 class ProposedQuestion:
     """A question proposed by a :class:`QuestionSpace`; lower rank first.
 
-    *point* is the question's ``(q, π)`` (§8.15) as JSON data — ``skeleton`` and
-    ``parameters``, the value of each slot by name — for a space that has one.
+    *point* is the question's ``(q, π)`` (§8.15) as JSON data, for a space that
+    has one: ``skeleton``, ``parameters`` (the value of each slot by name) and
+    ``columns`` (the key or aggregate each result column holds).
     """
 
     spec: Mapping[str, object]
     description: str
     rank: int = 0
     point: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class Neighbour:
+    """A question one structural move (§8.16.6) away from another.
+
+    ``question`` is ``None`` while a parameter slot is in ``needs``: the move
+    added a filter, and only the user has its value.
+    """
+
+    question_key: str  # of the skeleton, as in §12.7
+    move: str
+    description: str
+    skeleton: list[Any]
+    parameters: Mapping[str, Any]  # slot → value, None for one in ``needs``
+    needs: tuple[str, ...]
+    question: ProposedQuestion | None
+    cost_estimate: float | None = None
+
+
+@dataclass(frozen=True)
+class Neighbourhood:
+    """The valid questions one move from ``source``.
+
+    ``not_offered`` counts those that are valid but have no lowering here.
+    """
+
+    source: ProposedQuestion
+    neighbours: tuple[Neighbour, ...]
+    not_offered: int
+    source_cost: float | None = None
 
 
 class QuestionSpace(Protocol):
@@ -133,6 +167,10 @@ class QuestionSpace(Protocol):
         self, point: Mapping[str, Any], parameter: str, value: object
     ) -> ProposedQuestion:
         """The question of *point* with one parameter at *value* in ``Π_valid(q)``."""
+        ...
+
+    def neighbourhood(self, point: Mapping[str, Any]) -> Neighbourhood:
+        """The questions of ``Q_valid`` one structural move from *point*."""
         ...
 
 
@@ -254,6 +292,10 @@ def _is_descent(base: PlanNode, refined: PlanNode, bdd: PredicateBDD) -> bool:
         and bdd.satisfiable(refined.where)
         and not bdd.equivalent(refined.where, base.where)
     )
+
+
+def _score(n: Neighbour) -> tuple[bool, float, str]:
+    return n.cost_estimate is None, n.cost_estimate or 0.0, n.question_key
 
 
 def _feasible(ir: PlanIR, bdd: PredicateBDD) -> bool:
@@ -385,6 +427,28 @@ class RuntimeRecommender:
     ) -> ProposedQuestion:
         """The question of *point* with one parameter changed (§8.15)."""
         return self._space.with_parameter(point, parameter, value)
+
+    # -- structural moves ----------------------------------------------------
+
+    def explore(self, point: Mapping[str, Any]) -> Neighbourhood:
+        """The neighbours of *point* (§8.16.6), cheapest first, then by key.
+
+        The score is the estimated cost (§7.1 Layer 3).  A neighbour that still
+        needs a value cannot be priced and comes after those that are.
+        """
+        found = self._space.neighbourhood(point)
+        bdd, scored = PredicateBDD(), []
+        for n in found.neighbours:
+            if n.question is None:
+                scored.append(n)
+            elif (got := self._candidate(n.question, bdd)) is not None:
+                scored.append(replace(n, cost_estimate=got[1].cost_estimate))
+        source = self._candidate(found.source, bdd)
+        return replace(
+            found,
+            neighbours=tuple(sorted(scored, key=_score)),
+            source_cost=None if source is None else source[1].cost_estimate,
+        )
 
     # -- RefinementProvider --------------------------------------------------
 
@@ -540,6 +604,10 @@ class DeclaredQuestionSpace:
     ) -> ProposedQuestion:
         """Refused: a declared question states no parameters, only its plan."""
         raise UnsupportedOperation("a declared question has no parameters to vary")
+
+    def neighbourhood(self, point: Mapping[str, Any]) -> Neighbourhood:
+        """Refused: declared questions are a list, with no moves between them."""
+        raise UnsupportedOperation("a declared question has no structural moves")
 
     def refinements(self, ir: PlanIR) -> list[ProposedQuestion]:
         root = ir.root

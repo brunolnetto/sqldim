@@ -73,7 +73,13 @@ class MapAnalyticalSpaceArgs(BaseModel):
 class CorrelateArgs(BaseModel):
     left: str = Field(min_length=1, description="call_id of a dgm_query step")
     right: str = Field(min_length=1, description="call_id of a dgm_query step")
-    keys: list[str] = Field(min_length=1)
+    keys: list[str] = Field(
+        min_length=1,
+        description=(
+            "every key both questions group by, as '<NodeType>.<property>', for "
+            "example 'Customer.region'; its type must be a conformed dimension"
+        ),
+    )
     model_config = _STRICT  # type: ignore[assignment]
 
 
@@ -136,8 +142,9 @@ class RetrieveRelatedArgs(BaseModel):
 class NLTurnResult(BaseModel):
     """One non-interactive NL turn (§12.2, ``run_ask_from_source``).
 
-    ``question`` is the answered question as its ``skeleton`` and
-    ``parameters`` (§8.15); ``None`` when the turn did not build one.
+    ``question`` is the answered question: its ``skeleton`` and ``parameters``
+    (§8.15) and what each of its ``columns`` holds; ``None`` when the turn did
+    not build one.
     """
 
     question_key: str | None
@@ -183,19 +190,40 @@ class MapAnalyticalSpaceOutput(BaseModel):
 
 
 class CorrelateOutput(BaseModel):
+    """``rows`` name a key as in ``keys`` and a measure ``<call_id>.<column>``."""
+
+    question_keys: dict[str, str]  # call_id → the question it answered
     keys: list[str]
     rows: list[dict[str, Any]]
 
 
 class Suggestion(BaseModel):
-    question_key: str
+    """A valid question one structural move from the source (§8.16.6).
+
+    ``skeleton`` and ``parameters`` reproduce it (§8.15).  A parameter named in
+    ``needs`` is ``None``: the move added a filter and its value is the user's.
+    """
+
+    question_key: str = Field(min_length=1)
+    question: str
     move: str
+    skeleton: list[Any]
     parameters: dict[str, Any]
+    needs: list[str]
+    cost_estimate: float | None  # None while a value is needed
     reason: str
 
 
 class ExploreFromOutput(BaseModel):
+    """``complete`` when no suggestion was cut by ``limit``.
+
+    ``not_offered`` counts the valid neighbours this build has no plan for.
+    """
+
+    source_key: str = Field(min_length=1)
     suggestions: list[Suggestion]
+    complete: bool
+    not_offered: int = Field(ge=0)
 
 
 class SweepPoint(BaseModel):
