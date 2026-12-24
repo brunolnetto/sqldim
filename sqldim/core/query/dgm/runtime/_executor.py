@@ -52,18 +52,19 @@ from sqldim.core.query.dgm.planner._ir_identity import RelationCatalog, dag_hash
 from sqldim.core.query.dgm.planner._targets import ExportPlan, QueryTarget, SinkTarget
 from sqldim.core.query.dgm.runtime._dag import ResultKey
 from sqldim.core.query.dgm.runtime._jobs import (
+    Cursor,
     JobControl,
     JobRecord,
     JobRequest,
     JobSink,
     JobStatus,
     JobTicket,
+    NoJobResult,
 )
 from sqldim.core.query.dgm.runtime._errors import (
     InvalidRuntimeArgument,
     NotConfigured,
     NotExecutable,
-    NoJobResult,
     NotImplementedCapability,
     SubmissionFailed,
     Unauthorized,
@@ -108,15 +109,6 @@ class StaticDatasets:
 
     def dataset_of(self, relation: str) -> str | None:
         return self.by_relation.get(relation)
-
-
-class Cursor(Protocol):
-    @property
-    def description(self) -> Any: ...
-
-    def fetchall(self) -> list[tuple]: ...
-
-    def fetchmany(self, size: int) -> list[tuple]: ...
 
 
 class QueryBackend(Protocol):

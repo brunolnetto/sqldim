@@ -17,7 +17,6 @@ from sqldim.core.query.dgm.runtime._errors import (  # noqa: F401
     NotExecutable,
     SubmissionFailed,
     NoCandidates,
-    NoJobResult,
 )
 from sqldim.core.query.dgm.runtime._spec import (  # noqa: F401
     SPEC_FORMAT,
@@ -53,6 +52,7 @@ from sqldim.core.query.dgm.runtime._jobs import (  # noqa: F401
     JobSink,
     JobStatus,
     JobTicket,
+    NoJobResult,
 )
 from sqldim.core.query.dgm.runtime._duckdb_jobs import DuckDBJobSink  # noqa: F401
 from sqldim.core.query.dgm.runtime._executor import (  # noqa: F401

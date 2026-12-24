@@ -14,22 +14,38 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from sqldim.core.query.dgm.planner._targets import QueryTarget
 from sqldim.core.query.dgm.runtime._dag import ResultKey
-
-if TYPE_CHECKING:
-    from sqldim.core.query.dgm.runtime._executor import Cursor
+from sqldim.core.query.dgm.runtime._errors import RuntimeAPIError
 
 __all__ = [
+    "Cursor",
     "JobControl",
     "JobRecord",
     "JobRequest",
     "JobSink",
     "JobStatus",
     "JobTicket",
+    "NoJobResult",
 ]
+
+
+class Cursor(Protocol):
+    """The part of a DB-API cursor a result is read through."""
+
+    @property
+    def description(self) -> Any:
+        """One entry per column, its name first."""
+
+    def fetchall(self) -> list[tuple]:
+        """Every remaining row."""
+        ...
+
+    def fetchmany(self, size: int) -> list[tuple]:
+        """At most *size* further rows; empty at the end."""
+        ...
 
 
 class JobStatus(str, Enum):
@@ -90,6 +106,17 @@ class JobRecord:
     finished_at: datetime | None = None
     row_count: int | None = None  # COMPLETE only
     error: str | None = None  # FAILED only
+
+
+class NoJobResult(RuntimeAPIError):
+    """The job has no result to read; ``status`` says why (§11.9)."""
+
+    code = "NO_RESULT"
+
+    def __init__(self, job: JobRecord) -> None:
+        self.status = job.status
+        why = f": {job.error}" if job.error else ""
+        super().__init__(f"the job is {job.status.value} and has no result{why}")
 
 
 class JobSink(Protocol):
