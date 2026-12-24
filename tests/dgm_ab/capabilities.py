@@ -1322,11 +1322,23 @@ LANGUAGE: tuple[Capability, ...] = (
         "agentic",
         "One question answered without a user (`dgm_query`)",
         ("12.2", "12.3"),
-        _U,
-        (),
-        ("tool:dgm_query",),
-        "`dgm_query` answers `NOT_IMPLEMENTED` (#153)",
-        (_gap("one-question", "a clear question to the tool", _REFUSED),),
+        _P,
+        (
+            "tool:dgm_query",
+            _SUP
+            + "test_query_tool.py::TestAnswer::test_the_result_is_the_exact_answer",
+        ),
+        (
+            _SUP + "test_query_tool.py::TestAnswer::"
+            "test_the_top_ranked_option_is_taken_and_the_others_named",
+            _SPACE + "TestRefusals::test_refused_with_a_reason",
+        ),
+        f"{_SCRIPTED}. With several readings it answers the first and names the "
+        "others (§12.2). A question about one node type is refused",
+        (
+            _ok("one-question", "a clear question to the tool"),
+            _gap("one-type", "“how many customers are there”", _REFUSED),
+        ),
         True,
     ),
     Capability(
@@ -1352,15 +1364,21 @@ LANGUAGE: tuple[Capability, ...] = (
             "test_failed_step_skips_dependents_and_is_partial",
             _SUP + "test_graph.py::TestFailuresAndRouting::test_all_failed_is_failed",
         ),
-        ("tool:dgm_query", "tool:dgm_correlate"),
-        f"{_SCRIPTED}, and no available tool answers a data question",
+        ("tool:dgm_correlate",),
+        f"{_SCRIPTED}, and no available tool joins two answers",
         (
             _ok("available-tools", "a question that the available tools answer"),
-            _gap(
+            _ok(
                 "one-step-fails",
                 "two steps, one of which fails: a partial answer that says so",
+                "NL-QUERY-TOOL",
+            ),
+            _gap(
+                "joined-steps",
+                "two questions whose answers a third step joins",
                 _REFUSED,
                 "NL-QUERY-TOOL",
+                "NL-CORRELATE",
             ),
         ),
         True,

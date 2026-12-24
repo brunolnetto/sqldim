@@ -385,8 +385,8 @@ Capabilities by status:
 |---|---|---|---|---|---|
 | SEM | 6 | 8 | 11 | 6 | 31 |
 | DIS | 2 | 5 | 2 | 2 | 11 |
-| NL | 1 | 3 | 6 | 4 | 14 |
-| **All** | 9 | 16 | 19 | 12 | 56 |
+| NL | 1 | 4 | 5 | 4 | 14 |
+| **All** | 9 | 17 | 18 | 12 | 56 |
 
 Cases by family:
 
@@ -404,11 +404,11 @@ Cases by family:
 | **DIS** | 19 | 5 | 9 | 0 | 33 |
 | NL · reading | 5 | 0 | 4 | 1 | 10 |
 | NL · dialogue | 1 | 0 | 6 | 0 | 7 |
-| NL · agentic | 1 | 0 | 3 | 0 | 4 |
-| **NL** | 7 | 0 | 13 | 1 | 21 |
-| **All** | 101 | 24 | 49 | 12 | 186 |
+| NL · agentic | 3 | 0 | 3 | 0 | 6 |
+| **NL** | 9 | 0 | 13 | 1 | 23 |
+| **All** | 103 | 24 | 49 | 12 | 188 |
 
-Cases by difficulty: 164 of level 1, 20 of level 2, 2 of level 3.
+Cases by difficulty: 165 of level 1, 20 of level 2, 3 of level 3.
 
 <!-- END GENERATED -->
 
@@ -488,9 +488,9 @@ expect a question back.
 | `NL-UNDERSPECIFIED` | dialogue | A missing parameter is asked for, or filled by an authorised default | §11.6, §11.3 | **unsupported** | no: listed as a gap | a question without a value is offered with “no filter”; no outcome names the missing parameter | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_turn_cannot_end_as_ambiguous_or_underspecified` |
 | `NL-TEMPORAL` | reading | Words about time become a window or a temporal mode | §11.4 | **unsupported** | no: listed as a gap | the lattice space refuses a question with a window or a temporal mode | outside: `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
 | `NL-COMPOSED` | reading | “And also”, “but not”, “compared to” | §11.4 | **unsupported** | no: listed as a gap | the lattice space refuses a composed question; a host can only declare one in advance | outside: `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
-| `NL-QUERY-TOOL` | agentic | One question answered without a user (`dgm_query`) | §12.2, §12.3 | **unsupported** | no: listed as a gap | `dgm_query` answers `NOT_IMPLEMENTED` (#153) | outside: tool `dgm_query` |
+| `NL-QUERY-TOOL` | agentic | One question answered without a user (`dgm_query`) | §12.2, §12.3 | **partial** | not yet: track closed | evidence with scripted agents only. With several readings it answers the first and names the others (§12.2). A question about one node type is refused | tool `dgm_query`<br>`test_query_tool.py::TestAnswer::test_the_result_is_the_exact_answer`<br>outside: `test_query_tool.py::TestAnswer::test_the_top_ranked_option_is_taken_and_the_others_named`; `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
 | `NL-CORRELATE` | agentic | Two answers joined on conformed keys (`dgm_correlate`) | §12.3 | **unsupported** | no: listed as a gap | `dgm_correlate` answers `NOT_IMPLEMENTED` | outside: tool `dgm_correlate` |
-| `NL-PLAN` | agentic | A plan of several steps reports what is missing | §12.4, §12.11 | **partial** | not yet: track closed | evidence with scripted agents only, and no available tool answers a data question | `test_graph.py::TestFailuresAndRouting::test_failed_step_skips_dependents_and_is_partial`<br>`test_graph.py::TestFailuresAndRouting::test_all_failed_is_failed`<br>outside: tool `dgm_query`; tool `dgm_correlate` |
+| `NL-PLAN` | agentic | A plan of several steps reports what is missing | §12.4, §12.11 | **partial** | not yet: track closed | evidence with scripted agents only, and no available tool joins two answers | `test_graph.py::TestFailuresAndRouting::test_failed_step_skips_dependents_and_is_partial`<br>`test_graph.py::TestFailuresAndRouting::test_all_failed_is_failed`<br>outside: tool `dgm_correlate` |
 | `NL-EXPLANATION` | outside | Quality of the explanation in words | §11.2 | **out of scope** | no | free text has no deterministic oracle. #207 defines when a judge may be used; it never replaces the oracle | — |
 | `NL-ACCESS` | outside | Grants and isolation between tenants | §12.10 | **out of scope** | no | access control, not analysis; it has its own tests (`tests/supervisor/test_auth.py`) | — |
 | `NL-GENERAL` | outside | Language understanding outside the analytical domain | §11.1 | **out of scope** | no | the DGM gives the valid queries of one model. It does not claim to solve interpretation in general | — |
@@ -689,9 +689,11 @@ the runtime does today with a declared gap.
 | `NL-TEMPORAL` | `year-to-date` | “this year” | `successful` | refused with a typed error | — |
 | `NL-TEMPORAL` | `always` | “has always been on time” | `successful` | refused with a typed error | — |
 | `NL-COMPOSED` | `and-also` | customers who bought and also returned | `successful` | refused with a typed error | — |
-| `NL-QUERY-TOOL` | `one-question` | a clear question to the tool | `successful` | refused with a typed error | — |
+| `NL-QUERY-TOOL` | `one-question` | a clear question to the tool | `successful` | — | — |
+| `NL-QUERY-TOOL` | `one-type` | “how many customers are there” | `successful` | refused with a typed error | — |
 | `NL-CORRELATE` | `two-answers` | sales and returns, asked apart and joined | `successful` | refused with a typed error | — |
 | `NL-PLAN` | `available-tools` | a question that the available tools answer | `successful` | — | — |
-| `NL-PLAN` | `one-step-fails` | two steps, one of which fails: a partial answer that says so | `successful` | refused with a typed error | `NL-QUERY-TOOL` |
+| `NL-PLAN` | `one-step-fails` | two steps, one of which fails: a partial answer that says so | `successful` | — | `NL-QUERY-TOOL` |
+| `NL-PLAN` | `joined-steps` | two questions whose answers a third step joins | `successful` | refused with a typed error | `NL-QUERY-TOOL`, `NL-CORRELATE` |
 
 <!-- END GENERATED -->
