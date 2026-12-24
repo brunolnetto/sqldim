@@ -232,7 +232,7 @@ class TestAdditivity:
         ("q", "rows"),
         [
             (sales().group_by("c.region").agg(v="SUM(s.revenue)"),
-             [("N", 350), ("S", None)]),
+             [("N", 350)]),
             (sales().agg(v="SUM(s.revenue * 2) / 100"), [(7,)]),
             (sales().agg(v="SUM(CASE WHEN s.unit_price > 10 THEN s.revenue ELSE 0 END)"),
              [(200,)]),
@@ -244,7 +244,7 @@ class TestAdditivity:
              .agg(v="SUM(b.level)"), [(6,)]),
             (balances().where(eq("c.region", "N")).agg(v="AVG(b.level)"), [(13 / 3,)]),
             (balances().group_by("c.id").agg(v="SUM(b.seats)"),
-             [("C1", 7), ("C2", 2), ("C3", None)]),
+             [("C1", 7), ("C2", 2)]),
             (balances().where(eq("b.customer_id", "C1")).agg(v="SUM(b.seats)"), [(7,)]),
             (customers().agg(a="AVG(c.age)", lo="MIN(c.age)", n="COUNT(c.age)"),
              [(40, 30, 3)]),
@@ -427,7 +427,7 @@ class TestHops:
 
         got = q("touched_by", "campaign").group_by("k.name").agg(n="COUNT(c.id)")
         rows = con.execute(plan(got).query_text).fetchall()
-        assert sorted(rows, key=str) == [("spring", 2), ("summer", 1), (None, 1)]
+        assert sorted(rows, key=str) == [("spring", 2), ("summer", 1)]
         rejected(q("touched_by", "store"), "§2.1", "touched_by and Store")
 
     def test_a_hop_whose_on_leaves_its_start_out(self) -> None:
@@ -518,10 +518,10 @@ class TestConstellation:
         m = replace(MODEL, edge_types=(*MODEL.edge_types, returned))
         h = BridgeHop("s", "returned_as", "r", table="refund",
                       on="r.store_id = s.store_id AND r.customer_id = s.customer_id")  # fmt: skip
-        q = sales().path_join(h).group_by("c.id")
+        q = sales().path_join(h, optional=True).group_by("c.id")
         q.agg(v="SUM(s.revenue)", n="COUNT(r.id)")
         rows = con.execute(plan(q, m).query_text).fetchall()
-        assert sorted(rows) == [("C1", 300, 2), ("C2", 50, 0), ("C3", None, 0)]
+        assert sorted(rows) == [("C1", 300, 2), ("C2", 50, 0)]
 
 
 def test_every_query_of_an_algebra_is_checked() -> None:

@@ -32,6 +32,7 @@ from sqldim.core.query.dgm.planner._gate import RewriteCandidate
 from sqldim.core.query.dgm.runtime import (
     SPEC_FORMAT,
     SPEC_FORMAT_2,
+    SPEC_FORMAT_3,
     GroundedEntityRegistry,
     InMemoryQuestionStore,
     InvalidRuntimeArgument,
@@ -407,27 +408,39 @@ class TestRegistry:
 class TestSpecLimits:
     """What a spec carries of the constructs of #148, and what it refuses."""
 
-    def repeat_ir(self) -> PlanIR:
+    def repeat_ir(self, optional: bool = False) -> PlanIR:
         from sqldim.core.query.dgm import DGMQuery
         from sqldim.core.query.dgm.preds import Repeat, RepeatMode
         from tests.query.test_dgm_plan_ir_complete import reports_to
 
         r = Repeat(reports_to(), 1, 2, mode=RepeatMode.WALK)
-        q = DGMQuery().anchor("employee", "e").path_join(r)
+        q = DGMQuery().anchor("employee", "e").path_join(r, optional=optional)
         plan = plan_of(q)
         assert plan.ir is not None
         return plan.ir
 
     def test_repeat_has_a_form_in_format_2_only(self) -> None:
-        ir = self.repeat_ir()
+        ir = self.repeat_ir(optional=True)
         spec = encode_spec(ir)
         assert spec["format"] == SPEC_FORMAT_2
         assert decode_spec(spec).ir == ir
         with pytest.raises(InvalidSpec, match="format"):
             decode_spec({**spec, "format": SPEC_FORMAT})
 
-    def test_a_question_without_repeat_stays_in_format_1(self) -> None:
-        spec = spec_of(q_sales())
+    @pytest.mark.parametrize("repeat", [True, False])
+    def test_a_required_path_join_has_a_form_in_format_3_only(self, repeat) -> None:
+        ir = self.repeat_ir() if repeat else plan_of(q_sales()).ir
+        spec = encode_spec(ir)
+        assert spec["format"] == SPEC_FORMAT_3
+        assert decode_spec(spec).ir == ir
+        with pytest.raises(InvalidSpec, match="format"):
+            decode_spec({**spec, "format": SPEC_FORMAT_2})
+        spec["nodes"][0]["joins"][0]["required"] = False
+        with pytest.raises(InvalidSpec, match="true or absent"):
+            decode_spec(spec)
+
+    def test_an_optional_path_join_stays_in_format_1(self) -> None:
+        spec = spec_of(q_sales(optional=True))
         assert spec["format"] == SPEC_FORMAT
         with pytest.raises(InvalidSpec, match="format"):
             decode_spec({**spec, "format": SPEC_FORMAT_2})

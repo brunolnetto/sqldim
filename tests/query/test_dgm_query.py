@@ -319,7 +319,7 @@ class TestDGMQueryB1:
         )
         q = DGMQuery().anchor("fact_sales", "s").path_join(hop)
         sql = q.to_sql()
-        assert "LEFT JOIN dim_customer c ON c.id = s.customer_id" in sql
+        assert "\nJOIN dim_customer c ON c.id = s.customer_id" in sql
 
     def test_path_join_bridge(self):
         hop = BridgeHop(
@@ -327,7 +327,7 @@ class TestDGMQueryB1:
         )
         q = DGMQuery().anchor("dim_product", "d").path_join(hop)
         sql = q.to_sql()
-        assert "LEFT JOIN dim_store st ON st.id = d.store_id" in sql
+        assert "\nJOIN dim_store st ON st.id = d.store_id" in sql
 
     def test_temporal_join_adds_scd2_condition(self):
         hop = VerbHop(
@@ -500,7 +500,7 @@ class TestDGMQueryFull:
         sql = q.to_sql()
         assert "SELECT" in sql
         assert "FROM fact_sales s" in sql
-        assert "LEFT JOIN dim_customer c" in sql
+        assert "\nJOIN dim_customer c" in sql
         assert "WHERE c.segment = 'retail'" in sql
         assert "GROUP BY" in sql
         assert "HAVING" in sql
