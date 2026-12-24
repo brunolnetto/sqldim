@@ -155,11 +155,11 @@ def run(q: DGMQuery, m: DGMModel | None = None) -> list[Any]:
 class TestRecursiveRepeat:
     def test_simple_stops_before_a_revisit(self) -> None:
         rows = run(managers(Repeat(reports_to(), 1, UNBOUNDED)))
-        assert dict(rows) == {1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 1, 7: 1}
+        assert dict(rows) == {2: 1, 3: 2, 4: 3, 5: 4, 6: 1, 7: 1}
 
     def test_trail_may_revisit_a_node_not_an_edge(self) -> None:
         r = Repeat(reports_to(), 1, UNBOUNDED, mode=RepeatMode.TRAIL)
-        assert dict(run(managers(r))) == {1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 2, 7: 2}
+        assert dict(run(managers(r))) == {2: 1, 3: 2, 4: 3, 5: 4, 6: 2, 7: 2}
 
     def test_min_zero_includes_the_start_node(self) -> None:
         r = Repeat(reports_to(), 0, 2, mode=RepeatMode.WALK)
@@ -167,7 +167,7 @@ class TestRecursiveRepeat:
 
     def test_simple_with_a_bound(self) -> None:
         r = Repeat(reports_to(), 2, 3)
-        assert dict(run(managers(r))) == {1: 0, 2: 0, 3: 1, 4: 2, 5: 2, 6: 0, 7: 0}
+        assert dict(run(managers(r))) == {3: 1, 4: 2, 5: 2}
 
     def test_refused_without_identities(self) -> None:
         with pytest.raises(UnsupportedConstruct, match=r"DGMPlanner\(model="):

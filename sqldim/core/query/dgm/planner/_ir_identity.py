@@ -112,11 +112,13 @@ def _path_item(h: PathHop | PathRepeat) -> tuple:
 
 
 def _join(j: Join | RepeatJoin) -> tuple:
+    # stated only when set: a join that keeps its tuple hashes as it always did
+    mark = ("required",) if j.required else ()
     if isinstance(j, RepeatJoin):
-        return ("repeat_join", _repeat(j.repeat))
+        return ("repeat_join", _repeat(j.repeat), *mark)
     v = j.version
     ver = None if v is None else ("version", v.kind.value, v.as_of)
-    return ("join", _scan(j.scan), _frag(j.on), ver)
+    return ("join", _scan(j.scan), _frag(j.on), ver, *mark)
 
 
 def _atom(p: Pred) -> tuple:

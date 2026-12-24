@@ -45,12 +45,13 @@ def q_eu() -> DGMQuery:
     return q_customers().where(ScalarPred(PropRef("c", "region"), "=", "EU"))
 
 
-def q_sales() -> DGMQuery:
+def q_sales(optional: bool = False) -> DGMQuery:
     return (
         DGMQuery()
         .anchor("dim_customer", "c")
         .path_join(
-            VerbHop("c", "placed", "s", table="fact_sale", on="c.id = s.customer_id")
+            VerbHop("c", "placed", "s", table="fact_sale", on="c.id = s.customer_id"),
+            optional=optional,
         )
         .group_by("c.region")
         .agg(total="SUM(s.revenue)")

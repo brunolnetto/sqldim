@@ -309,11 +309,17 @@ class VersionResolution:
 
 @dataclass(frozen=True)
 class Join:
-    """``LEFT JOIN scan ON on [AND version predicate]``."""
+    """A join of *scan* on *on* and its version predicate.
+
+    *required* is a PathJoin of §5.2.1: a tuple with no instance of the path
+    is not in C.  Otherwise the tuple is kept with *scan* bound to NULL, as
+    an ``optional`` PathJoin and a dimension join do.
+    """
 
     scan: Scan
     on: Fragment
     version: VersionResolution | None = None
+    required: bool = False
 
 
 @dataclass(frozen=True)
@@ -394,9 +400,13 @@ class PathRepeat:
 
 @dataclass(frozen=True)
 class RepeatJoin:
-    """A PathJoin over a Repeat: one joined row per instance (strategy ALL)."""
+    """A PathJoin over a Repeat: one joined row per instance (strategy ALL).
+
+    *required* is as for :class:`Join`.
+    """
 
     repeat: PathRepeat
+    required: bool = False
 
 
 @dataclass(frozen=True)

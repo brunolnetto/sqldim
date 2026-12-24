@@ -15,6 +15,7 @@ from typing import Any
 import duckdb
 import pytest
 
+from sqldim.core.query.dgm import DGMQuery, VerbHop
 from sqldim.core.query.dgm.annotations import (
     Conformed,
     Grain,
@@ -64,7 +65,7 @@ from sqldim.core.query.dgm.runtime import (
 )
 from sqldim.core.query.dgm.runtime._values import check_value
 from tests.query._nl_pipeline_fixtures import Conversation, Script, World, world
-from tests.query._runtime_fixtures import q_customers, q_eu, spec_of
+from tests.query._runtime_fixtures import plan_of, q_customers, q_eu, spec_of
 
 STRING, INTEGER, REAL = PropType("String"), PropType("Integer"), PropType("Real")
 KEY = Reference.ENTITY_KEY
@@ -225,6 +226,15 @@ class TestAnswers:
         assert run(con, by(space(), g, "Number of Customer records")) == counts
         orders = run(con, by(space(), g, "Number of Order records"))
         assert orders == {("EU",): 4, ("US",): 1}
+        # the same question written by hand gives the same rows (D57)
+        placed_by = VerbHop(
+            "c", "placed", "o", table="orders", on="o.customer_id = c.id"
+        )
+        q = DGMQuery().anchor("customers", "c").path_join(placed_by)
+        q.group_by("c.region").agg(n="COUNT(c.id)")
+        assert {
+            (r,): n for r, n in con.execute(plan_of(q).query_text).fetchall()
+        } == counts
 
     def test_composite_key_identifies_the_instance(self, con: Any) -> None:
         g = grounding(values=[V("s.city", "=", "Porto")], nodes="o")
