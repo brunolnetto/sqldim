@@ -48,9 +48,7 @@ def test_committed_page_is_current() -> None:
     )
 
 
-def test_nl_commands_say_demo_while_the_pipeline_is_missing() -> None:
-    if not capabilities.nl_pipeline_missing():
-        pytest.skip("the §11.10 pipeline builds: demo labels can go")
+def test_nl_commands_name_their_demo_path() -> None:
     for name, text in capabilities.nl_commands():
         assert "demo" in text.lower(), (name, text)
 
@@ -83,9 +81,7 @@ def test_feature_page_names_the_tools_still_unavailable() -> None:
         encoding="utf-8"
     )
     regs = capabilities.registries()
-    missing = {
-        n for n, t in regs["kb+moves"].items() if not t.capability_schema.available
-    }
+    missing = {n for n, t in regs["all"].items() if not t.capability_schema.available}
     stated = text.split("configured, these are still unavailable:", 1)[1]
     stated = stated.split(".", 1)[0]
     assert set(re.findall(r"`(dgm_\w+)`", stated)) == missing

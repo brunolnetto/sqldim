@@ -41,8 +41,9 @@ What follows from those pages:
   canonical-form theorem behind query DAG minimisation (`CLM-8.14-CANON`)
   and question completeness (`CLM-8.11-QC`). The PTIME data-complexity
   result rests on a citation (`CLM-8.13-PTIME`).
-- **The natural-language interface and the supervisor's `dgm_query` are
-  demo only** (D47, [ADR 0013](../adr/0013-explicit-demo-mode.md)). See
+- **The natural-language interface has not been run with a real language
+  model.** Its tests script the model. `--demo` selects a separate heuristic
+  path (D47, [ADR 0013](../adr/0013-explicit-demo-mode.md)). See
   [Supervisor and NL interface](#supervisor-and-nl-interface).
 
 ---
@@ -592,8 +593,12 @@ The registry decides which tools run. A tool without an implementation is
 registered `available = False` and returns `NOT_IMPLEMENTED` without running.
 The [capability page](../reference/capabilities.md) lists, per deployment
 configuration, which of the nine tools are available. With every component
-configured, these are still unavailable: `dgm_query`, `dgm_correlate`,
+configured, these are still unavailable: `dgm_correlate`,
 `dgm_explore_from`, `dgm_sensitivity_sweep`.
+
+`dgm_query` needs a language model and a dataset that declares a DGM model.
+Nobody is there to pick an option, so it runs the top-ranked one and its
+explanation names the others.
 
 `sqldim nl ask --dataset` answers a question through the fourteen-node graph of
 §11.10 ([NL pipeline](../reference/nl-pipeline.md)) and runs only the option the

@@ -17,10 +17,11 @@ Usage:
     sqldim exercise bench run [CASE ...] [--max-tier TIER] [--source SOURCE]
 
 ``nl ask --dataset`` answers through the §11.10 NL pipeline: it needs a model,
-shows its options and runs only the one the user picks.  The other ``nl``
-commands answer a data question only through the heuristic demo path (D47,
-ADR 0013), selected with ``--demo`` (always, for ``showtime`` and the eval
-suites) and marked demo in every result.  ``ops migrations generate``,
+shows its options and runs only the one the user picks.  ``nl chat`` and
+``nl ask --mode supervisor`` also need a model; their ``dgm_query`` takes the
+top-ranked option.  The heuristic demo path (D47, ADR 0013) runs only with
+``--demo`` (always, for ``showtime`` and the eval suites) and marks every
+result demo.  ``ops migrations generate``,
 ``ops migrations show`` and ``ops schema graph`` print guidance only.  See
 docs/reference/capabilities.md.
 
@@ -456,8 +457,8 @@ def build_parser() -> argparse.ArgumentParser:
     chat = nl_sub.add_parser(
         "chat",
         help=(
-            "Interactive REPL over the supervisor — demo only: answering a "
-            "data question needs --demo (dgm_query is NOT_IMPLEMENTED without it)"
+            "Interactive REPL over the supervisor; needs --model-provider "
+            "(--demo runs the heuristic demonstration instead)"
         ),
     )
     chat.add_argument(
@@ -471,9 +472,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--model-provider",
         dest="model_provider",
         choices=_model_provider_choices,
-        default="ollama",
+        default=None,
         metavar="PROVIDER",
-        help="LLM provider (default: ollama). Override with openai, anthropic, etc.",
+        help="LLM provider (ollama, openai, anthropic, ...); there is no default",
     )
     chat.add_argument(
         "--model",
@@ -493,9 +494,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help=(
             "Run the heuristic demo path: the keyword planner and demo "
-            "dgm_query. Without it the supervisor plans with the model over the "
-            "available contract tools only, and dgm_query reports "
-            "NOT_IMPLEMENTED. Its results are marked demo and are not contract "
+            "dgm_query. Its results are marked demo and are not contract "
             "results (D47)."
         ),
     )

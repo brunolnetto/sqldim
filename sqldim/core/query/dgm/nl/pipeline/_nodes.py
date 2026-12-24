@@ -53,6 +53,9 @@ MAX_GATE_ROUNDS = 5
 """Budget-gate evaluations per conversation turn."""
 PAGE_K = 5
 """Candidates per page."""
+STOP_EVERY_S = 0.05
+STOP_ATTEMPTS = 100
+"""How often, and how many times, a cancelled statement is interrupted."""
 
 Update = dict[str, Any]
 
@@ -405,14 +408,28 @@ def _execute(plan: ExportPlan, d: BudgetDecisionModel, c: NodeContext) -> Result
     )
 
 
+async def _stop(work: asyncio.Future[Any], c: NodeContext) -> None:
+    """Interrupt the backend until the thread of *work* has ended.
+
+    An interrupt sent before the statement starts is lost, so it is repeated.
+    """
+    for _ in range(STOP_ATTEMPTS):
+        c.runtime.executor.cancel()
+        done, _pending = await asyncio.wait({work}, timeout=STOP_EVERY_S)
+        if done:
+            work.exception()  # the interruption itself; the turn is over
+            return
+
+
 async def execution(s: NLInterfaceState, c: NodeContext) -> Update:
     d = s.budget_decision
     assert s.plan is not None and d is not None
     plan = c.runtime.query_dag.plan_for(s.plan)
+    work = asyncio.ensure_future(asyncio.to_thread(_execute, plan, d, c))
     try:
-        payload = await asyncio.to_thread(_execute, plan, d, c)
+        payload = await asyncio.shield(work)
     except asyncio.CancelledError:
-        c.runtime.executor.cancel()  # the thread outlives the task (§11.10)
+        await _stop(work, c)  # the thread outlives the task (§11.10)
         raise
     warnings = [d.warning, s.selected.warning if s.selected else None]
     text = " ".join(w for w in warnings if w)

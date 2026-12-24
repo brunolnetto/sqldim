@@ -51,9 +51,9 @@ model; without either it stops with a typed error.
 `nl showtime`, the eval suites under `nl evals`, and any command run with
 `--demo` use the heuristic demo path: a keyword planner, template or
 LLM-written SQL and nodes that confirm automatically. Nothing falls back to it.
-Without `--demo`, `nl chat` and `nl ask --mode supervisor` with a model plan
-only over the contract tools listed as available below; `dgm_query` is not one
-of them. Eval scores are not conformance evidence.
+Without `--demo`, `nl chat` and `nl ask --mode supervisor` need
+`--model-provider` and plan only over the contract tools listed as available
+below. Eval scores are not conformance evidence.
 
 ## Generated
 
@@ -64,34 +64,30 @@ Regenerate with `PYTHONPATH=. python -m tests.conformance.capabilities --write`.
 
 ### Natural-language interface (§11)
 
-**Partly available.** `sqldim nl ask --dataset` answers through the §11.10 graph ([NL pipeline](nl-pipeline.md)). The graph still lacks:
-
-- a turn without a user to pick an option, as `dgm_query` needs (#153)
-
-`build_nl_graph()` holds only the heuristic graph: it raises `NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller selects the demo mode (`demo=True`, `--demo`).
+`sqldim nl ask --dataset` and the supervisor's `dgm_query` answer through the §11.10 graph ([NL pipeline](nl-pipeline.md)). `build_nl_graph()` holds only the heuristic graph: it raises `NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller selects the demo mode (`demo=True`, `--demo`).
 
 | Command | Help |
 |---|---|
 | `sqldim nl ask` | Ask a question about one bundled dataset: shows its options and runs the one you pick; needs --model-provider (--demo runs the heuristic demonstration instead) |
-| `sqldim nl chat` | Interactive REPL over the supervisor — demo only: answering a data question needs --demo (dgm_query is NOT_IMPLEMENTED without it) |
+| `sqldim nl chat` | Interactive REPL over the supervisor; needs --model-provider (--demo runs the heuristic demonstration instead) |
 | `sqldim nl showtime` | Guided demo walkthrough of the DGM Supervisor; always runs in demo mode (D47) |
 | `sqldim nl evals` | NL interface evaluation suite — runs the heuristic NL graph in demo mode; its scores are not conformance evidence (D47) |
 
 ### Supervisor tools (§12.3)
 
-Columns are `build_registry()` with the default configuration, with a knowledge base (`kb=`), with a knowledge base and a move graph (`kb=`, `moves=`), and with `demo=True`. A tool that is unavailable returns `NOT_IMPLEMENTED` without running.
+Columns are `build_registry()` with the default configuration, with a knowledge base (`kb=`), with a knowledge base and a move graph (`kb=`, `moves=`), with a language model (`model=`), and with `demo=True`. A tool that is unavailable returns `NOT_IMPLEMENTED` without running.
 
-| Tool | Default | With a knowledge base | With a knowledge base and a move graph | Demo mode | Implementation |
-|---|---|---|---|---|---|
-| `dgm_query` | **unavailable** | **unavailable** | **unavailable** | demo only | missing: run_ask_from_source: the non-interactive NL turn of §11.10 |
-| `dgm_what_can_i_answer` | available | available | available | available | `sqldim.core.query.dgm.nl.supervisor._tools_lattice.WhatCanIAnswerTool` |
-| `dgm_correlate` | **unavailable** | **unavailable** | **unavailable** | **unavailable** | missing: drill-across over conformed keys (§5.2.2, Rule 12) |
-| `dgm_explore_from` | **unavailable** | **unavailable** | **unavailable** | **unavailable** | missing: structural moves from a question key (§8.16.6) |
-| `dgm_sensitivity_sweep` | **unavailable** | **unavailable** | **unavailable** | **unavailable** | missing: contract dgm_query execution of the source question (#153), to run it over Π(q) (§8.15) |
-| `dgm_validate_invariant` | available | available | available | available | `sqldim.core.query.dgm.nl.supervisor._tools_invariants.ValidateInvariantTool` |
-| `dgm_store_finding` | **unavailable** | available | available | **unavailable** | `sqldim.core.query.dgm.nl.supervisor._tools_kb.StoreFindingTool` |
-| `dgm_retrieve_related` | **unavailable** | **unavailable** | available | **unavailable** | `sqldim.core.query.dgm.nl.supervisor._tools_kb.RetrieveRelatedTool` |
-| `dgm_map_analytical_space` | available | available | available | available | `sqldim.core.query.dgm.nl.supervisor._tools_space.MapAnalyticalSpaceTool` |
+| Tool | Default | With a knowledge base | With a knowledge base and a move graph | With a model | Demo mode | Implementation |
+|---|---|---|---|---|---|---|
+| `dgm_query` | **unavailable** | **unavailable** | **unavailable** | available | demo only | `sqldim.core.query.dgm.nl.supervisor._tools_query.ContractQueryTool` |
+| `dgm_what_can_i_answer` | available | available | available | available | available | `sqldim.core.query.dgm.nl.supervisor._tools_lattice.WhatCanIAnswerTool` |
+| `dgm_correlate` | **unavailable** | **unavailable** | **unavailable** | **unavailable** | **unavailable** | missing: drill-across over conformed keys (§5.2.2, Rule 12) |
+| `dgm_explore_from` | **unavailable** | **unavailable** | **unavailable** | **unavailable** | **unavailable** | missing: structural moves from a question key (§8.16.6) |
+| `dgm_sensitivity_sweep` | **unavailable** | **unavailable** | **unavailable** | **unavailable** | **unavailable** | missing: execution of the source question at every value of a parameter in Π(q) (§8.15, #134) |
+| `dgm_validate_invariant` | available | available | available | available | available | `sqldim.core.query.dgm.nl.supervisor._tools_invariants.ValidateInvariantTool` |
+| `dgm_store_finding` | **unavailable** | available | available | **unavailable** | **unavailable** | `sqldim.core.query.dgm.nl.supervisor._tools_kb.StoreFindingTool` |
+| `dgm_retrieve_related` | **unavailable** | **unavailable** | available | **unavailable** | **unavailable** | `sqldim.core.query.dgm.nl.supervisor._tools_kb.RetrieveRelatedTool` |
+| `dgm_map_analytical_space` | available | available | available | available | available | `sqldim.core.query.dgm.nl.supervisor._tools_space.MapAnalyticalSpaceTool` |
 
 ### Query targets (§6.4)
 

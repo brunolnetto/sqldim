@@ -448,30 +448,36 @@ class TestFailures:
         with pytest.raises(AgentUnavailable):
             await c.ask()
 
-    async def test_cancelling_interrupts_the_backend(self) -> None:
+    async def test_cancelling_interrupts_until_the_statement_has_ended(self) -> None:
+        """An interrupt sent before the statement starts is lost."""
         import threading
 
         w = world()
-        started, release = threading.Event(), threading.Event()
-        run = w.backend.execute
+        started, stopped, ended = (threading.Event() for _ in range(3))
+        interrupt = w.backend.interrupt
+
+        def deaf_at_first() -> None:
+            interrupt()
+            if w.backend.interrupts == 3:
+                stopped.set()
 
         def blocked(sql: str, datasets: frozenset[str]) -> Any:
             started.set()
-            release.wait(10)
-            return run(sql, datasets)
+            stopped.wait(10)
+            ended.set()
+            raise RuntimeError("interrupted")
 
+        w.backend.interrupt = deaf_at_first  # type: ignore[method-assign]
         w.backend.execute = blocked  # type: ignore[method-assign]
         c = Conversation(w)
         shown = await c.ask()
         task = asyncio.create_task(c.pick(shown, EU))
-        try:
-            assert await asyncio.to_thread(started.wait, 10)
-            task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
-            assert w.backend.interrupts == 1
-        finally:
-            release.set()
+        assert await asyncio.to_thread(started.wait, 10)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert ended.is_set()
+        assert w.backend.interrupts == 3
 
 
 # ---------------------------------------------------------------------------

@@ -3908,7 +3908,7 @@ Each architectural component of this specification, the section that defines it,
 | Question algebra, query DAG, CSE, persistent keys | §8.13–§8.14 | `core/query/dgm/algebra.py`, `_dag.py`, `_cse.py`, `planner/_ir_identity.py` | `question_key`, `result_key` and `deps(plan)` implemented (#148); `QuestionAlgebra.minimize` is wrong over UNION ALL (#186); `CLM-8.14-CANON` not evidenced |
 | Parameter space Π(q) | §8.15 | `core/query/dgm/parameters.py` | Module present; `CLM-8.15-PARAM` not evidenced |
 | Natural language interface | §11 | `core/query/dgm/nl/` | Demo only (D47): the §11.10 pipeline is missing (#143) |
-| Supervisor agent | §12 | `core/query/dgm/nl/supervisor/` | Contracts, bounded concurrency and authorization implemented (#129, #130, #142); `dgm_what_can_i_answer`, `dgm_validate_invariant` and `dgm_map_analytical_space` available, `dgm_store_finding` and `dgm_retrieve_related` with a knowledge base (and, for the second, a move graph); `dgm_query` (#153), `dgm_correlate`, `dgm_explore_from` (#133) and `dgm_sensitivity_sweep` (#134) return `NOT_IMPLEMENTED` |
+| Supervisor agent | §12 | `core/query/dgm/nl/supervisor/` | Contracts, bounded concurrency and authorization implemented (#129, #130, #142); `dgm_what_can_i_answer`, `dgm_validate_invariant` and `dgm_map_analytical_space` available, `dgm_query` with a language model, `dgm_store_finding` and `dgm_retrieve_related` with a knowledge base (and, for the second, a move graph); `dgm_correlate`, `dgm_explore_from` (#133) and `dgm_sensitivity_sweep` (#134) return `NOT_IMPLEMENTED` |
 
 ### 9.2  Implementation roadmap
 
@@ -3980,12 +3980,12 @@ Each phase names the sections it implements, the result that shows it is done, a
 - Explicit LangGraph cycles: refinement restarts at entity resolution; clarification returns to confirmation, bounded by MAX_GATE_ROUNDS.
 - Checkpointer for multi-turn state persistence across HIL pauses; state holds serialisable data only.
 - *Done when:* a turn checkpointed after confirmation resumes in a new process and reaches the same decision.
-- *State:* the test above passes (#223). The §11.10 graph is implemented and `sqldim nl ask` serves it (#143). `ASYNC` jobs run, can be followed and can be cancelled (#224). `dgm_query` does not use it yet (#153).
+- *State:* the test above passes (#223). The §11.10 graph is implemented and `sqldim nl ask` serves it (#143). `ASYNC` jobs run, can be followed and can be cancelled (#224). `dgm_query` runs it without a user (#153).
 
 **Phase 9 — Supervisor agent** · §12
 - Tool contracts and registry; supervisor graph with replan and abort routes; budget propagation; partial-failure handling; dataset isolation.
 - The original plan left the estimate and the completion criterion to the close of #82–#87. Those issues are closed; no criterion has been set.
-- *State:* partial — the contracts of #82–#87 are implemented with bounded concurrency and authorization; five of the nine tools are available (three always, two with a knowledge base, one of which also needs a move graph), and `dgm_query`, `dgm_correlate`, `dgm_explore_from` and `dgm_sensitivity_sweep` are not (#153, #133, #134).
+- *State:* partial — the contracts of #82–#87 are implemented with bounded concurrency and authorization; six of the nine tools are available (three always, `dgm_query` with a language model, two with a knowledge base, one of which also needs a move graph), and `dgm_correlate`, `dgm_explore_from` and `dgm_sensitivity_sweep` are not (#133, #134).
 
 ---
 
