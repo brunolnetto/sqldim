@@ -19,6 +19,7 @@ from sqldim.core.query.dgm.preds import (
 from sqldim.core.query.dgm.temporal import TemporalContext
 from sqldim.core.query.dgm._dim_joins import AS_WAS, DimJoin
 from sqldim.core.query.dgm._entities import ENTITIES, check_over
+from sqldim.core.query.dgm._where import typed_refusal, where_sql
 from sqldim.core.query.dgm._query_helpers import (
     _infer_on,
     _check_where_pred,
@@ -27,7 +28,6 @@ from sqldim.core.query.dgm._query_helpers import (
     _validate_bands,
     _build_select_list,
     _build_from_joins,
-    _where_sql,
     _semi_additive_expr,
 )
 
@@ -366,7 +366,9 @@ class DGMQuery:
             "SELECT " + ", ".join(select_parts),
             _build_from_joins(self),
         ]
-        if (where := _where_sql(self)) is not None:
+        anchor = self._anchor_alias or self._anchor_table or ""
+        where = where_sql(self._where_pred, self._scd2_joins, anchor, self._as_of)
+        if where is not None:
             lines.append("WHERE " + where)
         if self._group_by_cols:
             lines.append("GROUP BY " + ", ".join(self._group_by_cols))
@@ -384,8 +386,6 @@ class DGMQuery:
         and :class:`~sqldim.core.query.dgm._missing_version.MissingVersion`
         when a dimension join meets a missing version.
         """
-        from sqldim.core.query.dgm._query_helpers import typed_refusal
-
         sql = self.to_sql()
         try:
             return con.execute(sql).fetchall()

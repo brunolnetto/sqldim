@@ -260,7 +260,7 @@ def _resolve_delivery(
 @contextmanager
 def _typed_errors() -> Iterator[None]:
     """Re-raise a refusal that the SQL carries as its typed error (§2.5, §4.2)."""
-    from sqldim.core.query.dgm._query_helpers import typed_refusal
+    from sqldim.core.query.dgm._where import typed_refusal
 
     try:
         yield

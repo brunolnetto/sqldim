@@ -127,7 +127,7 @@ class _Constellation:
 
     def _where(self) -> list[list[object]]:
         """Where conjuncts per branch (DA3)."""
-        from sqldim.core.query.dgm._query_helpers import conjuncts
+        from sqldim.core.query.dgm._where import conjuncts
 
         out: list[list[object]] = [[] for _ in self.branches]
         for c in conjuncts(self.q._where_pred):

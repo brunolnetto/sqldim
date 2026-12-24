@@ -154,7 +154,7 @@ class Measures:
         return self.outputs.get(name.lower()) if alias is None else None
 
     def _pins(self, pred: Any) -> Iterator[Column]:
-        from sqldim.core.query.dgm._query_helpers import conjuncts
+        from sqldim.core.query.dgm._where import conjuncts
         from sqldim.core.query.dgm._query_helpers import _has_path_pred
 
         for c in conjuncts(pred):

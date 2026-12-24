@@ -53,7 +53,7 @@ from sqldim.core.query.dgm import (
     VerbHop,
     WinRef,
 )
-from sqldim.core.query.dgm._query_helpers import typed_refusal
+from sqldim.core.query.dgm._where import typed_refusal
 from sqldim.core.query.dgm.annotations import BridgeSemantics, BridgeSemanticsKind
 from sqldim.core.query.dgm.model import (
     DGMModel,
