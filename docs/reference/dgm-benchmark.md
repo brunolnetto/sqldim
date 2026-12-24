@@ -8,8 +8,8 @@ how a run is recorded and read.
 
 **Nothing has been measured yet.** The [reference model](dgm-benchmark-model.md)
 and the [data contract](dgm-benchmark-data.md) exist. The dataset, the oracle, the
-cases and the harness are later work (#204 to #208). This page contains no
-benchmark result.
+cases and the harness are later work (#204 to #208). The [metrics](#rates) exist
+and are tested on results written by hand. This page contains no benchmark result.
 
 It is not the performance suite of
 [`architecture/benchmark-suite.md`](../architecture/benchmark-suite.md), which
@@ -144,8 +144,9 @@ Two outcomes of the same kind *match* when:
 - **successful**: same column names and types in the same order, and the same
   rows. Rows compare as a multiset, or as a sequence when the query fixes the
   order. Integers, decimals, text, dates and instants compare exactly by value.
+  `1.0` and `1.00` are one value, and so are two spellings of one instant.
   Only a `real` column may have a tolerance, which the case states. NULL equals
-  only NULL.
+  only NULL. A query whose order has ties does not fix the order.
 - **empty**: same column names and types.
 - **rejected**: the same rule. A rejection that names no rule matches nothing,
   because a system that rejects for a wrong reason has not recognised the
@@ -192,23 +193,64 @@ until the row has changed.
 
 ### Rates
 
-A report states these five rates together, each as a count and its total. The
+A report states five rates together, each as a count and its total. The
 schema accepts none without the others. A system that refuses everything has a
 perfect `invalid_rejection`, and next to it a `valid_recall` of 0 and a
 `false_refusal` of 1.
 
-| Rate | Counts | Of |
-|---|---|---|
-| `coverage` | capabilities evaluated (supported or partial, track open) | capabilities in scope for the track |
-| `valid_recall` | `correct` | supported cases that expect an answer |
-| `false_refusal` | `false_refusal`, `needless_question` | supported cases that expect an answer |
-| `invalid_rejection` | `correct` | supported cases that expect `rejected` |
-| `false_success` | `false_success` | **all** cases that expect no answer, gaps included |
+The other rates are computed from the report by `tests/dgm_ab/metrics.py`, which
+also reads the corpus. It refuses a report whose results do not follow from their
+cases, or that leaves out a case without saying so.
 
-There is no aggregate score. A total of 0 has no rate; it is shown as 0 of 0.
-These rates are the minimum. #207 defines the full set of metrics, among them
-the accuracy between `rejected`, `unsupported` and `underspecified`, and wrong
-answers on declared gaps, which no rate above shows.
+<!-- BEGIN GENERATED: tests/dgm_ab/page.py rates -->
+
+| Rate | Counts | Of | Stated in the report |
+|---|---|---|---|
+| `coverage` | capabilities evaluated (supported or partial, track open) | capabilities in scope for the track | yes |
+| `valid_recall` | `correct` | supported cases that expect an answer | yes |
+| `false_refusal` | `false_refusal`, `needless_question` | supported cases that expect an answer | yes |
+| `invalid_rejection` | `correct` | supported cases that expect `rejected` | yes |
+| `false_success` | `false_success` | **all** cases that expect no answer, gaps included | yes |
+| `answer_precision` | `correct`, `undeclared_support` | answers given, to any case | computed from it |
+| `refusal_accuracy` | `correct`, `declared_gap`, `undeclared_support` | refusals and questions given where no answer was due, or to a declared gap | computed from it |
+| `wrong_on_gap` | `wrong_answer`, `false_success` | declared gaps | computed from it |
+| `error` | `error` | all cases | computed from it |
+
+<!-- END GENERATED -->
+
+How to read them:
+
+- **`answer_precision` and `valid_recall` go together.** The first says how often
+  an answer that was given is right. The second says how many of the valid
+  questions got it. A system that answers only when it is sure gains on the first
+  and loses on the second.
+- **An `error` stays in every total it belongs to.** A run that breaks lowers
+  `valid_recall`. It does not disappear, and it is never counted as a refusal.
+- **A total of 0 has no rate.** It is shown as 0 of 0.
+- **There is no aggregate score.**
+- **A rate is over cases and trials.** Every trial of a case counts once.
+
+Each rate is also given for every part of the corpus: by family, by difficulty,
+and for supported cases and declared gaps apart. Two more parts answer questions
+of their own. `valid_recall` over the cases that exercise a path is the accuracy
+on paths. Over the cases whose answer holds a NULL, it is the accuracy on NULLs.
+
+A second table counts, for each outcome that was due, the outcomes that came. It
+shows whether `rejected`, `unsupported` and `underspecified` are told apart.
+
+### How wrong an answer is
+
+A verdict only says that an answer is wrong. For each `wrong_answer`, the metrics
+also give the rows missing and extra, the wrong cells, the NULLs lost and added,
+and the largest absolute and relative error of a number.
+
+This needs to know which row is which. The expected answer names the columns that
+tell its rows apart (`keys`), and a single row needs none. If the columns differ,
+or there are no keys, the report says that the rows cannot be paired. A row whose
+key is repeated in the observed answer counts as extra and is not compared. An
+expected 0 has no relative error. If only the order is wrong, the report says so.
+
+These numbers never change a verdict: an answer that is almost right is wrong.
 
 ## Questions in words
 

@@ -26,7 +26,7 @@ from tests.dgm_ab.capabilities import (
     coverage,
     in_track,
 )
-from tests.dgm_ab.schema import OutcomeKind, difficulty, verdict
+from tests.dgm_ab.schema import RATE_RULES, OutcomeKind, Rates, difficulty, verdict
 
 DOC = evidence.ROOT / "docs" / "reference" / "dgm-benchmark.md"
 _BLOCK = re.compile(
@@ -81,6 +81,18 @@ def verdicts() -> list[str]:
         lines += [*_table(head, rows), ""]
     kinds = ", ".join(f"`{k}`" for k in get_args(OutcomeKind))
     return [f"The outcomes are {kinds}.", "", *lines[:-1]]
+
+
+def rates() -> list[str]:
+    """Every rate, and whether the report itself has to state it."""
+    head = ("Rate", "Counts", "Of", "Stated in the report")
+    cover = "capabilities evaluated (supported or partial, track open)"
+    rows = [("`coverage`", cover, "capabilities in scope for the track", "yes")]
+    for name, rule in RATE_RULES.items():
+        told = "yes" if name in Rates.model_fields else "computed from it"
+        counts = ", ".join(f"`{v}`" for v in rule.verdicts)
+        rows.append((f"`{name}`", counts, rule.of, told))
+    return _table(head, rows)
 
 
 # --------------------------------------------------------------------------
@@ -215,6 +227,7 @@ def cases() -> list[str]:
 
 BLOCKS: dict[str, Callable[[], list[str]]] = {
     "verdicts": verdicts,
+    "rates": rates,
     "totals": totals,
     "matrix": matrix,
     "cases": cases,

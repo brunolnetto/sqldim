@@ -12,8 +12,9 @@ Corpora are JSON Lines: one ``Case.model_validate_json(line)`` per line.
 
 from __future__ import annotations
 
-import json
-from collections.abc import Callable, Iterable, Sequence
+from collections import Counter
+from collections.abc import Callable, Hashable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any, Literal, Self
@@ -120,6 +121,20 @@ _HOLDS: dict[str, Callable[[object], bool]] = {
 }
 
 
+_VALUE: dict[str, Callable[[str], Hashable]] = {
+    "decimal": Decimal,
+    "real": Decimal,
+    "date": date.fromisoformat,
+    "timestamp": datetime.fromisoformat,
+}
+
+
+def cell_value(kind: str, cell: Any) -> Any:
+    """What a cell means: ``1.0`` and ``1.00`` are one value, and so are two
+    spellings of one instant.  NULL stays ``None``."""
+    return cell if cell is None or kind not in _VALUE else _VALUE[kind](cell)
+
+
 class Column(_Model):
     name: Text
     type: ColumnType
@@ -148,6 +163,18 @@ class Successful(_Model):
     rows: Annotated[tuple[tuple[Cell, ...], ...], Field(min_length=1)]
     ordered: bool = False
     """Whether the query fixes the row order; if not, rows compare as a multiset."""
+    keys: tuple[Text, ...] = ()
+    """The columns that tell the rows of an expected answer apart.  They pair its
+    rows with those of a wrong answer, to say how wrong it is; they never decide
+    whether an answer is right."""
+
+    @property
+    def values(self) -> list[tuple[Any, ...]]:
+        kinds = [c.type for c in self.columns]
+        return [tuple(map(cell_value, kinds, row)) for row in self.rows]
+
+    def key_of(self, row: Sequence[Any]) -> tuple[Any, ...]:
+        return tuple(v for c, v in zip(self.columns, row) if c.name in self.keys)
 
     @model_validator(mode="after")
     def _rows_fit_the_columns(self) -> Self:
@@ -158,6 +185,15 @@ class Successful(_Model):
             for column, cell in zip(self.columns, row):
                 if cell is not None and not _HOLDS[column.type](cell):
                     raise ValueError(f"{cell!r} is not a {column.type} ({column.name})")
+        return self
+
+    @model_validator(mode="after")
+    def _keys_tell_the_rows_apart(self) -> Self:
+        unknown = set(self.keys) - {c.name for c in self.columns}
+        if unknown:
+            raise ValueError(f"no such columns: {sorted(unknown)}")
+        if self.keys:
+            _unique("keys", [self.key_of(row) for row in self.values])
         return self
 
 
@@ -314,14 +350,13 @@ class Reading(_Model):
         return self
 
 
-def _canonical(result: Successful | Empty | None) -> str:
+def _canonical(result: Successful | Empty | None) -> Hashable:
     """A key equal for two results iff they are the same answer."""
     if not isinstance(result, Successful):
-        return repr(result)
-    rows = [json.dumps(r) for r in result.rows]
-    return repr(
-        (result.columns, result.ordered, rows if result.ordered else sorted(rows))
-    )
+        return result
+    rows = result.values
+    held = tuple(rows) if result.ordered else frozenset(Counter(rows).items())
+    return result.columns, result.ordered, held
 
 
 def _admissible(readings: Sequence[Reading]) -> list[Reading]:
@@ -558,9 +593,63 @@ class Rate(_Model):
         return self
 
 
-def _rate(results: Iterable[CaseResult], *verdicts: str) -> Rate:
-    seen = [r.verdict for r in results]
-    return Rate(count=sum(v in verdicts for v in seen), of=len(seen))
+def _valid(r: CaseResult) -> bool:
+    return r.supported and r.expected in ANSWERS
+
+
+def _declined_rightly(r: CaseResult) -> bool:
+    due = r.expected not in ANSWERS or not r.supported
+    return due and r.observed.kind not in ANSWERS | {"error"}
+
+
+@dataclass(frozen=True)
+class RateRule:
+    """How a rate is counted: which verdicts, of which results."""
+
+    verdicts: tuple[Verdict, ...]
+    of: str
+    counts: Callable[[CaseResult], bool]
+
+    def rate(self, results: Iterable[CaseResult]) -> Rate:
+        seen = [r.verdict for r in results if self.counts(r)]
+        return Rate(count=sum(v in self.verdicts for v in seen), of=len(seen))
+
+
+#: Every rate over verdicts.  The first four are stated in the report itself.
+RATE_RULES: dict[str, RateRule] = {
+    "valid_recall": RateRule(
+        ("correct",), "supported cases that expect an answer", _valid
+    ),
+    "false_refusal": RateRule(
+        ("false_refusal", "needless_question"),
+        "supported cases that expect an answer",
+        _valid,
+    ),
+    "invalid_rejection": RateRule(
+        ("correct",),
+        "supported cases that expect `rejected`",
+        lambda r: r.supported and r.expected == "rejected",
+    ),
+    "false_success": RateRule(
+        ("false_success",),
+        "**all** cases that expect no answer, gaps included",
+        lambda r: r.expected not in ANSWERS,
+    ),
+    "answer_precision": RateRule(
+        ("correct", "undeclared_support"),
+        "answers given, to any case",
+        lambda r: r.observed.kind in ANSWERS,
+    ),
+    "refusal_accuracy": RateRule(
+        ("correct", "declared_gap", "undeclared_support"),
+        "refusals and questions given where no answer was due, or to a declared gap",
+        _declined_rightly,
+    ),
+    "wrong_on_gap": RateRule(
+        ("wrong_answer", "false_success"), "declared gaps", lambda r: not r.supported
+    ),
+    "error": RateRule(("error",), "all cases", lambda r: True),
+}
 
 
 class Rates(_Model):
@@ -576,16 +665,8 @@ class Rates(_Model):
 
     @classmethod
     def of(cls, coverage: Rate, results: Sequence[CaseResult]) -> Self:
-        valid = [r for r in results if r.supported and r.expected in ANSWERS]
-        invalid = [r for r in results if r.supported and r.expected == "rejected"]
-        no_answer = [r for r in results if r.expected not in ANSWERS]
-        return cls(
-            coverage=coverage,
-            valid_recall=_rate(valid, "correct"),
-            false_refusal=_rate(valid, "false_refusal", "needless_question"),
-            invalid_rejection=_rate(invalid, "correct"),
-            false_success=_rate(no_answer, "false_success"),
-        )
+        stated = {n: RATE_RULES[n] for n in cls.model_fields if n != "coverage"}
+        return cls(coverage=coverage, **{n: r.rate(results) for n, r in stated.items()})
 
 
 class Report(_Model):
