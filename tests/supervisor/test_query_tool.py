@@ -41,7 +41,14 @@ from sqldim.core.query.dgm.nl.supervisor._types import (
 )
 from sqldim.core.query.dgm.planner._gate import BudgetDecisionKind, ExecutionBudget
 from sqldim.core.query.dgm.runtime import JobTicket, NotConfigured
-from tests.query._nl_pipeline_fixtures import Costs, Script, world
+from sqldim.core.query.dgm.runtime._recommender import DeclaredQuestion
+from tests.query._nl_pipeline_fixtures import (
+    Costs,
+    Script,
+    q_customers,
+    spec_of,
+    world,
+)
 from tests.supervisor._fakes import auth
 
 QUESTION = "total quantity of US customers"
@@ -166,31 +173,25 @@ class TestAnswer:
         assert result.decision is BudgetDecisionKind.PROCEED
         assert (commerce.setups, commerce.teardowns) == (1, 1)
 
-    def test_the_top_ranked_option_is_taken_and_the_others_named(
+    def test_a_rank_does_not_pick_between_readings_that_differ(
         self, commerce: Shared
     ) -> None:
         # No function is stated: orders are counted, or else customers.
         counted = entity() | {"resolved": [], "functions": []}
         counted["node_aliases"] = {"orders": "t_order"}
-        asked = {"utterance": "orders of US customers"}
-
-        def ask(**replies: Any) -> NLTurnResult:
-            s = script(entity=counted, **replies)
-            return NLTurnResult.model_validate(call(context(commerce), s, **asked).data)
-
-        plain = ask()
-        assert "Other readings, not run: " in plain.explanation
-
-        def last_first(prompt: str) -> dict[str, Any]:
-            import json
-
-            ids = list(json.loads(prompt.split("Candidates: ", 1)[1]))
-            return {"order": ids[::-1], "confidence": [0.5] * len(ids)}
-
-        other = ask(ranking=last_first)
-        taken = other.explanation.split("Question taken: ")[1].split(". ")[0]
-        assert taken in plain.explanation.split("not run: ")[1]
-        assert other.question_key != plain.question_key
+        sure = {"ranking": lambda p: {"order": list(_ids(p)), "confidence": [1.0] * 2}}
+        result = call(
+            context(commerce),
+            script(entity=counted, **sure),
+            utterance="orders of US customers",
+        )
+        assert result.status is CallStatus.REJECTED
+        assert error(result)[0] is ToolErrorKind.NEEDS_CLARIFICATION
+        assert result.error is not None
+        asked = result.error.context
+        assert (asked["reason"], asked["about"]) == ("ANSWERS_DIFFER", "function")
+        assert len(result.offered) == 2
+        assert result.cost_actual.io_ops > 0  # both were run
 
     def test_the_cost_is_the_measured_one(self, commerce: Shared, loaded: Any) -> None:
         cost = call(context(commerce)).cost_actual
@@ -286,13 +287,22 @@ class Sink:
         return JobTicket("job-1", "QUEUED")
 
 
-def host(sink: Sink | None = None, **costs: Any) -> Any:
+def host(
+    sink: Sink | None = None,
+    questions: Any = (DeclaredQuestion(spec_of(q_customers()), "All customers"),),
+    **costs: Any,
+) -> Any:
     """An ``open_session`` whose runtime is the pipeline tests' own."""
 
     @contextmanager
     def opener(source: Any, **kwargs: Any) -> Iterator[Any]:
         with open_session(source, **kwargs) as session:
-            w = world(costs=Costs(**costs), sink=sink, async_target=sink is not None)
+            w = world(
+                costs=Costs(**costs),
+                sink=sink,
+                async_target=sink is not None,
+                questions=questions,
+            )
             yield dataclasses.replace(session, runtime=w.runtime)
 
     return opener

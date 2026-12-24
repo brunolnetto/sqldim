@@ -70,7 +70,7 @@ class TwoWays(Shop):
     def setup(self) -> None:
         super().setup()
         self._con.execute("ALTER TABLE sale ADD COLUMN payer_id VARCHAR")
-        self._con.execute("UPDATE sale SET payer_id = 'C3'")
+        self._con.execute("UPDATE sale SET payer_id = customer_id")
 
 
 @cache
@@ -157,6 +157,7 @@ class TestSuggestions:
             "add a filter on Sale.channel =",
         ):
             assert move in moves
+        # Who buys also pays there, so the two routes give one answer.
         source = ask("Customer.id", "Sale.revenue", shop=TwoWays)
         other = by_move(explore(source, shop=TwoWays()))
         assert (

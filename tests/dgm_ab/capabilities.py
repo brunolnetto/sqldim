@@ -1354,11 +1354,11 @@ LANGUAGE: tuple[Capability, ...] = (
         ),
         (
             _SUP + "test_query_tool.py::TestAnswer::"
-            "test_the_top_ranked_option_is_taken_and_the_others_named",
+            "test_a_rank_does_not_pick_between_readings_that_differ",
             _SPACE + "TestRefusals::test_refused_with_a_reason",
         ),
-        f"{_SCRIPTED}. With several readings it answers the first and names the "
-        "others (§12.2). A question about one node type is refused",
+        f"{_SCRIPTED}. With several readings it answers only if all agree, "
+        "and asks if not (§12.2). A question about one node type is refused",
         (
             _ok("one-question", "a clear question to the tool"),
             _gap("one-type", "“how many customers are there”", _REFUSED),

@@ -37,6 +37,8 @@ from sqldim.core.query.dgm.nl.pipeline import (
     thread_config,
     turn_result,
 )
+from sqldim.core.query.dgm.nl.pipeline._schemas import QueryCandidate
+from sqldim.core.query.dgm.nl.pipeline._turns import turn_state
 from sqldim.core.query.dgm.nl.supervisor._auth import AuthContext
 from sqldim.core.query.dgm.planner import ExportPlan, StaticCatalog
 from sqldim.core.query.dgm.planner._gate import ExecutionBudget, ExecutionGate
@@ -294,6 +296,29 @@ class NLSession:
 
     async def answer(self, **selection: Any) -> dict[str, Any] | NLInterfaceState:
         return await self._step(Command(resume=selection))
+
+    async def readings(self) -> list[QueryCandidate]:
+        """Every reading of the question whose options are shown, those first.
+
+        A page shows only some of them, and the recommender lists the rest; the
+        language model is not asked again.
+        """
+        config = thread_config(self.runtime, self.thread_id)
+        s = turn_state(await self.app.aget_state(config))
+        assert s.options is not None
+        shown, total = s.options.items, s.options.total or 0
+        if total <= len(shown):
+            return list(shown)
+        found = self.runtime.recommender.top_k_candidates(
+            entity_result=s.entity_result,
+            temporal_result=s.temporal_result,
+            compositional=s.compositional,
+            k=total,
+            use_defaults=s.use_defaults,
+        )
+        ids = {q.candidate_id for q in shown}
+        rest = [QueryCandidate.of(q) for q in found if q.candidate_id not in ids]
+        return [*shown, *rest]
 
     async def _step(self, value: Any) -> dict[str, Any] | NLInterfaceState:
         """The options now shown, or the state the turn ended in."""

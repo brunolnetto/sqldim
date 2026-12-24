@@ -92,6 +92,10 @@ READ = {"shop": {Action.READ}}
 CUSTOMERS = "('C1', 'North'), ('C2', 'South')"
 #: id, who bought, who paid, revenue, unit price, year
 SALES = "('S1','C1','C2',100,10,'2023'), ('S2','C1','C1',20,2,'2024')"
+#: One price for a region is the lowest and the highest.
+TWO_PRICES = SALES + ", ('S3','C1','C1',5,7,'2024')"
+#: North bought and paid 20; who bought and who paid differ in the South.
+ONLY_NORTH_AGREES = "('S1','C2',NULL,100,10,'2023'), ('S2','C1','C1',20,2,'2024')"
 PAID_BY_THE_BUYER = "('S1','C1','C1',100,10,'2023'), ('S2','C2','C2',20,2,'2024')"
 
 
@@ -151,6 +155,15 @@ class Shop:
         self._con.close()
 
 
+class OneRoute(Shop):
+    """Only who paid is declared, so a question has one route to a sale."""
+
+    def __init__(self, declared: DGMModel | None = None, sales: str = SALES) -> None:
+        paid = (_edge("payer", "paid for"),)
+        only = DGMModel((CUSTOMER, SALE), paid, SIGMA, frozenset(KINDS))
+        super().__init__(declared or only, sales)
+
+
 # ---------------------------------------------------------------------------
 # Asking
 # ---------------------------------------------------------------------------
@@ -208,7 +221,7 @@ def answer(
     asked = step("q", arguments=arguments, fraction=1.0).model_copy(
         update={"datasets": ["shop"], "idempotency_key": "k"}
     )
-    ctx = context(shop or Shop(), grants=READ, budget=budget)
+    ctx = context(shop or OneRoute(), grants=READ, budget=budget)
     return asyncio.run(execute_tool(asked, {"dgm_query": tool}, ctx))
 
 
@@ -218,6 +231,14 @@ def answered(*args: Any, **kw: Any) -> dict[str, Any]:
     assert result.is_contract_success
     data: dict[str, Any] = result.data
     return data
+
+
+def question_back(*args: Any, **kw: Any) -> dict[str, Any]:
+    """What ``dgm_query`` asks instead of answering."""
+    result = answer(*args, **kw)
+    assert result.status is CallStatus.REJECTED and result.error is not None
+    assert result.error.kind is ToolErrorKind.NEEDS_CLARIFICATION, result.error
+    return result.error.context
 
 
 def aggregate(data: dict[str, Any]) -> list[str]:
@@ -327,75 +348,79 @@ def second_first(prompt: str) -> dict[str, Any]:
     return {"order": order, "confidence": [1.0] * len(order)}
 
 
-def _swapped(shop: Shop | None = None) -> dict[str, Any]:
-    """The answer of the reading that the other calls name second."""
-    return answered("revenue by region", BY_REGION, shop, ranking=second_first)
-
-
 # ---------------------------------------------------------------------------
 # Several readings
 # ---------------------------------------------------------------------------
 
 
 class TestSeveralReadings:
-    def test_different_answers_are_still_a_success(self, statements: list[str]) -> None:
-        data = answered("revenue by region", BY_REGION)
-        assert len(statements) == 1  # the other readings are never run
-        assert taken(data).endswith("through Customer paid for Sale")
-        assert taken(_swapped()).endswith("through Customer placed Sale")
-        assert _rows(data) == {"North": 20.0, "South": 100.0}
-        assert _rows(_swapped()) == {"North": 120.0}
-        # The result says so: there are two readings, and which the other is.
+    def test_different_answers_are_asked_back(self, statements: list[str]) -> None:
+        """G1: no reading is taken for the user, whatever its rank."""
+        asked = question_back("revenue by region", BY_REGION, Shop())
+        assert len(statements) == 2  # both ran, and neither is the answer
+        assert (asked["reason"], asked["about"]) == ("ANSWERS_DIFFER", "relation")
+        ends = {o["description"].split("through ")[1] for o in asked["options"]}
+        assert ends == {"Customer paid for Sale", "Customer placed Sale"}
+        assert "rows" not in asked
+
+    def test_equal_answers_are_an_answer(self, statements: list[str]) -> None:
+        data = answered("revenue by region", BY_REGION, Shop(sales=PAID_BY_THE_BUYER))
+        assert len(statements) == 2  # each reading ran once
+        assert _rows(data) == {"North": 100.0, "South": 20.0}
         readings = data["readings"]
         assert (readings["total"], readings["complete"]) == (2, True)
-        assert taken(_swapped()) in readings["descriptions"]
-        assert "Other readings, not run: " in data["explanation"]
-        assert set(data) == {
-            "question_key",
-            "decision",
-            "question",
-            "rows",
-            "job",
-            "explanation",
-            "unresolved",
-            "utterance",
-            "readings",
-            "unstated_values",
-            "assumed",
-            "unused_words",
-        }
+        assert readings["agree"] is True and len(readings["descriptions"]) == 1
+        assert "Other readings, with the same answer today: " in data["explanation"]
 
-    def test_equal_answers_look_the_same_as_different_ones(self) -> None:
-        agree = Shop(sales=PAID_BY_THE_BUYER)
-        data = answered("revenue by region", BY_REGION, agree)
-        assert _rows(data) == _rows(_swapped(agree))
-        differ = answered("revenue by region", BY_REGION)
-        assert data["explanation"] == differ["explanation"]
+    def test_one_reading_says_nothing_of_others(self, statements: list[str]) -> None:
+        data = answered("revenue by region", BY_REGION)
+        assert len(statements) == 1
+        assert (data["readings"]["total"], data["readings"]["agree"]) == (1, None)
+        assert "Other readings" not in data["explanation"]
 
-    async def test_the_readings_after_the_first_page_are_counted(self) -> None:
+    def test_the_sum_of_the_costs_must_fit(self, statements: list[str]) -> None:
+        """Each reading fits the budget, and both together do not."""
+        shop = Shop(sales=PAID_BY_THE_BUYER)
+        room = CostEstimate(40, 20)  # one is estimated at (36, 10)
+        small = dataclasses.replace(
+            make_default_budget(),
+            max_estimated_cost=room,
+            streaming_threshold=room,
+            async_threshold=room,
+        )
+        assert answered("revenue by region", BY_REGION, budget=small)["rows"]
+        statements.clear()
+        asked = question_back("revenue by region", BY_REGION, shop, budget=small)
+        assert asked["reason"] == "TOO_EXPENSIVE" and statements == []
+
+    async def test_the_readings_after_the_first_page_count_too(
+        self, statements: list[str]
+    ) -> None:
         with session(Script(entity=BY_REGION)) as s:
             shown = await s.ask("revenue by region")
             more = await s.answer(action="more")
+            every = await s.readings()
         assert (len(shown["options"]), len(more["options"])) == (5, 3)
-        assert (shown["total"], more["total"]) == (8, 8)
-        data = await asyncio.to_thread(
-            answered, "revenue of customers", REVENUE, Routes(KEYS)
-        )
-        assert data["readings"]["total"] == 8
+        assert (shown["total"], more["total"], len(every)) == (8, 8, 8)
+        shop = Routes(KEYS[:7])  # every key is empty: the seven agree
+        data = await asyncio.to_thread(answered, "revenue of customers", REVENUE, shop)
+        assert len(statements) == 7
+        assert data["readings"]["total"] == 7 and data["readings"]["agree"]
         assert len(data["readings"]["descriptions"]) == 4
-        assert all(d in data["explanation"] for d in data["readings"]["descriptions"])
-        assert "; and 3 more." in data["explanation"]
+        assert "; and 2 more." in data["explanation"]
 
-    async def test_routes_beyond_the_limit_are_left_out(self) -> None:
-        """Nine edges join the two types; eight are offered, and this is said."""
+    async def test_a_reading_that_is_not_listed_is_not_compared(
+        self, statements: list[str]
+    ) -> None:
+        """Nine edges join the two types, and eight are offered."""
         offered, last = await _all_options(KEYS)
         assert len({d.split("; through ")[1] for d in offered}) == 8
         assert "Only the shortest routes" in last and "others may exist" in last
-        data = await asyncio.to_thread(
-            answered, "revenue of customers", REVENUE, Routes(KEYS)
+        shop = Routes(KEYS)
+        asked = await asyncio.to_thread(
+            question_back, "revenue of customers", REVENUE, shop
         )
-        assert data["readings"]["complete"] is False
-        assert "Not every route" in data["explanation"]
+        assert asked["reason"] == "NOT_COMPARED" and statements == []
 
     async def test_two_routes_with_one_plan_are_one_reading(self) -> None:
         """The only equivalence that is known: the same plan, not the same rows."""
@@ -412,20 +437,27 @@ class TestSeveralReadings:
         assert not any("for each" in d for d in texts)
         assert shown["error"] is None
 
-    def test_no_confidence_stops_an_answer(self) -> None:
-        data = answered("revenue by region", BY_REGION, ranking=reversed_order)
-        assert taken(data).endswith("through Customer placed Sale")  # the last one
+    def test_a_route_that_cannot_run_is_not_ignored(
+        self, statements: list[str]
+    ) -> None:
+        """It is a reading too, so the one that runs is not the answer."""
+        lent = EdgeType("Customer", "Sale", "lent", EdgeKind.VERB)  # in no column
+        edges = (_edge("payer", "paid for"), lent)
+        declared = DGMModel((CUSTOMER, SALE), edges, SIGMA, frozenset(KINDS))
+        asked = question_back("revenue by region", BY_REGION, Shop(declared))
+        assert asked["reason"] == "NOT_COMPARED" and statements == []
 
-    def test_a_discarded_ranking_is_reported(self) -> None:
-        """The order of the code stands."""
+    def test_a_rank_selects_nothing(self) -> None:
+        """The order and the confidence of the agent change no answer."""
         bad = {"order": ["invented"], "confidence": [1.0]}
-        data = answered("revenue by region", BY_REGION, ranking=bad)
-        assert taken(data).endswith("through Customer paid for Sale")
+        for ranking in (reversed_order, bad):
+            asked = question_back(
+                "revenue by region", BY_REGION, Shop(), ranking=ranking
+            )
+            assert asked["reason"] == "ANSWERS_DIFFER"
+        agree = Shop(sales=PAID_BY_THE_BUYER)
+        data = answered("revenue by region", BY_REGION, agree, ranking=bad)
         assert data["readings"]["ranking_discarded"]
-        assert "could not be ranked" in data["explanation"]
-        ranked = _swapped()
-        assert not ranked["readings"]["ranking_discarded"]
-        assert "could not be ranked" not in ranked["explanation"]
 
     async def test_the_user_is_asked_in_every_case(self, statements: list[str]) -> None:
         """Interactively nothing is picked, whether the readings agree or not."""
@@ -562,7 +594,8 @@ class TestQuestionsBack:
         why: str,
     ) -> None:
         """One code, and a cause that tells the five apart."""
-        result = answer("customers of North or South, churn", reading, Shop(declared))
+        shop = OneRoute(declared)
+        result = answer("customers of North or South, churn", reading, shop)
         assert result.error is not None
         context = result.error.context
         assert context["code"] == "NO_CANDIDATES"
@@ -593,10 +626,11 @@ class TestQuestionsBack:
             streaming_threshold=none,
             async_threshold=least,
         )
-        result = answer("revenue of customers", REVENUE, budget=tiny)
-        assert result.status is CallStatus.REJECTED and result.error is not None
-        assert result.error.kind is ToolErrorKind.BUDGET_REJECTED
-        assert "Narrow the query scope" in result.error.message
+        for shop in (OneRoute(), Shop()):  # no reading of either would run
+            result = answer("revenue of customers", REVENUE, shop, budget=tiny)
+            assert result.status is CallStatus.REJECTED and result.error is not None
+            assert result.error.kind is ToolErrorKind.BUDGET_REJECTED
+            assert "Narrow the query scope" in result.error.message
 
 
 # ---------------------------------------------------------------------------
@@ -609,20 +643,21 @@ def supervise(
     tool: ContractQueryTool,
     *plans: Callable[[PlannerView], SupervisorPlan] | SupervisorPlan,
     history: list[dict[str, str]] | None = None,
+    shop: Shop | None = None,
 ) -> SupervisorState:
     run = runtime(
         registry(tool),
         ScriptedPlanner(*plans),
         the_auth=auth(READ),
-        opener=lambda _dataset: Shop(),  # type: ignore[arg-type]
+        opener=lambda _dataset: shop or OneRoute(),  # type: ignore[arg-type]
     )
     run = dataclasses.replace(run, budget=make_default_budget())
     return run_supervisor(goal, run, history=history)
 
 
-def query(utterance: str) -> SupervisorPlan:
+def query(utterance: str, fraction: float = 1.0) -> SupervisorPlan:
     arguments = {"dataset": "shop", "utterance": utterance}
-    return plan(step("q", arguments=arguments, fraction=1.0))
+    return plan(step("q", arguments=arguments, fraction=fraction))
 
 
 class TestSupervisor:
@@ -688,6 +723,27 @@ class TestSupervisor:
         assert state.outcome is Outcome.FAILED and state.synthesis is not None
         assert "q was too expensive as asked" in state.synthesis
         assert "  - Only US customers" in state.synthesis
+
+    def test_a_reading_picked_by_a_later_plan_is_not_hidden(self) -> None:
+        """The planner may ask again in other words; the user learns of it."""
+        prompts: list[str] = []
+
+        def pick(view: PlannerView) -> SupervisorPlan:
+            prompts.append(_render_view(view))
+            return query("North", 0.5).model_copy(update={"version": view.version})
+
+        north = entity("Sale.revenue", values=[region("North")]) | {"functions": []}
+        script = Script(entity=lambda p: north if p.startswith("North") else BY_REGION)
+        tool = ContractQueryTool(script.model)
+        shop = Shop(sales=ONLY_NORTH_AGREES)
+        state = supervise(
+            "revenue by region", tool, query("revenue by region"), pick, shop=shop
+        )
+        assert "through Customer placed Sale" in prompts[0]
+        assert state.outcome is Outcome.COMPLETE and state.synthesis is not None
+        assert "was not answered as asked: the question has several" in state.synthesis
+        assert "through Customer placed Sale" in state.synthesis
+        assert "Asked as: 'North'" in state.synthesis
 
     def test_an_aborted_run_still_holds_the_options(self) -> None:
         tool = ContractQueryTool(everyone().model, open_session=host())

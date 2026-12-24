@@ -158,8 +158,10 @@ reported.
 ## Without a user
 
 The supervisor's `dgm_query` (`nl/supervisor/_tools_query.py`) runs the same
-graph with nobody to show the options to. It takes the top-ranked one, and its
-result says what the others are and how many there are (§12.2). If the question
+graph with nobody to show the options to. It runs every reading of the question,
+if their total cost fits the budget, and answers only if all give the same answer
+(§12.2, [the contract](nl-interpretation-contract.md)). `readings` then says what
+the others are and how many there are. If the question
 states no function, an additive measure is summed: `assumed` and the explanation
 say so. `unused_words` lists the words that changed nothing.
 
@@ -169,6 +171,7 @@ say so. `unused_words` lists the words that changed nothing.
 | an accepted `ASYNC` job | `SUCCEEDED` with `job` and no `rows` |
 | gate `REJECT` | `REJECTED`, `BUDGET_REJECTED` |
 | gate `CLARIFY` | `REJECTED`, `NEEDS_CLARIFICATION`, with the options in `context` |
+| readings that differ, or that could not all be compared | `REJECTED`, `NEEDS_CLARIFICATION`, with `reason`, `about` and the readings as `options` |
 | no question that fits the utterance | `INVALID_ARGUMENTS`, with `unresolved`, `cause` and `rule` in `context` |
 | a valid question that this build cannot run | `UNSUPPORTED` |
 | the call cancelled, or its time over | `CANCELLED` or `TIMEOUT`; the query is interrupted |

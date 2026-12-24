@@ -284,11 +284,10 @@ FIELDS: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
      _SUP + "OtherReadings.total", _SUP + "OtherReadings.complete"), "reuse", ""),
     ("the order", (_PIPE + "CandidateRankingResult.order",), "reuse", ""),
     ("the user's choice", (_PIPE + "Selection.candidate_id",), "reuse", ""),
-    ("whether answers agree", (), "implementation gap",
-     "the comparison of the readings (G1b)"),
+    ("whether answers agree", (_SUP + "OtherReadings.agree",), "reuse", ""),
     ("`clarification`", (_PIPE + "OptionSet.items",
-     _NL + "supervisor._types:ToolErrorKind.NEEDS_CLARIFICATION"), "partial",
-     "the options are there; what is asked, and why, are not (G1b, G7)"),
+     _NL + "supervisor._compare:AskReason.ANSWERS_DIFFER"), "partial",
+     "a missing parameter and an unknown word are errors, not questions (G7)"),
 )  # fmt: skip
 
 

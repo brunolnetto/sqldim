@@ -5550,7 +5550,7 @@ Every symbol used by the supervisor is defined here. Types are written as Pydant
 BudgetDecisionKind ::= PROCEED | STREAM | ASYNC | REWRITE | SAMPLE | PAGINATE | CLARIFY | REJECT
 ```
 
-A child call that reaches the gate records the kind it received. `REJECT` makes the call `REJECTED` (§12.4). The supervisor runs without a human per step, so `CLARIFY` is treated as `REJECTED` with error `NEEDS_CLARIFICATION`; the options it carried are kept in the result for the final response.
+A child call that reaches the gate records the kind it received. `REJECT` makes the call `REJECTED` (§12.4). The supervisor runs without a human per step, so `CLARIFY` is treated as `REJECTED` with error `NEEDS_CLARIFICATION`; the options it carried are kept in the result for the final response. The readings of a question that `dgm_query` asked back are shown even if a later plan was answered, because that plan may have picked one of them (D58).
 
 **Authorization context** (§12.10). Issued by the host from the authenticated session; never produced or modified by a model.
 
@@ -5713,7 +5713,7 @@ NLTurnResult(
   explanation:  str,
   unresolved:   list[str],
   utterance:    str | None,                  -- the text that was asked
-  readings:     {descriptions, total, complete, ranking_discarded} | None,
+  readings:     {descriptions, total, complete, ranking_discarded, agree} | None,
                                              -- what else the question could mean
   unstated_values: list[str] | None,         -- filter words the user did not write
   assumed:      list[str] | None,            -- what an authorised default filled in
@@ -5721,7 +5721,7 @@ NLTurnResult(
                                              -- None in the last five: not stated
 ```
 
-Where the interactive interface would ask the user to confirm a candidate, the non-interactive turn compares the candidates (D58). It runs every admissible reading within the budget of the call. If all answers are equal, that answer is returned and `readings` and `explanation` say that there were others. If they differ, or if a reading cannot be compared, the call is REJECTED with `NEEDS_CLARIFICATION` and carries the readings. A rank never selects the answer. `docs/reference/nl-interpretation-contract.md` states the policy in full. This is the declared contract of the non-interactive mode, which the supervisor selects explicitly. *State:* not implemented; `dgm_query` still takes the top-ranked candidate and discloses the others (#216). Everything else follows the interactive graph: `run_ask_from_source` uses the full graph of §11.10, and if the NL interface is not available (§11.10, *Fail closed*) `dgm_query` is registered with `available = false`.
+Where the interactive interface would ask the user to confirm a candidate, the non-interactive turn compares the candidates (D58). It runs every admissible reading within the budget of the call. If all answers are equal, that answer is returned and `readings` and `explanation` say that there were others. If they differ, or if a reading cannot be compared, the call is REJECTED with `NEEDS_CLARIFICATION` and carries the readings. A rank never selects the answer. `docs/reference/nl-interpretation-contract.md` states the policy in full. This is the declared contract of the non-interactive mode, which the supervisor selects explicitly. The error's `context` has the `reason` (`ANSWERS_DIFFER`, `NOT_COMPARED` or `TOO_EXPENSIVE`), the part the question is `about`, and the readings as `options`. If each reading alone is over the budget, there is nothing to choose and the call is `BUDGET_REJECTED`. Everything else follows the interactive graph: `run_ask_from_source` uses the full graph of §11.10, and if the NL interface is not available (§11.10, *Fail closed*) `dgm_query` is registered with `available = false`.
 
 *What the turn discloses.* `readings.total` counts every reading of the question, the one taken included; `readings.descriptions` names the others of the first page. `complete = false` says that the search stopped at a limit, so that more readings may exist. Under the supervisor the text asked is written by the planner, so a value that occurs in it need not be the user's (§11.3). Each value whose words occur neither in the user's question nor in their earlier questions is listed in `unstated_values` and named in `explanation`; when the text asked is not the user's, `explanation` shows it. This discloses and does not refuse, because a planner may have to complete a question that depends on an earlier one.
 

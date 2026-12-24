@@ -16,11 +16,14 @@ from sqldim.core.query.dgm.nl.supervisor._types import ToolErrorKind
 from sqldim.core.query.dgm.runtime import AGG_TERMS, function_problems
 from tests.dgm_ab.test_nl_audit import (
     BY_REGION,
+    TWO_PRICES,
+    OneRoute,
     aggregate,
     answer,
     answered,
     entity,
     mention,
+    question_back,
     region,
     session,
     taken,
@@ -64,7 +67,7 @@ class TestStatedFunction:
         reading["functions"] = [mention("COUNT", "how many", None)]
         data = answered("how many sales by region", reading)
         assert aggregate(data) == ["COUNT"]
-        assert data["readings"]["total"] == 2  # customers are never counted
+        assert data["readings"]["total"] == 1  # customers are never counted
 
     def test_a_property_named_only_by_its_function_is_measured(self) -> None:
         reading = entity("Customer.region") | {"functions": [mention("MAX", "highest")]}
@@ -115,12 +118,13 @@ class TestDefault:
         assert aggregate(data) == ["SUM"]
         assert data["assumed"] == ["total Sale revenue"]
         assert "Assumed the total Sale revenue" in data["explanation"]
-        assert data["readings"]["total"] == 2  # the routes stay open
+        assert data["readings"]["total"] == 1
 
     def test_a_price_has_no_default(self) -> None:
-        data = answered("unit price by region", PRICE)
-        assert data["assumed"] == []
-        assert data["readings"]["total"] == 4  # lowest or highest, by two routes
+        asked = question_back("unit price by region", PRICE, OneRoute(sales=TWO_PRICES))
+        assert (asked["reason"], asked["about"]) == ("ANSWERS_DIFFER", "function")
+        texts = [o["description"] for o in asked["options"]]
+        assert [t.split(" ")[0] for t in sorted(texts)] == ["Highest", "Lowest"]
 
     def test_nothing_is_assumed_when_the_function_is_stated(self) -> None:
         reading = stating(mention("SUM", "total"))
