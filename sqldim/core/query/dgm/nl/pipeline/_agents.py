@@ -166,20 +166,20 @@ _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 def _numbers(text: str) -> dict[str, set[str]]:
     """Each number of *text* as written, with the ways to read it.
 
-    A comma or a point can separate thousands or decimals, so both readings
-    are kept: ``1,234`` is 1234 and 1.234.
+    The last separator starts the decimals.  Groups of three digits may instead
+    be thousands, so ``1,234`` is 1.234 or 1234, but ``12.5`` is never 125.
     """
 
-    def plain(digits: str) -> str:
-        whole, point, rest = digits.partition(".")
-        return (whole.lstrip("0") or "0") + (point + rest).rstrip("0").rstrip(".")
+    def plain(whole: str, decimals: str = "") -> str:
+        return f"{whole.lstrip('0') or '0'}.{decimals}".rstrip("0").rstrip(".")
 
     read = {}
     for n in _NUMBER.findall(text):
-        thousands, _, decimals = n.replace(",", ".").rpartition(".")
-        digits = thousands.replace(".", "")
-        joined = plain(digits + decimals)
-        read[n] = {joined, plain(f"{digits}.{decimals}")} if digits else {joined}
+        first, *rest = re.split("[.,]", n)
+        ways = {plain("".join([first, *rest[:-1]]), "".join(rest[-1:]))}
+        if all(len(group) == 3 for group in rest):
+            ways.add("".join([first, *rest]).lstrip("0") or "0")
+        read[n] = ways
     return read
 
 

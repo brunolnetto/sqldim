@@ -365,6 +365,9 @@ class TestTheAnswerInWords:
             ("10", "1", False),
             ("100", "10", False),
             ("12.5", "13", False),
+            ("12.5", "125", False),
+            ("1,234.50", "1234.5", True),
+            ("0", "0.0", True),
         ],
     )
     def test_ways_to_write_a_number(self, a: str, b: str, same: bool) -> None:
