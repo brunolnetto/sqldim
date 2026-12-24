@@ -192,7 +192,8 @@ class Scheduler:
         self.attempts[step.call_id] = attempt
         self.statuses[step.call_id] = CallStatus.RUNNING
         token = CancelToken()
-        call_ctx = dataclasses.replace(self.ctx, cancel=token)
+        needed = {c: self.results[c] for c in step.depends_on}
+        call_ctx = dataclasses.replace(self.ctx, cancel=token, results=needed)
         task = asyncio.ensure_future(
             execute_tool(step, self.registry, call_ctx, attempt=attempt)
         )

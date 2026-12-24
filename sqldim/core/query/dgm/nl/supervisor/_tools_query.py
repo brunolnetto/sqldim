@@ -21,31 +21,29 @@ anything else                  FAILED with the kind of the failure
 =============================  ===============================================
 
 ``cost_actual`` is what the backend measured, also for a call that failed.
+``question`` is the skeleton and the parameters of the question answered, so a
+later call can vary them (``dgm_sensitivity_sweep``).
 """
 
 from __future__ import annotations
 
-import asyncio
-import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from datetime import datetime, timezone
 from typing import Any
 
 from langchain_core.runnables.config import var_child_runnable_config
 
-from sqldim.core.query.dgm.nl.pipeline import (
-    AgentTimeout,
-    AgentUnavailable,
-    NLInterfaceState,
-    TurnOutcome,
-)
-from sqldim.core.query.dgm.nl.supervisor._auth import AccessDenied
-from sqldim.core.query.dgm.nl.supervisor._declared_model import (
-    DeclarationUnavailable,
-    declared_model,
-)
+from sqldim.core.query.dgm.nl.pipeline import NLInterfaceState, TurnOutcome
+from sqldim.core.query.dgm.nl.supervisor._declared_model import declared_model
 from sqldim.core.query.dgm.nl.supervisor._schemas import NLTurnResult
+from sqldim.core.query.dgm.nl.supervisor._tool_call import (
+    ERROR_KINDS,
+    CallFailed,
+    Opened,
+    Progress,
+    row_dicts,
+    run_call,
+)
 from sqldim.core.query.dgm.nl.supervisor._tools import (
     TOOL_VERSION,
     BaseTool,
@@ -59,16 +57,14 @@ from sqldim.core.query.dgm.nl.supervisor._types import (
     ToolCapabilitySchema,
     ToolContext,
     ToolErrorKind,
-    zero_cost,
 )
 from sqldim.core.query.dgm.planner._gate import BudgetDecisionKind
 from sqldim.core.query.dgm.planner._targets import CostEstimate
-from sqldim.core.query.dgm.runtime import NotConfigured, RuntimeAPIError
+from sqldim.core.query.dgm.runtime import NotConfigured
 
 __all__ = ["ContractQueryTool"]
 
 NAME = "dgm_query"
-POLL_SECONDS = 0.05
 
 #: ``open_session`` of :mod:`sqldim.application.nl_host`, or a host's own.
 SessionOpener = Callable[..., AbstractContextManager[Any]]
@@ -80,70 +76,9 @@ def _local_session(*args: Any, **kwargs: Any) -> AbstractContextManager[Any]:
     return open_session(*args, **kwargs)
 
 
-class _Failed(Exception):
-    """The call ends without data; the fields are those of its result."""
-
-    def __init__(
-        self,
-        kind: ToolErrorKind,
-        message: str,
-        *,
-        status: CallStatus = CallStatus.FAILED,
-        decision: BudgetDecisionKind | None = None,
-        retryable: bool = False,
-        **context: Any,
-    ) -> None:
-        super().__init__(message)
-        self.kind = kind
-        self.message = message
-        self.status = status
-        self.decision = decision
-        self.retryable = retryable
-        self.context = context
-
-
 # ---------------------------------------------------------------------------
 # The turn
 # ---------------------------------------------------------------------------
-
-
-class _Opened:
-    """A session loaded in a worker thread.
-
-    A load cannot be interrupted.  If the call ends first, the thread closes
-    the session as soon as it has it, so no loaded dataset is left behind.
-    """
-
-    def __init__(self, manager: AbstractContextManager[Any]) -> None:
-        self._manager = manager
-        self._lock = threading.Lock()
-        self._opened = self._closed = False
-
-    def _open(self) -> Any:
-        session = self._manager.__enter__()
-        with self._lock:
-            self._opened = True
-            abandoned = self._closed
-        if abandoned:
-            self._manager.__exit__(None, None, None)
-        return session
-
-    async def __aenter__(self) -> Any:
-        try:
-            return await asyncio.to_thread(self._open)
-        except asyncio.CancelledError:
-            self._close()
-            raise
-
-    async def __aexit__(self, *exc: object) -> None:
-        self._close()
-
-    def _close(self) -> None:
-        with self._lock:
-            self._closed = True
-            opened = self._opened
-        if opened:
-            self._manager.__exit__(None, None, None)
 
 
 async def _take_first(session: Any, utterance: str) -> tuple[Any, list[str]]:
@@ -164,26 +99,6 @@ async def _take_first(session: Any, utterance: str) -> tuple[Any, list[str]]:
 # From the turn to the contract
 # ---------------------------------------------------------------------------
 
-_KINDS: dict[str, ToolErrorKind] = {
-    "UNAUTHORIZED": ToolErrorKind.UNAUTHORIZED,
-    "UNSUPPORTED": ToolErrorKind.UNSUPPORTED,
-    "NOT_IMPLEMENTED": ToolErrorKind.NOT_IMPLEMENTED,
-    "NOT_CONFIGURED": ToolErrorKind.NOT_IMPLEMENTED,
-}
-
-
-def _rows(s: NLInterfaceState) -> list[dict[str, Any]] | None:
-    result = s.final_result
-    if result is None:
-        return None
-    if len(set(result.columns)) != len(result.columns):
-        raise _Failed(
-            ToolErrorKind.INVALID_OUTPUT,
-            "two columns of the result have the same name; a row would lose one",
-            columns=result.columns,
-        )
-    return [dict(zip(result.columns, row, strict=True)) for row in result.rows]
-
 
 def _explanation(s: NLInterfaceState, others: list[str]) -> str:
     """The agent's text, then what this mode must say whatever the agent wrote."""
@@ -202,44 +117,47 @@ def _answer(s: NLInterfaceState, others: list[str]) -> NLTurnResult:
     return NLTurnResult(
         question_key=s.plan.question_key,
         decision=s.budget_decision.type.value,
-        rows=_rows(s),
+        question=s.selected.point if s.selected else None,
+        rows=row_dicts(s.final_result) if s.final_result else None,
         job=s.job.model_dump() if s.job else None,
         explanation=_explanation(s, others),
         unresolved=s.entity_result.unresolved if s.entity_result else [],
     )
 
 
-def _turn_failure(s: NLInterfaceState) -> _Failed:
+def _turn_failure(s: NLInterfaceState) -> CallFailed:
     """Why a turn that ran to its end has no answer."""
     d = s.budget_decision
     if s.outcome is TurnOutcome.REJECTED:
         assert d is not None
-        return _Failed(
+        return CallFailed(
             ToolErrorKind.BUDGET_REJECTED,
             str(d.reason),
             status=CallStatus.REJECTED,
             decision=d.type,
         )
     if s.outcome is TurnOutcome.NOT_QUEUED:
-        return _Failed(
+        return CallFailed(
             ToolErrorKind.TOOL_FAILURE,
             f"the job was not accepted: {s.submission_error}",
             decision=d.type if d else None,
         )
     if s.error is None:
-        return _Failed(ToolErrorKind.TOOL_FAILURE, f"the turn ended {s.outcome.value}")
-    kind = _KINDS.get(s.error.code, ToolErrorKind.TOOL_FAILURE)
+        return CallFailed(
+            ToolErrorKind.TOOL_FAILURE, f"the turn ended {s.outcome.value}"
+        )
+    kind = ERROR_KINDS.get(s.error.code, ToolErrorKind.TOOL_FAILURE)
     context: dict[str, Any] = {"code": s.error.code, "node": s.error.node}
     if (s.error.code, s.error.node) == ("NO_CANDIDATES", "candidate_generation"):
         kind = ToolErrorKind.INVALID_ARGUMENTS
         context["unresolved"] = s.entity_result.unresolved if s.entity_result else []
-    return _Failed(kind, s.error.message, decision=d.type if d else None, **context)
+    return CallFailed(kind, s.error.message, decision=d.type if d else None, **context)
 
 
 def _contract(end: Any, others: list[str]) -> NLTurnResult:
-    """The :class:`NLTurnResult` of a turn, or :class:`_Failed`."""
+    """The :class:`NLTurnResult` of a turn, or :class:`CallFailed`."""
     if not isinstance(end, NLInterfaceState):
-        raise _Failed(
+        raise CallFailed(
             ToolErrorKind.NEEDS_CLARIFICATION,
             "the question is too expensive as asked; pick one of the options",
             status=CallStatus.REJECTED,
@@ -251,73 +169,9 @@ def _contract(end: Any, others: list[str]) -> NLTurnResult:
     raise _turn_failure(end)
 
 
-def _as_failed(exc: BaseException) -> _Failed:
-    """The typed end of an exception that left the turn."""
-    if isinstance(exc, _Failed):
-        return exc
-    if isinstance(exc, DeclarationUnavailable):
-        return _Failed(exc.kind, exc.message, **exc.context)
-    if isinstance(exc, AccessDenied):
-        return _Failed(ToolErrorKind.UNAUTHORIZED, str(exc))
-    if isinstance(exc, AgentTimeout):
-        return _Failed(ToolErrorKind.TIMEOUT, str(exc), retryable=True)
-    if isinstance(exc, AgentUnavailable):
-        return _Failed(ToolErrorKind.TOOL_FAILURE, str(exc), retryable=True)
-    if isinstance(exc, RuntimeAPIError):
-        kind = _KINDS.get(exc.code, ToolErrorKind.TOOL_FAILURE)
-        return _Failed(kind, str(exc), code=exc.code)
-    return _Failed(
-        ToolErrorKind.TOOL_FAILURE,
-        "the NL turn failed",
-        exception=type(exc).__name__,
-        detail=str(exc),
-    )
-
-
 # ---------------------------------------------------------------------------
 # The tool
 # ---------------------------------------------------------------------------
-
-
-class _Meter:
-    """What the call has cost so far."""
-
-    cost: CostEstimate = zero_cost()
-
-
-def _time_limit(ctx: ToolContext) -> float:
-    """Seconds this call may run, less what stopping and reporting takes."""
-    allowed = ctx.budget.max_wall_time.total_seconds()
-    return allowed - min(0.5, allowed / 10)
-
-
-async def _stop(work: asyncio.Task[Any]) -> None:
-    """Cancel *work* and wait until it has let go of the dataset."""
-    work.cancel()
-    await asyncio.wait({work})
-    if not work.cancelled():
-        work.exception()  # it is over; whatever it raised changes nothing
-
-
-async def _finished(work: asyncio.Task[Any], ctx: ToolContext) -> _Failed | None:
-    """Wait for *work*; the reason to stop it if the token or the clock says so."""
-    loop = asyncio.get_running_loop()
-    end = loop.time() + _time_limit(ctx)
-    while True:
-        left = end - loop.time()
-        done, _ = await asyncio.wait({work}, timeout=max(0, min(POLL_SECONDS, left)))
-        if done:
-            return None
-        if ctx.cancel.cancelled:
-            return _Failed(
-                ToolErrorKind.CANCELLED,
-                "the call was cancelled while it was running",
-                status=CallStatus.CANCELLED,
-            )
-        if left <= 0:
-            return _Failed(
-                ToolErrorKind.TIMEOUT, "no answer within the time limit", retryable=True
-            )
 
 
 class ContractQueryTool(BaseTool):
@@ -350,35 +204,19 @@ class ContractQueryTool(BaseTool):
     async def execute(
         self, request: ToolCallRequest, ctx: ToolContext
     ) -> ToolCallResult:
-        started = datetime.now(timezone.utc)
-        meter = _Meter()
-        work = asyncio.create_task(self._turn(request.arguments, ctx, meter))
-        try:
-            stopped = await _finished(work, ctx)
-            if stopped is not None:
-                await _stop(work)
-                raise stopped
-            data = _contract(*work.result())
-        except asyncio.CancelledError:
-            await _stop(work)
-            raise
-        except Exception as exc:  # noqa: BLE001 — each end is a typed result
-            result = _failure(request, _as_failed(exc))
-        else:
-            result = ToolCallResult(
-                call_id=request.call_id,
-                tool_name=request.tool_name,
-                status=CallStatus.SUCCEEDED,
-                data=data.model_dump(),
-                decision=BudgetDecisionKind(data.decision),
-                datasets=list(request.datasets or []),
-                attempts=1,
-            )
-        times = {"started_at": started, "finished_at": datetime.now(timezone.utc)}
-        return result.model_copy(update={"cost_actual": meter.cost, **times})
+        progress = Progress()
+        return await run_call(
+            request, ctx, progress, self._answer(request.arguments, ctx, progress)
+        )
+
+    async def _answer(
+        self, args: dict[str, Any], ctx: ToolContext, progress: Progress
+    ) -> tuple[NLTurnResult, BudgetDecisionKind]:
+        data = _contract(*await self._turn(args, ctx, progress))
+        return data, BudgetDecisionKind(data.decision)
 
     async def _turn(
-        self, args: dict[str, Any], ctx: ToolContext, meter: _Meter
+        self, args: dict[str, Any], ctx: ToolContext, progress: Progress
     ) -> tuple[Any, list[str]]:
         # The supervisor is itself a LangGraph run.  Without this the turn
         # would join it as a subgraph and use its checkpointer.
@@ -393,26 +231,14 @@ class ContractQueryTool(BaseTool):
             model=self._model,
             budget=ctx.budget,
         )
-        async with _Opened(manager) as session:
+        async with Opened(manager) as session:
             try:
                 return await _take_first(session, args["utterance"])
             finally:
-                meter.cost = session.observed_cost()
+                progress.cost = session.observed_cost()
 
     def explain(self, arguments: dict[str, Any]) -> str:
         return (
             f"{NAME}: answers {arguments.get('utterance')!r} on dataset "
             f"{arguments.get('dataset')!r}, taking the top-ranked reading"
         )
-
-
-def _failure(request: ToolCallRequest, f: _Failed) -> ToolCallResult:
-    return ToolCallResult.failure(
-        request,
-        f.status,
-        f.kind,
-        f.message,
-        retryable=f.retryable,
-        context=f.context,
-        decision=f.decision,
-    )

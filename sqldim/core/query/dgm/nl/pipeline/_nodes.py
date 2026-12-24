@@ -7,7 +7,6 @@ recorded kinds into the state's typed ``error``.
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -17,7 +16,7 @@ from langgraph.types import interrupt
 from pydantic import ValidationError
 
 from sqldim.core.query.dgm.nl.pipeline._agents import NLAgents, run_agent
-from sqldim.core.query.dgm.nl.pipeline._errors import ExecutionFailed
+from sqldim.core.query.dgm.nl.pipeline._execution import run_plan
 from sqldim.core.query.dgm.nl.pipeline._runtime import DGMRuntime
 from sqldim.core.query.dgm.nl.pipeline._schemas import (
     BudgetDecisionModel,
@@ -26,7 +25,6 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     OptionSet,
     PlanRefModel,
     QueryCandidate,
-    ResultPayload,
     Selection,
 )
 from sqldim.core.query.dgm.planner._canon import canonical_hash
@@ -37,9 +35,7 @@ from sqldim.core.query.dgm.planner._gate import (
     SampleDecision,
 )
 from sqldim.core.query.dgm.planner._ir import PlanIRError
-from sqldim.core.query.dgm.planner._targets import ExportPlan
 from sqldim.core.query.dgm.runtime import (
-    ExecutionResult,
     InvalidRuntimeArgument,
     NoCandidates,
     NotImplementedCapability,
@@ -53,9 +49,6 @@ MAX_GATE_ROUNDS = 5
 """Budget-gate evaluations per conversation turn."""
 PAGE_K = 5
 """Candidates per page."""
-STOP_EVERY_S = 0.05
-STOP_ATTEMPTS = 100
-"""How often, and how many times, a cancelled statement is interrupted."""
 
 Update = dict[str, Any]
 
@@ -378,59 +371,11 @@ async def enqueue_async(s: NLInterfaceState, c: NodeContext) -> Update:
     return {"job": accepted, "submission_error": None}
 
 
-def _drain(result: ExecutionResult, emit: Callable[[Any], None]) -> list[list[Any]]:
-    """Every row of *result*; chunks are also emitted as they are fetched."""
-    if result.chunks is None:
-        return [list(r) for r in result.rows or []]
-    rows: list[list[Any]] = []
-    for i, chunk in enumerate(result.chunks):
-        part = [list(r) for r in chunk]
-        emit({"type": "rows", "chunk": i, "columns": result.columns, "rows": part})
-        rows += part
-    return rows
-
-
-def _execute(plan: ExportPlan, d: BudgetDecisionModel, c: NodeContext) -> ResultPayload:
-    try:
-        result = c.runtime.executor.run(plan, d.runs_as, page_size=d.page_size)
-        rows = _drain(result, c.emit)
-    except (RuntimeAPIError, PlanIRError):
-        raise
-    except Exception as exc:  # noqa: BLE001 — the backend's own error types
-        raise ExecutionFailed(f"{type(exc).__name__}: {exc}") from exc
-    return ResultPayload.model_validate(
-        {
-            "mode": result.mode,
-            "columns": list(result.columns),
-            "rows": rows,
-            "chunk_size": result.chunk_size,
-        }
-    )
-
-
-async def _stop(work: asyncio.Future[Any], c: NodeContext) -> None:
-    """Interrupt the backend until the thread of *work* has ended.
-
-    An interrupt sent before the statement starts is lost, so it is repeated.
-    """
-    for _ in range(STOP_ATTEMPTS):
-        c.runtime.executor.cancel()
-        done, _pending = await asyncio.wait({work}, timeout=STOP_EVERY_S)
-        if done:
-            work.exception()  # the interruption itself; the turn is over
-            return
-
-
 async def execution(s: NLInterfaceState, c: NodeContext) -> Update:
     d = s.budget_decision
     assert s.plan is not None and d is not None
     plan = c.runtime.query_dag.plan_for(s.plan)
-    work = asyncio.ensure_future(asyncio.to_thread(_execute, plan, d, c))
-    try:
-        payload = await asyncio.shield(work)
-    except asyncio.CancelledError:
-        await _stop(work, c)  # the thread outlives the task (§11.10)
-        raise
+    payload = await run_plan(c.runtime.executor, plan, d, c.emit)
     warnings = [d.warning, s.selected.warning if s.selected else None]
     text = " ".join(w for w in warnings if w)
     return {"final_result": payload.model_copy(update={"warning": text or None})}

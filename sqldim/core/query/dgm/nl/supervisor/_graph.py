@@ -540,6 +540,12 @@ def _render_result(step: ToolCallRequest, result: ToolCallResult) -> list[str]:
         lines.append(f"  {data['explanation']}")
     if "rows" in data and data["rows"] is not None:
         lines += _render_rows(list(data["rows"]))
+    for point in data.get("points") or []:
+        lines.append(f"  {data['parameter']} {point['value']!r}")
+        if point["job"]:
+            lines.append(f"  job {point['job']['job_id']}")
+        else:
+            lines += _render_rows(point["rows"])
     return lines
 
 

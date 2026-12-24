@@ -616,12 +616,25 @@ The registry decides which tools run. A tool without an implementation is
 registered `available = False` and returns `NOT_IMPLEMENTED` without running.
 The [capability page](../reference/capabilities.md) lists, per deployment
 configuration, which of the nine tools are available. With every component
-configured, these are still unavailable: `dgm_correlate`,
-`dgm_explore_from`, `dgm_sensitivity_sweep`.
+configured, these are still unavailable: `dgm_correlate` and
+`dgm_explore_from`.
 
 `dgm_query` needs a language model and a dataset that declares a DGM model.
 Nobody is there to pick an option, so it runs the top-ranked one and its
 explanation names the others.
+
+`dgm_sensitivity_sweep` takes the result of a `dgm_query` and answers the same
+question at other values of one of its filters. The filter is named by node
+type, property and operator:
+
+```json
+{"source": "q1", "parameter": "Customer.country_code =", "values": ["US", "DE"]}
+```
+
+Each value is checked against the property's type, and the budget is checked
+once for all of them, before anything runs. If a point fails, the call fails
+and its error holds the points that were completed
+([ADR 0019](../adr/0019-a-result-carries-its-question.md)).
 
 `sqldim nl ask --dataset` answers a question through the fourteen-node graph of
 §11.10 ([NL pipeline](../reference/nl-pipeline.md)) and runs only the option the
