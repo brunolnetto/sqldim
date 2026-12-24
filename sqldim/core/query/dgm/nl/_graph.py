@@ -82,7 +82,6 @@ __all__ = [
 
 CONTRACT_PIPELINE_MISSING: tuple[str, ...] = (
     "a turn without a user to pick an option, as `dgm_query` needs (#153)",
-    "status, cancellation and completion of ASYNC jobs (#224)",
 )
 
 

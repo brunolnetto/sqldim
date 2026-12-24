@@ -118,9 +118,36 @@ shows the same options, and a finished turn runs nothing. The rules are in
 `tests/query/test_nl_recovery.py` injects a failure before and after the work
 of each of the fourteen nodes, and kills a process during a query.
 
+## Background jobs
+
+A question above the budget's `async_threshold` is submitted to a `JobSink`,
+and the turn ends as `QUEUED`. The turn never changes after that; ask the
+executor how the job stands
+([ADR 0017](../adr/0017-async-jobs-are-followed-through-the-sink.md)):
+
+```python
+sink, job_id = state.budget_decision.sink, state.job.job_id
+executor = runtime.executor
+
+executor.job(sink, job_id).status        # QUEUED, RUNNING, COMPLETE, FAILED, CANCELLED, STALE
+executor.cancel_job(sink, job_id)        # the record says how the job ended
+executor.job_result(sink, job_id)        # chunks of the exact result; NoJobResult if there is none
+```
+
+`DuckDBJobSink` runs the jobs on threads of the host's process:
+
+```python
+sink = DuckDBJobSink(connection, dataset_id="results", notify=deliver,
+                     max_run=timedelta(minutes=10))
+```
+
+`notify` receives the `JobRecord` when a job ends in any way, and delivers it
+to `record.callback`. Use one sink per database, and call `close()` before
+closing the connection. A cancelled or failed job leaves no rows.
+
 ## Limits
 
-- The local host has no job sink and no result cache: a question too costly for
+- The host behind `sqldim nl ask` has no job sink and no result cache: a question too costly for
   its budget is refused, never queued. Costs are DuckDB's own estimates.
 - `STREAM` and `PAGINATE` results are emitted chunk by chunk on LangGraph's
   `custom` stream, and the complete result is also kept in the state, so a

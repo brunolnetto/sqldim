@@ -15,6 +15,7 @@ the supervisor — can report the failure without parsing a message:
 ``NOT_EXECUTABLE``  a decision or mode that does not execute a plan
 ``SUBMISSION``      an ASYNC submission that was not accepted
 ``NO_CANDIDATES``   a candidate request with nothing to offer
+``NO_RESULT``       a job that has no result (``NoJobResult``, in ``_jobs``)
 ==================  ==========================================================
 """
 

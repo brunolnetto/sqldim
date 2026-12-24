@@ -45,14 +45,21 @@ from sqldim.core.query.dgm.runtime._dag import (  # noqa: F401
 from sqldim.core.query.dgm.runtime._question_store import (  # noqa: F401
     SqliteQuestionStore,
 )
+from sqldim.core.query.dgm.runtime._jobs import (  # noqa: F401
+    JobControl,
+    JobRecord,
+    JobRequest,
+    JobSink,
+    JobStatus,
+    JobTicket,
+    NoJobResult,
+)
+from sqldim.core.query.dgm.runtime._duckdb_jobs import DuckDBJobSink  # noqa: F401
 from sqldim.core.query.dgm.runtime._executor import (  # noqa: F401
     DatasetResolver,
     StaticDatasets,
     QueryBackend,
     DuckDBBackend,
-    JobRequest,
-    JobTicket,
-    JobSink,
     ExecutionResult,
     PlanExecutor,
 )

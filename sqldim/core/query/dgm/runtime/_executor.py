@@ -51,6 +51,16 @@ from sqldim.core.query.dgm.planner._ir import PlanIdentityUnavailable
 from sqldim.core.query.dgm.planner._ir_identity import RelationCatalog, dag_hash
 from sqldim.core.query.dgm.planner._targets import ExportPlan, QueryTarget, SinkTarget
 from sqldim.core.query.dgm.runtime._dag import ResultKey
+from sqldim.core.query.dgm.runtime._jobs import (
+    Cursor,
+    JobControl,
+    JobRecord,
+    JobRequest,
+    JobSink,
+    JobStatus,
+    JobTicket,
+    NoJobResult,
+)
 from sqldim.core.query.dgm.runtime._errors import (
     InvalidRuntimeArgument,
     NotConfigured,
@@ -75,9 +85,6 @@ __all__ = [
     "Cursor",
     "QueryBackend",
     "DuckDBBackend",
-    "JobRequest",
-    "JobTicket",
-    "JobSink",
     "ExecutionResult",
     "PlanExecutor",
 ]
@@ -102,15 +109,6 @@ class StaticDatasets:
 
     def dataset_of(self, relation: str) -> str | None:
         return self.by_relation.get(relation)
-
-
-class Cursor(Protocol):
-    @property
-    def description(self) -> Any: ...
-
-    def fetchall(self) -> list[tuple]: ...
-
-    def fetchmany(self, size: int) -> list[tuple]: ...
 
 
 class QueryBackend(Protocol):
@@ -151,52 +149,11 @@ class DuckDBBackend:
             self._active.interrupt()
 
 
-@dataclass(frozen=True)
-class JobTicket:
-    """What the executor accepted (§11.10 ``JobTicket``)."""
-
-    job_id: str
-    status: str
-
-
-@dataclass(frozen=True)
-class JobRequest:
-    """One ASYNC job as handed to a :class:`JobSink`.
-
-    ``submission_id`` is the same when one submission is sent again after a
-    failure; ``idempotency_key`` names the result (§8.14).
-    """
-
-    query_text: str
-    query_target: QueryTarget
-    datasets: frozenset[str]
-    sink_dataset: str
-    callback: str
-    ttl: timedelta
-    idempotency_key: ResultKey
-    principal_id: str
-    tenant_id: str
-    submission_id: str
-
-
-class JobSink(Protocol):
-    """A host-configured destination for ASYNC jobs (§6.3 Strategy 4).
-
-    ``enqueue`` accepts one job per ``(tenant_id, submission_id)``: a request
-    it has already accepted returns the ticket of that job (§11.9).  Only the
-    sink can tell, because the process that sent the request may be gone.
-    """
-
-    dataset_id: str  # where the job materialises its result
-
-    async def enqueue(self, request: JobRequest) -> JobTicket: ...
-
-
 @dataclass
 class ExecutionResult:
     """A delivered result.
 
-    ``PROCEED`` fills ``rows``; ``STREAM`` and ``PAGINATE`` fill ``chunks``,
+    ``PROCEED`` fills ``rows``; the others fill ``chunks``,
     an iterator of row lists of at most ``chunk_size`` rows that together are
     the exact result.  ``warning`` is the substitution's note, if any.
     """
@@ -508,7 +465,7 @@ class PlanExecutor:
         )
         return target, req
 
-    def _known_ticket(self, req: JobRequest) -> JobTicket | None:
+    def _known_ticket(self, target: JobSink, req: JobRequest) -> JobTicket | None:
         """The ticket this executor already holds for *req*, if any."""
         key = req.idempotency_key
         if req.submission_id in self._submitted:
@@ -518,8 +475,17 @@ class PlanExecutor:
                     "the submission_id was used for another plan"
                 )
             return ticket
-        slot = (self._auth.tenant_id, key.value)
-        return self._tickets.get(slot) if key.versioned else None
+        if not key.versioned:
+            return None
+        known = self._tickets.get((self._auth.tenant_id, key.value))
+        return known if known and self._may_reuse(target, known) else None
+
+    def _may_reuse(self, target: JobSink, ticket: JobTicket) -> bool:
+        """A job that failed, was cancelled or is stale answers nobody."""
+        if not isinstance(target, JobControl):
+            return True
+        job = target.job(self._auth.tenant_id, ticket.job_id)
+        return job is not None and job.status.usable
 
     async def submit(
         self,
@@ -540,11 +506,60 @@ class PlanExecutor:
         )
         key = req.idempotency_key
         async with self._lock:
-            ticket = self._known_ticket(req) or await _enqueue(target.enqueue, req)
+            known = self._known_ticket(target, req)
+            ticket = known or await _enqueue(target.enqueue, req)
             self._submitted[submission_id] = (key.dag_hash, ticket)
             if key.versioned:
                 self._tickets[(self._auth.tenant_id, key.value)] = ticket
             return ticket
+
+    # -- submitted jobs ------------------------------------------------------
+
+    def _control(self, sink: object) -> tuple[JobSink, JobControl]:
+        target = self._sink(sink)
+        if not isinstance(target, JobControl):
+            raise UnsupportedOperation("the sink does not report on its jobs")
+        return target, target
+
+    def _found(self, job: JobRecord | None) -> JobRecord:
+        """*job*, if the principal may know of it; checked at every call (D44)."""
+        if job is None or job.tenant_id != self._auth.tenant_id:
+            raise Unauthorized()
+        self._require(job.datasets, Action.READ)
+        return job
+
+    def job(self, sink: str | SinkTarget, job_id: str) -> JobRecord:
+        """How the job stands.  Needs ``READ`` on the datasets it reads."""
+        _, control = self._control(sink)
+        return self._found(control.job(self._auth.tenant_id, job_id))
+
+    def cancel_job(self, sink: str | SinkTarget, job_id: str) -> JobRecord:
+        """Stop a job that has not ended.  Needs the grants of a submission.
+
+        The record says how the job ended: ``COMPLETE`` if it was too late.
+        """
+        target, control = self._control(sink)
+        self._found(control.job(self._auth.tenant_id, job_id))
+        self._require(frozenset({target.dataset_id}), Action.WRITE)
+        return self._found(control.cancel(self._auth.tenant_id, job_id))
+
+    def job_result(self, sink: str | SinkTarget, job_id: str) -> ExecutionResult:
+        """The exact result of a ``COMPLETE`` job, in chunks.
+
+        Needs ``READ`` on the datasets it was read from and on the sink's.
+        """
+        target, control = self._control(sink)
+        job = self._found(control.job(self._auth.tenant_id, job_id))
+        self._require(frozenset({target.dataset_id}), Action.READ)
+        cur = None
+        if job.status is JobStatus.COMPLETE:
+            cur = control.result(self._auth.tenant_id, job_id)
+        if cur is None:
+            raise NoJobResult(self._found(control.job(job.tenant_id, job_id)))
+        columns = tuple(c[0] for c in cur.description)
+        result = ExecutionResult("ASYNC", columns, job.datasets)
+        result.chunks, result.chunk_size = _chunks(cur, self._batch), self._batch
+        return result
 
 
 async def _enqueue(enqueue: Callable[[JobRequest], Any], req: JobRequest) -> JobTicket:
