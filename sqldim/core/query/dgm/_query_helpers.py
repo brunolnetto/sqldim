@@ -315,6 +315,7 @@ def _build_from_joins(q: "DGMQuery") -> str:
             )
         table, alias, on = join
         on_full = _augment_on_with_scd2(on, alias, q._as_of) if q._as_of else on
-        lines.append(f"LEFT JOIN {table} {alias} ON {on_full}")
+        kind = "LEFT JOIN" if alias in q._optional else "JOIN"
+        lines.append(f"{kind} {table} {alias} ON {on_full}")
     lines.extend(_scd2_join_lines(q, anchor_alias))
     return "\n".join(lines)

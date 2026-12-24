@@ -163,6 +163,20 @@ q = (
 )
 ```
 
+### Nodes with no path (`optional`)
+
+A `path_join` drops a node that has no path instance: a customer with no sales
+is not in the result. Pass `optional=True` to keep it, with the joined alias
+NULL, so `COUNT` is 0 and the other aggregates are NULL (§5.2.1, ADR 0023):
+
+```python
+placed = VerbHop("c", "placed", "s", table="sale", on="s.customer_id = c.id")
+DGMQuery().anchor("customer", "c").path_join(placed, optional=True)
+```
+
+A path that starts at an optional alias must be optional as well. A condition on
+the alias in `where` drops the kept nodes again.
+
 ### What an aggregate counts (`over`)
 
 A `path_join` puts one tuple in the context per path instance, so a sale

@@ -418,7 +418,7 @@ def _repeat_join(q: "DGMQuery", r: "Repeat", scope: _Scope) -> RepeatJoin:
     if unroll_refusal(repeat) is not None:  # emitted recursively: needs keys
         repeat = _identify_repeat(repeat)
     scope.add(repeat.end, repeat.body[-1].scan.relation)  # body-local otherwise
-    return RepeatJoin(repeat)
+    return RepeatJoin(repeat, required=repeat.end not in q._optional)
 
 
 def _path_joins(q: "DGMQuery", scope: _Scope) -> list[Join | RepeatJoin]:
@@ -434,7 +434,8 @@ def _path_joins(q: "DGMQuery", scope: _Scope) -> list[Join | RepeatJoin]:
         rel = check_relation_name(table)
         visible = scope.add(alias, rel)
         scan = Scan(rel, alias, ReadRole.PATH_JOIN)
-        out.append(Join(scan, check_fragment(on, visible), version))
+        required = alias not in q._optional
+        out.append(Join(scan, check_fragment(on, visible), version, required))
     return out
 
 

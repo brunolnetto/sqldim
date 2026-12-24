@@ -48,6 +48,7 @@ class DGMQuery:
         self._joins: list[tuple[str, str, str] | Repeat] = []
         # alias → (start alias, hop kind or None, label) of each path join
         self._hops: dict[str, tuple[str, str | None, str]] = {}
+        self._optional: set[str] = set()  # end aliases of optional path joins
         self._scd2_joins: list[DimJoin] = []
         self._as_of: str | None = None
         self._where_pred: "_SQLExpr | None" = None
@@ -122,8 +123,15 @@ class DGMQuery:
         from_alias: str | None = None,
         to_alias: str | None = None,
         label: str = "",
+        optional: bool = False,
     ) -> "DGMQuery":
-        """Add a LEFT JOIN to the query context.
+        """Add a PathJoin to the query context (§5.2.1).
+
+        The context holds one tuple per path instance, so a node that no
+        instance starts from is not in the result.  With ``optional=True`` it
+        is kept, with the end alias bound to NULL: ``COUNT`` over that alias
+        is 0 and every other aggregate NULL.  A condition on the alias in
+        ``where`` drops the kept node again, since NULL satisfies none.
 
         Two calling forms are supported:
 
@@ -142,6 +150,9 @@ class DGMQuery:
         *from_alias* model.
         """
         if isinstance(hop_or_model, Repeat):  # §3.2; planned by DGMPlanner only
+            self._note_optional(
+                hop_or_model.from_alias, hop_or_model.to_alias, optional
+            )
             self._joins.append(hop_or_model)
             return self
         if isinstance(hop_or_model, type):
@@ -153,9 +164,20 @@ class DGMQuery:
             table, resolved_alias, on = self._resolve_hop_join(hop_or_model)
             kind = getattr(hop_or_model, "kind", None)
             hop = (hop_or_model.from_alias, kind, hop_or_model.label)
+        self._note_optional(hop[0], resolved_alias, optional)
         self._hops[resolved_alias] = hop
         self._joins.append((table, resolved_alias, on))
         return self
+
+    def _note_optional(self, start: str, end: str, optional: bool) -> None:
+        """A path from an optional node is itself optional, and says so."""
+        if optional:
+            self._optional.add(end)
+        elif start in self._optional:
+            raise SemanticError(
+                f"path_join to {end!r} starts from {start!r}, an optional path "
+                "join: it would drop the nodes that one keeps; pass optional=True"
+            )
 
     def _resolve_model_join(
         self,

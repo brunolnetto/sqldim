@@ -41,7 +41,14 @@ from sqldim.core.query.dgm.runtime._spec_checks import (
     str_in,
 )
 
-__all__ = ["is_extended", "path_in", "path_out", "repeat_join_in", "repeat_out"]
+__all__ = [
+    "least_format",
+    "path_in",
+    "path_out",
+    "repeat_join_in",
+    "repeat_out",
+    "required_in",
+]
 
 _HOP_KEYS = frozenset({"kind", "label", "scan", "on"})
 _KEYED_HOP_KEYS = _HOP_KEYS | {"key", "weighted"}
@@ -52,17 +59,19 @@ _PATH_KEYS = frozenset({"quantifier", "strategy", "hops", "filter"})
 _SELECTING_PATH_KEYS = _PATH_KEYS | {"k", "mode", "until"}
 _STRATEGIES = ("ALL", "SHORTEST", "K_SHORTEST", "MIN_WEIGHT")
 _MODES = (None, "EVENTUALLY", "GLOBALLY", "UNTIL")
-_FORMAT_2 = frozenset({"repeat", "weighted", "until"})
+#: A key that a format introduced → that format.
+_SINCE = {"repeat": 2, "weighted": 2, "until": 2, "required": 3}
 
 PredOut = Callable[[Pred | None], dict | None]
 PredIn = Callable[[object, frozenset[str]], Pred]
 
 
-def is_extended(value: object) -> bool:
-    """Whether the encoded *value* uses a form that format 1 does not have."""
+def least_format(value: object) -> int:
+    """The first format that has a form for every part of the encoded *value*."""
     if isinstance(value, dict):
-        return bool(_FORMAT_2 & value.keys()) or any(map(is_extended, value.values()))
-    return isinstance(value, list) and any(map(is_extended, value))
+        own = [_SINCE.get(k, 1) for k in value if isinstance(k, str)]
+        return max([1, *own, *map(least_format, value.values())])
+    return max(map(least_format, value), default=1) if isinstance(value, list) else 1
 
 
 # ---------------------------------------------------------------------------
@@ -186,10 +195,18 @@ def _repeat_in(value: object, visible: set[str]) -> PathRepeat:
     )
 
 
-def repeat_join_in(value: object, visible: frozenset[str]) -> RepeatJoin:
+def repeat_join_in(value: dict, visible: frozenset[str]) -> RepeatJoin:
     """A join over a Repeat; outside it only its end alias is in scope."""
-    d = obj_in(value, frozenset({"repeat"}), "repeat join")
-    return RepeatJoin(_repeat_in(d["repeat"], set(visible)))
+    required = required_in(value)
+    d = obj_in(value, frozenset({"repeat"}) | (value.keys() & {"required"}), "join")
+    return RepeatJoin(_repeat_in(d["repeat"], set(visible)), required)
+
+
+def required_in(value: dict) -> bool:
+    """The ``required`` mark of a join: ``true``, or absent."""
+    if value.get("required", True) is not True:
+        raise InvalidSpec("required is true or absent")
+    return "required" in value
 
 
 def _hops_in(value: object, visible: set[str]) -> tuple[PathHop | PathRepeat, ...]:
