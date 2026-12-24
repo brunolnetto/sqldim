@@ -49,9 +49,11 @@ class UpsertStrategy:
     ) -> int:
         if not records:
             return 0
-        table = model.__table__
+        # SQLModel adds __table__ to each table class.
+        table = model.__table__  # ty: ignore[missing-attribute]
         for record in records:
-            session.execute(self._upsert_stmt(table, record))
+            # The deprecation promotes exec() for SELECT; this is not one.
+            session.execute(self._upsert_stmt(table, record))  # ty: ignore[deprecated]
         session.commit()
         return len(records)
 

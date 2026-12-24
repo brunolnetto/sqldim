@@ -90,6 +90,7 @@ dev = [
     "ruff>=0.4.0",
     # Type checking
     "mypy>=1.10.0",
+    "ty==1.5.0",
     "types-PyYAML>=6.0.0",
     # Security
     "bandit[toml]>=1.7.5",
@@ -98,6 +99,26 @@ dev = [
     "pyarrow>=23.0.1",
     "pydantic-ai-slim[mistral]>=1.71.0",
     "logfire>=4.30.0",
+]
+
+# Runs beside mypy (#247). The version is pinned: a new one can report new errors.
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.analysis]
+# Optional packages, which are not installed everywhere the check runs.
+allowed-unresolved-imports = [
+    "opentelemetry.**",
+    "openlineage.**",
+    "langgraph.**",
+    "logfire.**",
+    "pyarrow.**",
+    "dlt.**",
+    "flask.**",
+    "pyiceberg.**",
+    "lancedb.**",
+    "deltalake.**",
+    "confluent_kafka.**",
 ]
 
 [tool.mypy]

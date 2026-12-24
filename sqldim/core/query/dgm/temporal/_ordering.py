@@ -67,7 +67,7 @@ def _interval_arg(arg: object, rel: str) -> tuple:
             f"{rel} takes two Intervals (start, end); a TimePoint is not "
             "widened to an interval (TO2)"
         )
-    return tuple(arg)  # type: ignore[arg-type]
+    return tuple(arg)  # type: ignore[arg-type, ty:invalid-argument-type]
 
 
 def _check_tolerance(tolerance: object) -> None:

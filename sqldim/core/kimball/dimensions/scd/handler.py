@@ -249,7 +249,8 @@ class SCDHandler(Generic[T]):
             row.setdefault("valid_from", now)
             rows.append(row)
             result.inserted += 1
-        self.session.execute(_sa_insert(self.model), rows)
+        # The deprecation promotes exec() for SELECT; this is not one.
+        self.session.execute(_sa_insert(self.model), rows)  # ty: ignore[deprecated]
 
     def _dispatch_record(
         self,
@@ -264,7 +265,7 @@ class SCDHandler(Generic[T]):
         existing = existing_map.get(nk_value)
         if not existing:
             self._handle_new_record(record, checksum, result)
-        elif existing.checksum != checksum:  # type: ignore[attr-defined]
+        elif existing.checksum != checksum:  # type: ignore[attr-defined, ty:missing-attribute]
             self._handle_changed_record(existing, record, checksum, result, nk_value)
         else:
             result.unchanged += 1

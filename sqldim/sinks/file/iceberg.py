@@ -168,6 +168,7 @@ class IcebergSink(OwnsConnection, _IcebergMutateMixin):
     ) -> int:
         """Close SCD2 open versions via Iceberg overwrite (read-modify-write)."""
         try:
+            # pyarrow creates its compute functions at import, so ty does not see them.
             import pyarrow.compute as pc  # type: ignore[import]
         except ImportError as exc:
             raise ImportError("IcebergSink requires pyarrow") from exc
@@ -183,11 +184,11 @@ class IcebergSink(OwnsConnection, _IcebergMutateMixin):
 
         import pyarrow as pa
 
-        mask = pc.and_(
-            pc.is_in(df[nk_col], value_set=pa.array(list(nk_values))),
-            pc.equal(df["is_current"], True),
+        mask = pc.and_(  # ty: ignore[missing-attribute]
+            pc.is_in(df[nk_col], value_set=pa.array(list(nk_values))),  # ty: ignore[missing-attribute]
+            pc.equal(df["is_current"], True),  # ty: ignore[missing-attribute]
         )
-        not_mask = pc.invert(mask)
+        not_mask = pc.invert(mask)  # ty: ignore[missing-attribute]
 
         unchanged = df.filter(not_mask)
         to_close = df.filter(mask)
@@ -222,6 +223,8 @@ class IcebergSink(OwnsConnection, _IcebergMutateMixin):
         """Apply SCD1-style attribute updates via Iceberg read-modify-write."""
         try:
             import pyarrow as pa
+
+            # pyarrow creates its compute functions at import, so ty does not see them.
             import pyarrow.compute as pc
         except ImportError as exc:
             raise ImportError("IcebergSink requires pyarrow") from exc
@@ -240,9 +243,9 @@ class IcebergSink(OwnsConnection, _IcebergMutateMixin):
         }
         nk_list = list(update_map.keys())
 
-        mask = pc.is_in(existing[nk_col], value_set=pa.array(nk_list))
+        mask = pc.is_in(existing[nk_col], value_set=pa.array(nk_list))  # ty: ignore[missing-attribute]
         to_update = existing.filter(mask)
-        unchanged = existing.filter(pc.invert(mask))
+        unchanged = existing.filter(pc.invert(mask))  # ty: ignore[missing-attribute]
 
         updated_cols = self._build_updated_cols(
             to_update, nk_col, update_cols, update_map

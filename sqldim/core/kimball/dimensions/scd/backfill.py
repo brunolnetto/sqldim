@@ -62,9 +62,10 @@ def backfill_scd2(
     if dry_run:
         return sql
 
-    result = session.execute(text(sql))
+    # The deprecation promotes exec() for SELECT; this is not one.
+    result = session.execute(text(sql))  # ty: ignore[deprecated]
     session.commit()
-    return result.rowcount or 0  # type: ignore[attr-defined]
+    return result.rowcount or 0  # type: ignore[attr-defined, ty:missing-attribute]
 
 
 def backfill_cumulative(
@@ -95,6 +96,7 @@ def backfill_cumulative(
     FROM {source_table}
     GROUP BY {partition_by}
     """
-    result = session.execute(text(sql))
+    # The deprecation promotes exec() for SELECT; this is not one.
+    result = session.execute(text(sql))  # ty: ignore[deprecated]
     session.commit()
-    return result.rowcount or 0  # type: ignore[attr-defined]
+    return result.rowcount or 0  # type: ignore[attr-defined, ty:missing-attribute]

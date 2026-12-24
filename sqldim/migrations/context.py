@@ -122,15 +122,12 @@ class DimensionalMigrationContext:
         self, model: Type, current_state: dict[str, Any]
     ) -> list[SchemaChange]:
         """Return all SchemaChange objects for a single model against its current-state entry."""
-        table_name = (
-            model.__tablename__
-            if hasattr(model, "__tablename__")
-            else model.__name__.lower()
-        )
+        table_name: str = getattr(model, "__tablename__", model.__name__.lower())
         if table_name not in current_state:
             return []
         state = current_state[table_name]
-        model_cols = set(model.model_fields.keys())
+        # Every model of a migration is a pydantic class.
+        model_cols = set(model.model_fields.keys())  # ty: ignore[missing-attribute]
         changes = list(
             self._detect_column_changes(
                 model, table_name, model_cols, set(state.get("columns", []))

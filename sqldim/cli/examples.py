@@ -136,6 +136,7 @@ def cmd_example_run(args: argparse.Namespace) -> int:
     Returns 1 if the name is unrecognised, 0 on success.
     """
     import asyncio
+    import inspect
     import importlib
 
     name = args.name.lower()
@@ -151,7 +152,7 @@ def cmd_example_run(args: argparse.Namespace) -> int:
     _title, _desc, mod_path, fn_name, _kind = examples[name]
     mod = importlib.import_module(mod_path)
     fn = getattr(mod, fn_name)
-    if asyncio.iscoroutinefunction(fn):
+    if inspect.iscoroutinefunction(fn):
         asyncio.run(fn())
     else:
         fn()

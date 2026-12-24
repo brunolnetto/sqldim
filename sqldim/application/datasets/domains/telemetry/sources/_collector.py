@@ -98,9 +98,9 @@ def collect_telemetry(
             # Record row counts per table.
             for table_name in getattr(mod, "TABLE_NAMES", []):
                 try:
-                    (count,) = con.execute(
+                    ((count,),) = con.execute(
                         f"SELECT COUNT(*) FROM {table_name}"
-                    ).fetchone()  # type: ignore[misc]
+                    ).fetchall()
                     row_counter.increment(float(count))
                     collector.record_metric(
                         MetricSample(

@@ -129,17 +129,17 @@ class NarwhalsSKResolver:
 
         stmt = sa_select(
             getattr(dimension, natural_key_col),
-            dimension.id,  # type: ignore[attr-defined]
+            dimension.id,  # type: ignore[attr-defined, ty:missing-attribute]
         )
 
         # SCD2 filtering
         if hasattr(dimension, "is_current"):
             if as_of is None:
-                stmt = stmt.where(dimension.is_current)  # type: ignore[attr-defined]
+                stmt = stmt.where(dimension.is_current)  # type: ignore[attr-defined, ty:invalid-argument-type]
             else:
                 stmt = stmt.where(
-                    dimension.valid_from <= as_of,  # type: ignore[attr-defined]
-                    dimension.valid_to.is_(None) | (dimension.valid_to > as_of),  # type: ignore[attr-defined]
+                    dimension.valid_from <= as_of,  # type: ignore[attr-defined, ty:missing-attribute]
+                    dimension.valid_to.is_(None) | (dimension.valid_to > as_of),  # type: ignore[attr-defined, ty:missing-attribute]
                 )
 
         rows = self._session.exec(stmt).all()

@@ -27,9 +27,7 @@ def _nonempty_col_diff_lines(column_diffs: list) -> list[str]:
 
 
 def _model_cols(cls: "type | None") -> set:
-    return (
-        set(cls.model_fields.keys()) if cls and hasattr(cls, "model_fields") else set()
-    )
+    return set(getattr(cls, "model_fields", ()))
 
 
 @dataclass

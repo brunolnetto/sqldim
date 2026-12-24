@@ -86,11 +86,11 @@ class AccountsSource(BaseSource):
     )
 
     @property
-    def OLTP_DDL(self) -> str:  # type: ignore[override]  # noqa: N802
+    def OLTP_DDL(self) -> str:  # type: ignore[override, ty:incompatible-property-override]  # noqa: N802
         return _ACCOUNTS_SPEC.source.oltp_ddl()
 
     @property
-    def DIM_DDL(self) -> str:  # type: ignore[override]  # noqa: N802
+    def DIM_DDL(self) -> str:  # type: ignore[override, ty:incompatible-property-override]  # noqa: N802
         """Periodic-snapshot fact target DDL for LazySnapshotLoader."""
         return _ACCOUNTS_SPEC.snapshot.oltp_ddl()
 

@@ -346,7 +346,7 @@ def _is_descent(base: PlanNode, refined: PlanNode, bdd: PredicateBDD) -> bool:
         if p not in rest:
             return False
         rest.remove(p)
-    same_shape = BandQuery(**{**refined.__dict__, "where": base.where}) == base
+    same_shape = replace(refined, where=base.where) == base
     return (
         same_shape
         and bdd.satisfiable(refined.where)
@@ -719,7 +719,7 @@ class DeclaredQuestionSpace:
             atom = decode_pred(a.pred, scope)
             if atom in base:
                 continue
-            refined = BandQuery(**{**root.__dict__, "where": Conj((*base, atom))})
+            refined = replace(root, where=Conj((*base, atom)))
             out.append(
                 ProposedQuestion(encode_spec(PlanIR(root=refined)), a.description, i)
             )

@@ -13,6 +13,7 @@ DSL scope (locked):
 
 from __future__ import annotations
 
+from builtins import str as _str  # some classes here have a property named str
 from typing import TYPE_CHECKING, Any
 
 import narwhals as nw
@@ -100,7 +101,7 @@ class Transform:
 class _AppliedTransform(Transform):
     """A Transform that carries a concrete narwhals expression and supports chaining."""
 
-    def __init__(self, column: str, expr: nw.Expr) -> None:
+    def __init__(self, column: _str, expr: nw.Expr) -> None:
         self._column = column
         self._expr = expr
 
@@ -112,10 +113,7 @@ class _AppliedTransform(Transform):
         return StringTransforms(self._column, self._expr)
 
     def cast(self, dtype: type | Any) -> _AppliedTransform:
-        if dtype in _PYTHON_TO_NW:
-            nw_dtype = _PYTHON_TO_NW[dtype]
-        else:
-            nw_dtype = dtype
+        nw_dtype: Any = _PYTHON_TO_NW.get(dtype, dtype)
         return _AppliedTransform(self._column, self._expr.cast(nw_dtype))
 
     def fill_null(self, value: Any) -> _AppliedTransform:
@@ -161,7 +159,7 @@ class StringTransforms:
 class ColTransform:
     """Builder for a single-column transform."""
 
-    def __init__(self, column: str) -> None:
+    def __init__(self, column: _str) -> None:
         self._column = column
 
     @property
@@ -169,10 +167,7 @@ class ColTransform:
         return StringTransforms(self._column)
 
     def cast(self, dtype: type | Any) -> _AppliedTransform:
-        if dtype in _PYTHON_TO_NW:
-            nw_dtype = _PYTHON_TO_NW[dtype]
-        else:
-            nw_dtype = dtype
+        nw_dtype: Any = _PYTHON_TO_NW.get(dtype, dtype)
         return _AppliedTransform(self._column, nw.col(self._column).cast(nw_dtype))
 
     def fill_null(self, value: Any) -> _AppliedTransform:
@@ -186,19 +181,19 @@ class ColTransform:
             self._column, nw.col(self._column).is_null().cast(nw.Boolean)
         )
 
-    def to_date(self, format: str) -> _AppliedTransform:  # type: ignore[valid-type]
+    def to_date(self, format: _str) -> _AppliedTransform:
         return _AppliedTransform(
             self._column, nw.col(self._column).str.to_date(format=format)
         )
 
-    def to_datetime(self, format: str) -> _AppliedTransform:  # type: ignore[valid-type]
+    def to_datetime(self, format: _str) -> _AppliedTransform:
         return _AppliedTransform(
             self._column, nw.col(self._column).str.to_datetime(format=format)
         )
 
 
 class _DropNullsTransform(Transform):
-    def __init__(self, column: str) -> None:
+    def __init__(self, column: _str) -> None:
         self._column = column
 
     def apply(self, frame: nw.DataFrame) -> nw.DataFrame:

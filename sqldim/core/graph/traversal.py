@@ -86,7 +86,8 @@ class DuckDBTraversalEngine(TraversalEngine):
         sql = self.aggregate_sql(
             edge_model, start_id, measure, agg, direction, weighted=weighted
         )
-        return self._con.execute(sql).fetchone()[0]
+        # An aggregate without GROUP BY always returns one row.
+        return self._con.execute(sql).fetchone()[0]  # ty: ignore[not-subscriptable]
 
     def neighbors_at(
         self,
@@ -116,7 +117,8 @@ class DuckDBTraversalEngine(TraversalEngine):
     ) -> int:
         """Return the degree (edge count) for *start_id*."""
         sql = self.degree_sql(edge_model, start_id, direction)
-        return self._con.execute(sql).fetchone()[0]
+        # A COUNT without GROUP BY always returns one row.
+        return self._con.execute(sql).fetchone()[0]  # ty: ignore[not-subscriptable]
 
     # ── View-based API (composable with lazy loaders) ─────────────────────
 

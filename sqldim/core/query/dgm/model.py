@@ -508,9 +508,9 @@ class DGMModel:
         ]
         if problems or edge.kind is not EdgeKind.VERB:
             return problems
-        if self.node(edge.source).kind is not NodeKind.DIM:  # type: ignore[union-attr]
+        if self.node(edge.source).kind is not NodeKind.DIM:  # type: ignore[union-attr, ty:missing-union-attribute]
             problems.append("a verb edge type must start at a dimension type")
-        if self.node(edge.target).kind is not NodeKind.FACT:  # type: ignore[union-attr]
+        if self.node(edge.target).kind is not NodeKind.FACT:  # type: ignore[union-attr, ty:missing-union-attribute]
             problems.append("a verb edge type must end at a fact type")
         return problems
 
@@ -521,7 +521,8 @@ class DGMModel:
         name = kind.__name__
         if name not in self.sigma_kinds:
             raise AnnotationNotDeclared(name)
-        return tuple(a for a in self.sigma if type(a) is kind)
+        # The exact type is the test, which ty does not use to narrow.
+        return tuple(a for a in self.sigma if type(a) is kind)  # ty: ignore[invalid-explicit-return]
 
     def scd_of(self, name: str) -> SCDKind | None:
         """The SCDType of *name*, ``None`` if it has none (SCDType declared)."""

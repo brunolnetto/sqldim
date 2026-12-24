@@ -57,7 +57,7 @@ import sqlite3
 import threading
 import uuid
 from collections import OrderedDict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
@@ -345,7 +345,7 @@ class SQLiteResultStore:
             raise CacheStoreError(f"cannot open the result store: {exc}") from exc
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
+    def _connect(self) -> Generator[sqlite3.Connection]:
         con = sqlite3.connect(self._path, timeout=30)
         try:
             with con:  # commits, or rolls back on error

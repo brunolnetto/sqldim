@@ -144,7 +144,7 @@ class QualityGate:
 
         if run_id is not None:
             state = RunState.COMPLETE if gate_result.ok else RunState.FAIL
-            self._lineage_emitter.emit(  # type: ignore[union-attr]
+            self._lineage_emitter.emit(  # type: ignore[union-attr, ty:missing-union-attribute]
                 LineageEvent(
                     run_id=run_id,
                     job_name=f"gate.{self.name}",

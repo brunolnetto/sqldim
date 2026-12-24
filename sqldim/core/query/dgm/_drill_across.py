@@ -233,7 +233,7 @@ def _conj(preds: list[object]) -> object | None:
 
     if not preds:
         return None
-    return preds[0] if len(preds) == 1 else AND(*preds)  # type: ignore[arg-type]
+    return preds[0] if len(preds) == 1 else AND(*preds)  # type: ignore[arg-type, ty:invalid-argument-type]
 
 
 def _branch_query(c: _Constellation, i: int, calls: dict[str, tuple]) -> "DGMQuery":
@@ -242,9 +242,9 @@ def _branch_query(c: _Constellation, i: int, calls: dict[str, tuple]) -> "DGMQue
     keep = set(c.aliases) - set().union(*others)
     sub = copy.copy(q)
     sub._branches = ()
-    sub._joins = [j for j in q._joins if j[1] in keep]  # type: ignore[index]
+    sub._joins = [j for j in q._joins if j[1] in keep]  # type: ignore[index, ty:not-subscriptable]
     sub._scd2_joins = [d for d in q._scd2_joins if d.alias in keep]
-    sub._where_pred = _conj(c.where[i])  # type: ignore[assignment]
+    sub._where_pred = _conj(c.where[i])  # type: ignore[assignment, ty:invalid-assignment]
     # a branch with no aggregate still yields its keys
     calls = calls or {"a_": ("COUNT(*)", "PATHS")}
     sub._agg_exprs = {col: call for col, (call, _) in calls.items()}
@@ -326,5 +326,5 @@ def drill_across_sql(q: "DGMQuery") -> str:
     """The SQL of a constellation query by §5.2.2 steps 1–3."""
     plan = drill_plan(q)
     branches = [(b.to_sql(), list(b._agg_exprs)) for b in plan.branches]
-    having = None if plan.having is None else plan.having.to_sql()  # type: ignore[attr-defined]
+    having = None if plan.having is None else plan.having.to_sql()  # type: ignore[attr-defined, ty:missing-attribute]
     return aligned_sql(branches, plan.key_names, plan.outer, having)

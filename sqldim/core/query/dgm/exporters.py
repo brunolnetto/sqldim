@@ -128,7 +128,7 @@ class DGMJSONExporter:
     def _serialize_cost(ce: object) -> "dict | None":
         if ce is None:
             return None
-        return {"cpu_ops": ce.cpu_ops, "io_ops": ce.io_ops, "note": ce.note}  # type: ignore[attr-defined]
+        return {"cpu_ops": ce.cpu_ops, "io_ops": ce.io_ops, "note": ce.note}  # type: ignore[attr-defined, ty:missing-attribute]
 
     @staticmethod
     def _serialize_alternatives(plan: "ExportPlan") -> list:

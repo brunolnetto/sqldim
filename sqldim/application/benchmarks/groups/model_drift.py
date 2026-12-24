@@ -17,10 +17,7 @@ from sqldim.application.benchmarks.infra import (
 from sqldim.application.benchmarks.memory_probe import MemoryProbe
 from sqldim.contracts.engine import EvolutionChange, EvolutionReport
 
-try:
-    from sqldim.contracts.reporting.report import ContractReport, ContractViolation
-except ImportError:  # module not yet released; benchmark will skip at runtime
-    ContractReport = ContractViolation = None  # type: ignore[assignment,misc]
+from sqldim.contracts.reporting.report import ContractReport, ContractViolation
 from sqldim.observability.drift import DriftObservatory
 
 # Group N — Observability drift pipeline throughput

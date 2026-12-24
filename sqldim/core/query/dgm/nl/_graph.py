@@ -248,7 +248,7 @@ def build_nl_graph(
     def _node(
         name: str, fn: Callable[[NLInterfaceState], dict[str, Any]] = _noop
     ) -> None:
-        graph.add_node(name, _traced_node(name, fn))  # type: ignore[call-overload, arg-type]
+        graph.add_node(name, _traced_node(name, fn))  # type: ignore[call-overload, arg-type, ty:invalid-argument-type]
 
     # ── LLM nodes (Pydantic-AI specialist agents) ─────────────────────────
     if context is not None and model is not None:

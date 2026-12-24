@@ -75,7 +75,7 @@ def mode_name(mode: object) -> str | None:
     names = {EVENTUALLY: "EVENTUALLY", GLOBALLY: "GLOBALLY", NEXT: "NEXT",
              ONCE: "ONCE", PREVIOUSLY: "PREVIOUSLY"}  # fmt: skip
     if mode in names:
-        return names[mode]  # type: ignore[index]
+        return names[mode]  # type: ignore[index, ty:invalid-argument-type]
     raise _unsupported(f"temporal mode {mode!r} is not one of §4.1")
 
 
@@ -205,9 +205,9 @@ def _trace_condition(p: "PathExists", mode: str, until: "Pred | None") -> "Pred"
     """The per-instance condition of a mode on a path without a Repeat."""
     from sqldim.core.query.dgm.planner._ir import Conj, Disj
 
-    aliases = [h.scan.alias for h in p.hops]  # type: ignore[union-attr]
+    aliases = [h.scan.alias for h in p.hops]  # type: ignore[union-attr, ty:missing-union-attribute]
     read = _reads(p.sub_filter, aliases) | _reads(until, aliases)
-    if read and len({h.scan.relation for h in p.hops}) > 1:  # type: ignore[union-attr]
+    if read and len({h.scan.relation for h in p.hops}) > 1:  # type: ignore[union-attr, ty:missing-union-attribute]
         raise _unsupported(
             "every node after the anchor is an evaluation position (§4.1), and "
             f"sub_filter, which reads {sorted(read)}, is read at each one; the "
@@ -283,7 +283,7 @@ def lower_mode(p: "PathExists", mode: str | None, until: "Pred | None") -> "Path
         raise _unsupported(f"temporal mode {mode} has no SQL form")
     if not any(isinstance(h, PathRepeat) for h in p.hops):
         return replace(p, sub_filter=_trace_condition(p, mode, until))
-    if len(p.hops) != 1 or len(p.hops[0].body) != 1:  # type: ignore[union-attr]
+    if len(p.hops) != 1 or len(p.hops[0].body) != 1:  # type: ignore[union-attr, ty:missing-union-attribute]
         raise _unsupported(
             "a temporal mode over a Repeat is evaluated for a pattern that is "
             "one Repeat over a one-hop body, whose positions are the iterations' "

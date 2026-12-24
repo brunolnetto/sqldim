@@ -30,6 +30,8 @@ class _IcebergMutateMixin:
         """Rotate SCD3 current/previous column pairs via Iceberg overwrite."""
         try:
             import pyarrow as pa  # type: ignore[import-not-found]
+
+            # pyarrow creates its compute functions at import, so ty does not see them.
             import pyarrow.compute as pc  # type: ignore[import-not-found]
         except ImportError as exc:
             raise ImportError("IcebergSink requires pyarrow") from exc
@@ -47,9 +49,9 @@ class _IcebergMutateMixin:
             for _, row in rotations_df.iterrows()
         }
         nk_list = list(rot_map.keys())
-        mask = pc.is_in(existing[nk_col], value_set=pa.array(nk_list))
+        mask = pc.is_in(existing[nk_col], value_set=pa.array(nk_list))  # ty: ignore[missing-attribute]
         to_rot = existing.filter(mask)
-        unchanged = existing.filter(pc.invert(mask))
+        unchanged = existing.filter(pc.invert(mask))  # ty: ignore[missing-attribute]
 
         updated_cols = self._build_rotation_cols(to_rot, nk_col, column_pairs, rot_map)
         new_table = pa.concat_tables([unchanged, pa.table(updated_cols)])
@@ -115,6 +117,8 @@ class _IcebergMutateMixin:
         """Fill NULL milestone timestamps for accumulating snapshots."""
         try:
             import pyarrow as pa  # type: ignore[import-not-found]
+
+            # pyarrow creates its compute functions at import, so ty does not see them.
             import pyarrow.compute as pc  # type: ignore[import-not-found]
         except ImportError as exc:
             raise ImportError("IcebergSink requires pyarrow") from exc
@@ -131,9 +135,9 @@ class _IcebergMutateMixin:
             for _, row in updates_df.iterrows()
         }
         match_list = list(upd_map.keys())
-        mask = pc.is_in(existing[match_col], value_set=pa.array(match_list))
+        mask = pc.is_in(existing[match_col], value_set=pa.array(match_list))  # ty: ignore[missing-attribute]
         to_upd = existing.filter(mask)
-        unchanged = existing.filter(pc.invert(mask))
+        unchanged = existing.filter(pc.invert(mask))  # ty: ignore[missing-attribute]
 
         updated_cols = self._build_milestone_cols(
             to_upd, match_col, milestone_cols, upd_map

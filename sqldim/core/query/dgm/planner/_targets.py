@@ -330,20 +330,20 @@ class ExportPlan:
 
 
 def _r6_role_playing(ann: object, _c: "set[str]") -> list[str]:
-    return [f"RolePlaying({ann.dim}): single scan under multiple aliases {ann.roles}"]  # type: ignore[attr-defined]
+    return [f"RolePlaying({ann.dim}): single scan under multiple aliases {ann.roles}"]  # type: ignore[attr-defined, ty:missing-attribute]
 
 
 def _r6_projects_from(ann: object, c: "set[str]") -> list[str]:
-    if ann.dim_full in c:  # type: ignore[attr-defined]
+    if ann.dim_full in c:  # type: ignore[attr-defined, ty:missing-attribute]
         return [
-            f"ProjectsFrom: eliminate mini join {ann.dim_mini!r} — full table {ann.dim_full!r} present"  # type: ignore[attr-defined]
+            f"ProjectsFrom: eliminate mini join {ann.dim_mini!r} — full table {ann.dim_full!r} present"  # type: ignore[attr-defined, ty:missing-attribute]
         ]
     return []
 
 
 def _r6_derived_fact(ann: object, c: "set[str]") -> list[str]:
-    if c.intersection(ann.sources):  # type: ignore[attr-defined]
-        return [f"DerivedFact({ann.fact}): inline — srcs ∩ C ≠ ∅"]  # type: ignore[attr-defined]
+    if c.intersection(ann.sources):  # type: ignore[attr-defined, ty:missing-attribute]
+        return [f"DerivedFact({ann.fact}): inline — srcs ∩ C ≠ ∅"]  # type: ignore[attr-defined, ty:missing-attribute]
     return []
 
 

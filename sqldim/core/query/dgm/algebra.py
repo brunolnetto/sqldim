@@ -111,7 +111,7 @@ class ComposedQuery:
 
     def to_cte_sql(self) -> str:
         """Render the full CTE definition: ``<name> AS (<body>)``."""
-        body = self._sql if self._sql is not None else self.query.to_sql()  # type: ignore[union-attr]
+        body = self._sql if self._sql is not None else self.query.to_sql()  # type: ignore[union-attr, ty:missing-union-attribute]
         return f"{self.name} AS (\n{body}\n)"
 
     def __repr__(self) -> str:
@@ -244,7 +244,7 @@ class QuestionAlgebra:
         """
         from sqldim.core.query.dgm._dag import apply_semiring_minimisation
 
-        return apply_semiring_minimisation(self, bdd)  # type: ignore[arg-type]
+        return apply_semiring_minimisation(self, bdd)  # type: ignore[arg-type, ty:invalid-argument-type]
 
     # -- SQL emission --------------------------------------------------------
 

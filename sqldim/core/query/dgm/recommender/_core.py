@@ -144,7 +144,7 @@ class DGMRecommender:
         """§7.4: nothing is suppressed — a degenerate attribute is not a
         measure but stays a GroupBy and filter key of its fact."""
         fact = getattr(ann, "fact", None)
-        key = f"{fact}.{ann.dim}" if fact else ann.dim  # type: ignore[attr-defined]
+        key = f"{fact}.{ann.dim}" if fact else ann.dim  # type: ignore[attr-defined, ty:missing-attribute]
         out.append(
             Suggestion(
                 kind=SuggestionKind.GROUP_BY,
@@ -168,8 +168,8 @@ class DGMRecommender:
                 kind=SuggestionKind.PATH_PRED,
                 band="B1",
                 text=(
-                    f"Constellation path via Conformed({ann.dim},"  # type: ignore[attr-defined]
-                    f" {sorted(ann.fact_types)})"  # type: ignore[attr-defined]
+                    f"Constellation path via Conformed({ann.dim},"  # type: ignore[attr-defined, ty:missing-attribute]
+                    f" {sorted(ann.fact_types)})"  # type: ignore[attr-defined, ty:missing-attribute]
                 ),
                 priority=75,
             )
@@ -178,12 +178,12 @@ class DGMRecommender:
     def _ann_grain(self, ann: object, out: list[Suggestion]) -> None:
         from sqldim.core.query.dgm.annotations import GrainKind
 
-        if ann.grain is GrainKind.PERIOD:  # type: ignore[attr-defined]
+        if ann.grain is GrainKind.PERIOD:  # type: ignore[attr-defined, ty:missing-attribute]
             out.append(
                 Suggestion(
                     kind=SuggestionKind.SUPPRESS,
                     band="suppress",
-                    text=f"Suppress SUM aggregation — Grain(PERIOD) on {ann.fact}",  # type: ignore[attr-defined]
+                    text=f"Suppress SUM aggregation — Grain(PERIOD) on {ann.fact}",  # type: ignore[attr-defined, ty:missing-attribute]
                     priority=80,
                 )
             )
@@ -191,7 +191,7 @@ class DGMRecommender:
                 Suggestion(
                     kind=SuggestionKind.AGG,
                     band="B2",
-                    text=f"Use LAST instead of SUM on Grain(PERIOD) {ann.fact}",  # type: ignore[attr-defined]
+                    text=f"Use LAST instead of SUM on Grain(PERIOD) {ann.fact}",  # type: ignore[attr-defined, ty:missing-attribute]
                     priority=65,
                 )
             )
@@ -199,16 +199,16 @@ class DGMRecommender:
                 Suggestion(
                     kind=SuggestionKind.Q_DELTA,
                     band="temporal",
-                    text=f"Consider Q_delta for period-over-period diff on {ann.fact}",  # type: ignore[attr-defined]
+                    text=f"Consider Q_delta for period-over-period diff on {ann.fact}",  # type: ignore[attr-defined, ty:missing-attribute]
                     priority=60,
                 )
             )
-        elif ann.grain is GrainKind.ACCUMULATING:  # type: ignore[attr-defined]
+        elif ann.grain is GrainKind.ACCUMULATING:  # type: ignore[attr-defined, ty:missing-attribute]
             out.append(
                 Suggestion(
                     kind=SuggestionKind.TEMPORAL_PIVOT,
                     band="temporal",
-                    text=f"Warn: cross-row agg on ACCUMULATING {ann.fact}; add stage predicates",  # type: ignore[attr-defined]
+                    text=f"Warn: cross-row agg on ACCUMULATING {ann.fact}; add stage predicates",  # type: ignore[attr-defined, ty:missing-attribute]
                     priority=55,
                 )
             )
@@ -216,21 +216,21 @@ class DGMRecommender:
     def _ann_scd_type(self, ann: object, out: list[Suggestion]) -> None:
         from sqldim.core.query.dgm.annotations import SCDKind
 
-        if ann.scd is SCDKind.SCD3:  # type: ignore[attr-defined]
+        if ann.scd is SCDKind.SCD3:  # type: ignore[attr-defined, ty:missing-attribute]
             out.append(
                 Suggestion(
                     kind=SuggestionKind.SCALAR_PRED,
                     band="B1",
-                    text=f"Add PropRef({ann.dim}.previous_value) — SCD3 comparison available",  # type: ignore[attr-defined]
+                    text=f"Add PropRef({ann.dim}.previous_value) — SCD3 comparison available",  # type: ignore[attr-defined, ty:missing-attribute]
                     priority=60,
                 )
             )
-        elif ann.scd is SCDKind.SCD1:  # type: ignore[attr-defined]
+        elif ann.scd is SCDKind.SCD1:  # type: ignore[attr-defined, ty:missing-attribute]
             out.append(
                 Suggestion(
                     kind=SuggestionKind.SUPPRESS,
                     band="suppress",
-                    text=f"Suppress TemporalJoin — SCDType(SCD1) on {ann.dim}: strip temporal",  # type: ignore[attr-defined]
+                    text=f"Suppress TemporalJoin — SCDType(SCD1) on {ann.dim}: strip temporal",  # type: ignore[attr-defined, ty:missing-attribute]
                     priority=70,
                 )
             )
@@ -240,7 +240,7 @@ class DGMRecommender:
             Suggestion(
                 kind=SuggestionKind.AGG,
                 band="B2",
-                text=f"Use COUNT/EXISTS on FactlessFact({ann.fact}); SUM/AVG invalid",  # type: ignore[attr-defined]
+                text=f"Use COUNT/EXISTS on FactlessFact({ann.fact}); SUM/AVG invalid",  # type: ignore[attr-defined, ty:missing-attribute]
                 priority=80,
             )
         )
@@ -250,19 +250,19 @@ class DGMRecommender:
             Suggestion(
                 kind=SuggestionKind.PATH_PRED,
                 band="B1",
-                text=f"Drill-down to DerivedFact({ann.fact}) sources: {ann.sources}",  # type: ignore[attr-defined]
+                text=f"Drill-down to DerivedFact({ann.fact}) sources: {ann.sources}",  # type: ignore[attr-defined, ty:missing-attribute]
                 priority=55,
             )
         )
 
     def _ann_weight_constraint(self, ann: object, out: list[Suggestion]) -> None:
-        if ann.is_allocative:  # type: ignore[attr-defined]
+        if ann.is_allocative:  # type: ignore[attr-defined, ty:missing-attribute]
             out.append(
                 Suggestion(
                     kind=SuggestionKind.PATH_PRED,
                     band="B1",
                     text=(
-                        f"Use weighted PathAgg on {ann.bridge}"  # type: ignore[attr-defined]
+                        f"Use weighted PathAgg on {ann.bridge}"  # type: ignore[attr-defined, ty:missing-attribute]
                         " — WeightConstraint(ALLOCATIVE)"
                     ),
                     priority=65,
@@ -272,24 +272,24 @@ class DGMRecommender:
     def _ann_bridge_semantics(self, ann: object, out: list[Suggestion]) -> None:
         from sqldim.core.query.dgm.annotations import BridgeSemanticsKind
 
-        if ann.sem is BridgeSemanticsKind.CAUSAL:  # type: ignore[attr-defined]
+        if ann.sem is BridgeSemanticsKind.CAUSAL:  # type: ignore[attr-defined, ty:missing-attribute]
             out.append(
                 Suggestion(
                     kind=SuggestionKind.PATH_PRED,
                     band="B1",
                     text=(
                         f"BETWEENNESS on G_AB; TARJAN_SCC partition"
-                        f" — BridgeSemantics(CAUSAL) on {ann.bridge}"  # type: ignore[attr-defined]
+                        f" — BridgeSemantics(CAUSAL) on {ann.bridge}"  # type: ignore[attr-defined, ty:missing-attribute]
                     ),
                     priority=70,
                 )
             )
-        elif ann.sem is BridgeSemanticsKind.SUPERSESSION:  # type: ignore[attr-defined]
+        elif ann.sem is BridgeSemanticsKind.SUPERSESSION:  # type: ignore[attr-defined, ty:missing-attribute]
             out.append(
                 Suggestion(
                     kind=SuggestionKind.SUPPRESS,
                     band="suppress",
-                    text=f"Use negation-aware aggregation on SUPERSESSION bridge {ann.bridge}",  # type: ignore[attr-defined]
+                    text=f"Use negation-aware aggregation on SUPERSESSION bridge {ann.bridge}",  # type: ignore[attr-defined, ty:missing-attribute]
                     priority=65,
                 )
             )
@@ -300,8 +300,8 @@ class DGMRecommender:
                 kind=SuggestionKind.GROUP_BY,
                 band="B2",
                 text=(
-                    f"Drill-down/roll-up via Hierarchy(root={ann.root},"  # type: ignore[attr-defined]
-                    f" depth={ann.depth!r})"  # type: ignore[attr-defined]
+                    f"Drill-down/roll-up via Hierarchy(root={ann.root},"  # type: ignore[attr-defined, ty:missing-attribute]
+                    f" depth={ann.depth!r})"  # type: ignore[attr-defined, ty:missing-attribute]
                 ),
                 priority=60,
             )
@@ -313,8 +313,8 @@ class DGMRecommender:
                 kind=SuggestionKind.GROUP_BY,
                 band="B2",
                 text=(
-                    f"Cross-role comparisons via RolePlaying({ann.dim},"  # type: ignore[attr-defined]
-                    f" roles={ann.roles})"  # type: ignore[attr-defined]
+                    f"Cross-role comparisons via RolePlaying({ann.dim},"  # type: ignore[attr-defined, ty:missing-attribute]
+                    f" roles={ann.roles})"  # type: ignore[attr-defined, ty:missing-attribute]
                 ),
                 priority=55,
             )
@@ -323,13 +323,13 @@ class DGMRecommender:
     def _ann_medallion_layer(self, ann: object, out: list[Suggestion]) -> None:
         from sqldim.core.query.dgm.annotations import MedallionLayerKind
 
-        if ann.layer is MedallionLayerKind.BRONZE:  # type: ignore[attr-defined]
+        if ann.layer is MedallionLayerKind.BRONZE:  # type: ignore[attr-defined, ty:missing-attribute]
             out.append(
                 Suggestion(
                     kind=SuggestionKind.SUPPRESS,
                     band="suppress",
                     text=(
-                        f"Suppress GroupBy({ann.node})"  # type: ignore[attr-defined]
+                        f"Suppress GroupBy({ann.node})"  # type: ignore[attr-defined, ty:missing-attribute]
                         " — MedallionLayer(BRONZE): raw, unvalidated data"
                     ),
                     priority=75,
@@ -340,7 +340,7 @@ class DGMRecommender:
                     kind=SuggestionKind.SCALAR_PRED,
                     band="B1",
                     text=(
-                        f"Filter to SILVER+ before GroupBy on {ann.node}"  # type: ignore[attr-defined]
+                        f"Filter to SILVER+ before GroupBy on {ann.node}"  # type: ignore[attr-defined, ty:missing-attribute]
                     ),
                     priority=65,
                 )
@@ -435,7 +435,7 @@ class DGMRecommender:
     def _group_leaf_ctes_by_anchor(algebra: "object") -> "dict[str, list[str]]":
         """Return {anchor_table: [cte_name, …]} for all DGMQuery-backed leaf CTEs."""
         anchor_to_names: dict[str, list[str]] = {}
-        for name, cq in algebra._ctes.items():  # type: ignore[attr-defined]
+        for name, cq in algebra._ctes.items():  # type: ignore[attr-defined, ty:missing-attribute]
             if cq.query is None:
                 continue
             anchor = getattr(cq.query, "_anchor_table", None)

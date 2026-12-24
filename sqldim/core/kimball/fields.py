@@ -173,7 +173,7 @@ def Field(
 
     _apply_dim_meta_to_kwargs(kwargs, dim_meta)
 
-    return SQLModelField(  # type: ignore[call-overload]
+    return SQLModelField(  # type: ignore[call-overload, ty:no-matching-overload]
         default,
         default_factory=default_factory,
         primary_key=primary_key,

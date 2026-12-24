@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -157,7 +157,7 @@ _CTX: ContextVar[_Ctx] = ContextVar("dgm_lowering", default=_Ctx())
 
 
 @contextmanager
-def _context(**changes: object) -> Iterator[None]:
+def _context(**changes: object) -> Generator[None]:
     token = _CTX.set(replace(_CTX.get(), **changes))  # type: ignore[arg-type]
     try:
         yield
@@ -217,7 +217,7 @@ def _lower_compare(p: "ScalarPred", scope: frozenset[str]) -> Compare:
 
 
 def _check_alias(alias: object) -> str:
-    name = check_identifier(alias, "alias")  # type: ignore[arg-type]
+    name = check_identifier(alias, "alias")  # type: ignore[arg-type, ty:invalid-argument-type]
     if name.startswith(RESERVED_PREFIX):
         raise UnsupportedConstruct(
             f"alias {name!r} starts with {RESERVED_PREFIX!r}, which the emitter "
@@ -269,7 +269,7 @@ def _lower_repeat(
     if depth is not None:
         check_identifier(depth, "depth alias")
     upper = r.max if r.bounded else None
-    return PathRepeat(start, body, r.min, upper, r.mode, depth, start_relation)  # type: ignore[arg-type]
+    return PathRepeat(start, body, r.min, upper, r.mode, depth, start_relation)  # type: ignore[arg-type, ty:invalid-argument-type]
 
 
 def _lower_hops(
@@ -342,7 +342,7 @@ def _lower_path(pp: "PathPred", scope: frozenset[str]) -> PathExists:
     sub = lower_pred(pp.sub_filter, inner)
     until = None
     if mode == "UNTIL":
-        until = lower_pred(pp.temporal_mode.pred, inner)  # type: ignore[attr-defined]
+        until = lower_pred(pp.temporal_mode.pred, inner)  # type: ignore[attr-defined, ty:missing-attribute]
     return lower_mode(PathExists(quant, strategy, hops, sub, k), mode, until)
 
 

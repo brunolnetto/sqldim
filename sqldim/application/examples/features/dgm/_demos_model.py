@@ -62,14 +62,14 @@ def demo_annotation_sigma() -> None:
     )
     print(f"  Annotations loaded: {len(sigma)}")
     print(
-        f"  scd_of('dgm_showcase_customer'): {sigma.scd_of('dgm_showcase_customer').value}"  # type: ignore[union-attr]
+        f"  scd_of('dgm_showcase_customer'): {sigma.scd_of('dgm_showcase_customer').value}"  # type: ignore[union-attr, ty:missing-union-attribute]
     )
     print(
         f"  is_conformed('dgm_showcase_customer', 'Sale'): "
         f"{sigma.is_conformed('dgm_showcase_customer', 'Sale')}"
     )
     print(
-        f"  grain_of('dgm_showcase_sale'): {sigma.grain_of('dgm_showcase_sale').value}"  # type: ignore[union-attr]
+        f"  grain_of('dgm_showcase_sale'): {sigma.grain_of('dgm_showcase_sale').value}"  # type: ignore[union-attr, ty:missing-union-attribute]
     )
 
     rec = DGMRecommender(sigma)
@@ -136,7 +136,7 @@ def _demo_rule_10(planner: object, artifact: object) -> None:
         ArtifactState,
     )
 
-    reader = DGMPlanner(None, None, None, None, QueryTarget.SQL_DUCKDB)  # type: ignore[arg-type]
+    reader = DGMPlanner(None, None, None, None, QueryTarget.SQL_DUCKDB)  # type: ignore[arg-type, ty:invalid-argument-type]
     query = reader.plan_query(DGMQuery().anchor("daily_rev_source", "s"))
     start, end = datetime(2024, 6, 1), datetime(2024, 6, 2)
     now = end + timedelta(days=8)
@@ -153,7 +153,7 @@ def _demo_rule_10(planner: object, artifact: object) -> None:
             (start, end), end,
         )  # fmt: skip
         try:
-            plan = planner.apply_rule_10(  # type: ignore[attr-defined]
+            plan = planner.apply_rule_10(  # type: ignore[attr-defined, ty:missing-attribute]
                 artifact, snap, now=now, target=ArtifactTarget("daily_rev", "ts"),
                 query=query,
             )  # fmt: skip

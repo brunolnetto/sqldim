@@ -104,7 +104,7 @@ class CustomerBulkCancelEvent(DomainEvent):
 
     name = "customer_bulk_cancel"
 
-    def apply(  # type: ignore[override]
+    def apply(  # type: ignore[override, ty:incompatible-method-override]
         self,
         state: AggregateState,
         *,
@@ -146,7 +146,7 @@ class CustomerAddressChangedEvent(DomainEvent):
 
     name = "customer_address_changed"
 
-    def apply(  # type: ignore[override]
+    def apply(  # type: ignore[override, ty:incompatible-method-override]
         self,
         state: AggregateState,
         *,
