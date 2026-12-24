@@ -10,13 +10,20 @@ PipelineArtifact materialisation: each write commits with its ``write_id``.
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING
 
 import duckdb
 
-from sqldim.exceptions import SqldimError
 from sqldim.sinks._connection import OwnsConnection, make_connection
+from sqldim.sinks._write_id import (
+    CommitRecordMismatch,
+    SinkNotAttached,
+    WriteAlreadyCommitted,
+    WriteIdSinkError,
+    _ident,
+    _literal,
+    _write_id,
+)
 
 if TYPE_CHECKING:
     from sqldim.core.query.dgm.runtime import SinkWrite
@@ -296,41 +303,6 @@ class PostgreSQLSink(OwnsConnection):
 # ---------------------------------------------------------------------------
 # WriteIdSink for PipelineArtifact materialisation (D46)
 # ---------------------------------------------------------------------------
-
-_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_WRITE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
-
-
-class WriteIdSinkError(SqldimError):
-    """A :class:`PostgreSQLWriteIdSink` operation that did not run."""
-
-
-class SinkNotAttached(WriteIdSinkError):
-    """The connection handed to ``write`` has not been :meth:`attach` ed."""
-
-
-class WriteAlreadyCommitted(WriteIdSinkError):
-    """A commit with this ``write_id`` exists; the write is not repeated."""
-
-
-class CommitRecordMismatch(WriteIdSinkError):
-    """The ``write_id`` is recorded for another relation."""
-
-
-def _ident(name: object, what: str) -> str:
-    if not isinstance(name, str) or not _IDENT.match(name):
-        raise WriteIdSinkError(f"{what} must be a plain identifier, got {name!r}")
-    return f'"{name}"'
-
-
-def _write_id(value: object) -> str:
-    if not isinstance(value, str) or not _WRITE_ID.match(value):
-        raise WriteIdSinkError(f"write_id must be a hash token, got {value!r}")
-    return value
-
-
-def _literal(text: str) -> str:
-    return "'" + text.replace("'", "''") + "'"
 
 
 class PostgreSQLWriteIdSink:

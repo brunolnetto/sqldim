@@ -149,7 +149,7 @@ statistical-drift baseline and no automatic alert on a failed gate.
 |---|---|---|
 | High-volume append, long retention | Parquet | `ParquetSink` — append supported; SCD2 close and merge partial |
 | SCD2 / MERGE workloads | DuckDB, PostgreSQL | `DuckDBSink`, `PostgreSQLSink` — append, SCD2 close and merge supported |
-| Multi-engine access | Delta Lake, Apache Iceberg | `DeltaLakeSink` — append only (SCD2 close and merge refused); `IcebergSink` — append and SCD2 close executed in CI, no merge |
+| Multi-engine access | Delta Lake, Apache Iceberg | `DeltaLakeSink` — append only (SCD2 close and merge refused); `IcebergSink` — append and SCD2 close executed in CI; `IcebergWriteIdSink` merges a window, on merge-on-read tables |
 | Interactive BI | DuckDB / MotherDuck | `DuckDBSink`; `MotherDuckSink` not executed in CI |
 
 The support levels are those of the generated

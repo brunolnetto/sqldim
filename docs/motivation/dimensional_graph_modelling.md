@@ -2263,7 +2263,7 @@ WritePlan modes map to statements as follows:
 |---|---|---|
 | APPEND | `INSERT INTO catalog.schema.table` | — |
 | APPEND to a table that does not exist | `CREATE TABLE … ` or `CREATE TABLE … AS`, then `INSERT INTO` | schema created with `CREATE SCHEMA` if absent |
-| MERGE | `MERGE INTO catalog.schema.table` | table uses merge-on-read; see below |
+| MERGE | `MERGE INTO catalog.schema.table`, or `DELETE` of the window and `INSERT INTO` in one transaction | table uses merge-on-read; see below |
 | Partitioning by timestamp unit | `PARTITIONED BY` with the `year`, `month`, `day` or `hour` transform | — |
 
 Operations and limits, as documented for DuckDB 2.0 (Iceberg extension, "Writing to Iceberg" and "Iceberg REST Catalogs", read 2026-11-25; https://duckdb.org/docs/current/core_extensions/iceberg/writing):
@@ -2278,7 +2278,20 @@ Operations and limits, as documented for DuckDB 2.0 (Iceberg extension, "Writing
 | Copy-on-write for `UPDATE`, `DELETE`, `MERGE INTO` | not supported | "not yet supported" |
 | Writing through `iceberg_scan` | not supported | the catalog is required to commit the new table metadata |
 
-The capability table is tied to the engine version it was read for. The exporter records the DuckDB version it targets; for a version this table does not cover, an Iceberg `WritePlan` other than APPEND is rejected until the table is re-verified against that version's documentation. A MERGE plan against a table that is not merge-on-read is rejected at planning time with that reason.
+The capability table is tied to the engine version it was read for. The exporter records the DuckDB version it targets; for a version this table does not cover, an Iceberg `WritePlan` other than APPEND is rejected until the table is re-verified against that version's documentation. A MERGE plan against a table that is not merge-on-read is rejected at planning time with that reason. A table is merge-on-read when `write.update.mode`, `write.delete.mode` and `write.merge.mode` are all set to `merge-on-read`; an absent mode is not, since Iceberg's default is copy-on-write.
+
+Evidence. *Tested* on 2026-12-24 with the `duckdb` 2.0.1 Python package and the `iceberg` extension build `f979b5b28a`, against an `apache/iceberg-rest-fixture` 1.10.1 catalog with a warehouse in a local directory (#265); no object store was tested.
+
+| Observed on DuckDB 2.0.1 | Compared with the documentation |
+|---|---|
+| `INSERT INTO`, `DELETE`, `UPDATE` and `MERGE INTO` on a merge-on-read table commit and are read back; a format version 1 table admits no write | as documented |
+| `DELETE` and `INSERT INTO` in one transaction, with a change of the table's properties, reach the catalog as one commit; `ROLLBACK` leaves nothing | not stated |
+| A commit that also changes the table's properties is refused when another writer committed meanwhile (`branch main has changed`). Without such a change, two concurrent `INSERT INTO` both commit | not stated |
+| `UPDATE` and `MERGE INTO` fail on a copy-on-write table | as documented |
+| `DELETE` on a copy-on-write table works: it rewrites the data file | differs: documented as not supported |
+| A table with no `write.*.mode` property is written as merge-on-read | not stated |
+
+A materialisation (D46) therefore records its `write_id` as a table property in the commit that writes the rows. The record is durable, and it is also what makes a second, concurrent run of the same write fail instead of duplicating its rows.
 
 **Rule 9 — Cone containment optimisation (new):**
 
@@ -3925,7 +3938,7 @@ Each architectural component of this specification, the section that defines it,
 | BDD with three-valued encoding and order theory | §6.1 | `core/query/dgm/bdd.py` | Cases pass (`BDD-P-*`, `BDD-O-*`, `BDD-K-*`, `BDD-C-*`) |
 | Query planner, rules 1–12 | §6.2 | `core/query/dgm/planner/` | Plan IR (#148) executed on DuckDB and on PostgreSQL through DuckDB; write planning (Rules 8, 10): 11 cases pass, 3 non-conformant (`WP-*`); Rule 12 lowered to a drill-across node of the plan IR |
 | Execution budget and pre-execution gate | §6.3 | `core/query/dgm/planner/_gate.py` | Gate of D40 implemented (#150); boundary cases T1–T20 are unit tests (`tests/query/test_dgm_gate.py`), not oracle cases; `CLM-6.3-HOEFF` holds on its checked domain |
-| Query exporter (SQL, Cypher, SPARQL, DGM_JSON/YAML), sinks | §6.4 | `core/query/dgm/exporters.py`, `planner/_capabilities.py`, `sinks/` | DuckDB SQL is the only emitter; native PostgreSQL, Cypher, SPARQL and DGM_JSON/YAML have none and refuse every query; sinks as in the backend matrix — DuckDB and PostgreSQL supported; Parquet appends, its SCD2 close and merge partial; Delta appends only and refuses SCD2 close and merge; Iceberg partial; MotherDuck and Iceberg storage not executed in CI |
+| Query exporter (SQL, Cypher, SPARQL, DGM_JSON/YAML), sinks | §6.4 | `core/query/dgm/exporters.py`, `planner/_capabilities.py`, `sinks/` | DuckDB SQL is the only emitter; native PostgreSQL, Cypher, SPARQL and DGM_JSON/YAML have none and refuse every query; sinks as in the backend matrix — DuckDB and PostgreSQL supported; Parquet appends, its SCD2 close and merge partial; Delta appends only and refuses SCD2 close and merge; Iceberg partial, its MERGE on merge-on-read tables only; MotherDuck storage not executed in CI |
 | Recommender | §7 | `core/query/dgm/recommender/` | Module present |
 | Question lattice, `Q_valid(𝒜)` enumeration and move graph | §8.11, §12.3, §12.7 | `core/query/dgm/lattice/` | Backs `dgm_what_can_i_answer`; the enumeration equals the §12.3 construction on its checked domain (`CLM-8.11-ENUM`); coverage (theorem part 3) not evidenced |
 | Question algebra, query DAG, CSE, persistent keys | §8.13–§8.14 | `core/query/dgm/algebra.py`, `_dag.py`, `_cse.py`, `planner/_ir_identity.py` | `question_key`, `result_key` and `deps(plan)` implemented (#148); `QuestionAlgebra.minimize` is wrong over UNION ALL (#186); `CLM-8.14-CANON` not evidenced |
@@ -3993,7 +4006,7 @@ Each phase names the sections it implements, the result that shows it is done, a
 - ExecutionBudget and pre-execution gate (§6.3): invariants, zones, rewrite before delivery, SAMPLE and CLARIFY branches.
 - Persistent `question_key` and `result_key` (§8.14).
 - *Done when:* every row of the boundary-case table T1–T20 of §6.3 returns the stated decision.
-- *State:* partial — the gate meets T1–T20 in unit tests and the keys are implemented; the DuckDB SQL emitter is the only one, Rule 12 is refused by the plan IR, Iceberg writes are not executed, and minimisation is wrong over UNION ALL (#186).
+- *State:* partial — the gate meets T1–T20 in unit tests and the keys are implemented; the DuckDB SQL emitter is the only one, Rule 12 is refused by the plan IR, and minimisation is wrong over UNION ALL (#186).
 
 **Phase 8 — Natural language interface (~3 weeks)** · §11
 - Implementation stack: Pydantic-AI (five specialist agents) + LangGraph (state graph with HIL checkpoints).

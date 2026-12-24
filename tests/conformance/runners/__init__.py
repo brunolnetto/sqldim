@@ -84,6 +84,7 @@ def _backends() -> tuple[Backend, ...]:
         sinks.ICEBERG,
         artifact_merge.DUCKDB,
         artifact_merge.POSTGRESQL,
+        artifact_merge.ICEBERG,
     )
 
 

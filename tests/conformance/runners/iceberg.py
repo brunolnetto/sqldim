@@ -15,7 +15,17 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import uuid4
 
+import duckdb
+
 from sqldim.sinks import IcebergSink
+
+
+#: The name the catalog is attached under.
+ALIAS = "sqldim_ice"
+MERGE_ON_READ = (
+    "WITH ('write.update.mode' = 'merge-on-read', "
+    "'write.delete.mode' = 'merge-on-read', 'write.merge.mode' = 'merge-on-read')"
+)
 
 
 def uri() -> str | None:
@@ -49,3 +59,22 @@ def create_table(opened: IcebergSink, name: str, ddl: str) -> None:
     con.execute(f"CREATE TEMP TABLE shape_{name} ({ddl})")
     empty = con.execute(f"SELECT * FROM shape_{name}").to_arrow_table()
     opened._catalog.create_table(f"{opened._namespace}.{name}", schema=empty.schema)
+
+
+@contextmanager
+def schema(con: duckdb.DuckDBPyConnection) -> Iterator[str]:
+    """``<catalog>.<schema>`` for a fresh schema, on a connection that has the
+    catalog attached; it is dropped with its tables."""
+    name = f"{ALIAS}.conf_{uuid4().hex[:16]}"
+    con.execute(f"CREATE SCHEMA {name}")
+    try:
+        yield name
+    finally:
+        tables = con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_catalog || '.' || table_schema = ?",
+            [name],
+        ).fetchall()
+        for (table,) in tables:
+            con.execute(f"DROP TABLE {name}.{table}")
+        con.execute(f"DROP SCHEMA {name}")

@@ -217,6 +217,24 @@ with IcebergSink(
 
 **Dependencies**: `pip install "pyiceberg[hive,s3]" pyarrow`
 
+#### IcebergWriteIdSink
+
+Writes a `PipelineArtifact` run into an Iceberg table, for `ArtifactRuntime(write_id_sinks={SinkTarget.ICEBERG: sink})`. It is not a `SinkAdapter` and needs no `pyiceberg`: DuckDB writes on the attached REST catalog.
+
+```python
+from sqldim.sinks.file.iceberg_write_id import IcebergWriteIdSink
+
+sink = IcebergWriteIdSink("https://catalog.example.com", warehouse="wh", alias="ice", secret="ice_secret")
+sink.attach(con)                                          # the runtime's connection
+catalog = sink.iceberg_catalog(con, "ice.sales.daily")    # what Rule 10 needs to plan
+```
+
+- An append adds the run's rows. A merge replaces the rows of one window. The rows and the `write_id` are one commit: a failed run changes nothing, and a run that was already committed is not repeated.
+- A merge needs a table with `write.update.mode`, `write.delete.mode` and `write.merge.mode` set to `merge-on-read`. Any other table is refused, also one where a mode is not set.
+- If another writer changes the table during the run, the catalog refuses the commit and the run fails. Plan it again.
+- Each run leaves a small table property, `sqldim.write_id.<id>`. The sink never removes one; you can, once the run's `succeeded` transition is stored.
+- `committed()` opens a connection of its own. If the secret is not persistent, pass `connect=` with a function that creates it.
+
 **Important**: For SCD-heavy workloads on large tables, prefer DuckDB or PostgreSQL sinks, where mutations are SQL-native (Delta is APPEND only). Use Iceberg when you need its catalog/time-travel features and your dimension tables fit within the `max_python_rows` limit.
 
 ---
