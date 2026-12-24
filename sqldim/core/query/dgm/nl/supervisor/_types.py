@@ -374,6 +374,7 @@ class SupervisorState(BaseModel):
     route: str | None = None
     rejection: ToolCallResult | None = None
     clarifications: dict[str, list[str]] = Field(default_factory=dict)
+    readings_asked: dict[str, str] = Field(default_factory=dict)  # why, by call id
     abort_diagnostic: dict[str, Any] | None = None
     planning_error: ToolError | None = None
     outcome: Outcome | None = None

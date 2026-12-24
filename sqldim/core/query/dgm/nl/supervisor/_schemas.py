@@ -140,17 +140,20 @@ class RetrieveRelatedArgs(BaseModel):
 
 
 class OtherReadings(BaseModel):
-    """What the question could also mean; none of it was run (§12.2).
+    """What the question could also mean (§12.2).
 
     ``descriptions`` are the other options of the page the answer came from,
     and ``total`` counts every reading, the one taken included.  ``complete``
-    is false when more may exist than were counted.
+    is false when more may exist than were counted.  ``agree`` says that all of
+    them were run and gave this answer; ``None`` when there was one reading, or
+    when the tool does not say.
     """
 
     descriptions: list[str]
     total: int
     complete: bool
     ranking_discarded: bool
+    agree: bool | None = None
 
 
 class NLTurnResult(BaseModel):

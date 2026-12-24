@@ -219,7 +219,8 @@ class LatticeQuestionSpace:
         """The questions that use the whole *grounding*, best first.
 
         Not ``complete`` when the types are joined by more routes than
-        :data:`MAX_JOINS`, or by more than were looked at.
+        :data:`MAX_JOINS`, by more than were looked at, or by one whose question
+        is valid and cannot be run.
         """
         req = self._request(grounding)
         space = self._space(req.types)
@@ -239,7 +240,7 @@ class LatticeQuestionSpace:
         ordered = sorted(shaped, key=lambda item: item[:2])
         return Listing(
             (replace(q, rank=rank) for rank, (_, _, q) in enumerate(ordered)),
-            complete=every,
+            complete=every and all(map(_breaks_a_rule, refused)),
         )
 
     def _over(self, ctx: JoinCtx, req: _Request) -> Iterator[ProposedQuestion]:
@@ -501,6 +502,10 @@ def _no_anchor_set(types: Sequence[str], problems: Sequence[str]) -> NoCandidate
     return NoCandidates(text, Refusal.UNSUPPORTED)
 
 
+def _breaks_a_rule(refused: UnsupportedConstruct | NoCandidates) -> bool:
+    return getattr(refused, "cause", None) is Refusal.REJECTED
+
+
 def _no_question(
     types: Sequence[str], refused: Sequence[UnsupportedConstruct | NoCandidates]
 ) -> NoCandidates:
@@ -508,7 +513,7 @@ def _no_question(
     why = "; ".join(dict.fromkeys(map(str, refused)))
     text = f"no question over {', '.join(types)}: "
     text += why or "the anchors have no simple path"
-    broken = [e for e in refused if getattr(e, "cause", None) is Refusal.REJECTED]
+    broken = [e for e in refused if _breaks_a_rule(e)]
     if not broken or len(broken) < len(refused):
         return NoCandidates(text, Refusal.UNSUPPORTED)
     return NoCandidates(text, Refusal.REJECTED, getattr(broken[0], "rule", None))

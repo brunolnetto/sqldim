@@ -187,8 +187,8 @@ uses it. The gaps G1 to G8 are those of the audit.
 | the other readings | `OtherReadings.descriptions`, `OtherReadings.total`, `OtherReadings.complete` | reuse |  |
 | the order | `CandidateRankingResult.order` | reuse |  |
 | the user's choice | `Selection.candidate_id` | reuse |  |
-| whether answers agree | — | implementation gap | the comparison of the readings (G1b) |
-| `clarification` | `OptionSet.items`, `ToolErrorKind.NEEDS_CLARIFICATION` | partial | the options are there; what is asked, and why, are not (G1b, G7) |
+| whether answers agree | `OtherReadings.agree` | reuse |  |
+| `clarification` | `OptionSet.items`, `AskReason.ANSWERS_DIFFER` | partial | a missing parameter and an unknown word are errors, not questions (G7) |
 
 <!-- END GENERATED -->
 
@@ -200,13 +200,13 @@ uses it. The gaps G1 to G8 are those of the audit.
 | `rejected` | cause `REJECTED`, with the rule when the code can name it |
 | `unsupported` | cause `UNSUPPORTED` |
 | `underspecified` | cause `UNDERSPECIFIED`, only when two roles of one type are not told apart (G7) |
-| `ambiguous` | no outcome. Without a user the first reading runs (G1b) |
+| `ambiguous` | with a user, the options. Without one, `NEEDS_CLARIFICATION` with `reason`, `about` and `options` |
 | `inconclusive` | a typed error: `TIMEOUT` or `TOOL_FAILURE` |
 
 ### New types
 
-The contract needs three additions. Nothing else is justified. The first and the
-second exist now, as `FunctionMention` and `Refusal`:
+The contract needs three additions. Nothing else is justified. All three
+exist now, as `FunctionMention`, `Refusal` and `AskReason`:
 
 | Addition | Why the types before it were not enough |
 |---|---|
@@ -222,7 +222,7 @@ A type for “reading” is not needed: `QueryCandidate` gains the fields that i
    of an invalid function. Before this, every question about a measure had about
    four readings.
 2. **G5**, done: the cause of a refusal, as data.
-3. **G1b**: the comparison, and the question back.
+3. **G1b**, done: the comparison, and the question back.
 4. **G7**: the answer to a question back continues the same question.
 
 Can be tested now, without a change: that no invalid query is offered, that nothing
@@ -236,4 +236,8 @@ readings are disclosed.
   the reading says.
 - A reading that nobody proposed cannot be compared. Agreement covers the readings
   that were found.
+- A question back names one part in `about`. When the readings differ in more
+  than one, the caller still has to find the words that settle the others (G7).
+- The supervisor may plan again after a question back, and its planner may pick a
+  reading. The reply shows the question back all the same.
 - No run with a real language model supports this page yet.

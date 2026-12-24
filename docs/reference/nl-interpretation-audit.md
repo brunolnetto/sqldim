@@ -15,13 +15,14 @@ The words *reading*, *admissible*, *sufficient*, *material* and the outcomes
 
 ## Closed since
 
-The diagnosis below is kept as it was written. Seven gaps were closed after it
+The diagnosis below is kept as it was written. Eight gaps were closed after it
 (#216), so the text of those findings no longer describes the code. The tests
 they name now show the new behaviour.
 
 | Gap | What happens now |
 |---|---|
-| **G1a** | The result of `dgm_query` has `readings`: the other options of the page, how many readings there are, and whether the ranking was discarded. The first option still runs. |
+| **G1a** | The result of `dgm_query` has `readings`: the other options of the page, how many readings there are, and whether the ranking was discarded. |
+| **G1b** | Without a user, every reading runs within the budget of the call. Equal answers are an answer. If they differ, or cannot be compared, the call asks: `reason`, `about` and the readings as `options`. No rank picks one. |
 | **G2** | The entity agent quotes the words of a function, and code checks them: “average” gives an average or no answer. Without a user, an additive measure with no stated function is summed, and `assumed` says so. The words that changed nothing are listed in `unused_words`, and shown to a user with the options. |
 | **G3** | A function that the measure does not admit is refused with its rule. No other function answers in its place. |
 | **G4** | A filter value that the user did not write is listed in `unstated_values`. The reply names it, and shows the text that was asked. The query still runs. |
@@ -29,7 +30,7 @@ they name now show the new behaviour.
 | **G6** | The options of a clarification are shown to the planner, and to the user unless the question is answered. |
 | **G8** | When routes were left out, the last page and `dgm_query` say that others may exist. |
 
-G1b and G7 are open. The
+G7 is open. The
 [interpretation contract](nl-interpretation-contract.md) says what each must do.
 
 ## Decision
@@ -160,7 +161,7 @@ describe the demo well. Production differs on each of them.
 | **1. With nothing resolved, all tables are used** | **Confirmed.** `nl/_node_impls.py:_candidate_generation_node` takes every table, also when the agent reported an unresolved term. A question about the weather is answered. `TestDemo::test_nothing_resolved_means_every_table`, `TestDemo::test_an_unresolved_term_is_dropped` | **Refuted.** `runtime/_recommender.py:_grounding` and `top_k_candidates` refuse, and no statement runs. One unresolved term stops the whole question. `TestGrounding::test_nothing_resolved_proposes_nothing`, `TestGrounding::test_one_unresolved_term_stops_the_question` |
 | **2. Candidates are generic `SELECT … FROM table` texts** | **Confirmed.** Same function. A question about customers is answered from the first table in the alphabet. `TestDemo::test_the_first_table_answers_a_question_about_another` | **Refuted.** `runtime/_lattice_space.py:LatticeQuestionSpace` proposes members of `Q_valid`, with measure, keys, filter and route in words. `TestGrounding::test_a_candidate_is_a_question_of_the_model` |
 | **3. `band_coverage` and `cost_estimate` pass for proof of validity** | **Confirmed as meaningless, corrected as a risk.** The bands are always `["B1"]` and the cost is the number of columns. Nothing reads them as proof. `TestDemo::test_bands_and_cost_are_made_up` | **Corrected.** Both are computed from the plan. The cost feeds the gate; it would also order options of equal rank, but both question spaces give every option its own rank. No decision reads the bands. Neither says anything about intent: two readings with different answers have the same values. `TestGrounding::test_bands_and_cost_do_not_tell_readings_apart` |
-| **4. The first candidate is confirmed automatically** | **Confirmed, and worse with a model.** `_confirmation_loop_node` always picks option 0. With a model, another agent then writes the SQL without reading the option. `TestDemo::test_the_first_table_answers_a_question_about_another`, `TestDemo::test_with_a_model_the_confirmed_candidate_is_not_what_runs` | **Refuted with a user, confirmed without one.** Interactively nothing runs before a pick (`tests/query/test_nl_pipeline.py::TestConfirmation::test_nothing_runs_before_the_user_picks`, `TestSeveralReadings::test_the_user_is_asked_in_every_case`). `dgm_query` takes the first (`_tools_query.py:_take_first`), as §12.2 declares: `TestSeveralReadings::test_different_answers_are_still_a_success` |
+| **4. The first candidate is confirmed automatically** | **Confirmed, and worse with a model.** `_confirmation_loop_node` always picks option 0. With a model, another agent then writes the SQL without reading the option. `TestDemo::test_the_first_table_answers_a_question_about_another`, `TestDemo::test_with_a_model_the_confirmed_candidate_is_not_what_runs` | **Refuted with a user, confirmed without one.** Interactively nothing runs before a pick (`tests/query/test_nl_pipeline.py::TestConfirmation::test_nothing_runs_before_the_user_picks`, `TestSeveralReadings::test_the_user_is_asked_in_every_case`). `dgm_query` takes the first (`_tools_query.py:_compared`), as §12.2 declares: `TestSeveralReadings::test_different_answers_are_asked_back` |
 | **5. Clarification is generic and names no missing parameter** | **Confirmed.** `_clarification_node` lists the gate's options about cost, or says only “the question needs clarification”. `TestDemo::test_the_clarification_names_nothing` | **Corrected.** `CLARIFY` concerns cost only, and its options are concrete. An unresolved term is named, but ends the turn. No contract names a missing parameter. `tests/query/test_nl_pipeline.py::TestDelivery::test_clarify_offers_refinements_and_gates_the_choice`, `TestQuestionsBack::test_an_unresolved_term_ends_the_turn` |
 | **6. The demo graph passes for production** | **Refuted.** It is never chosen by the code, and its results are marked. `tests/query/test_nl_fail_closed.py::TestNotBuiltOutsideDemo::test_no_selection_no_graph`, `tests/query/test_nl_fail_closed.py::TestDemoStates::test_every_state_is_marked_demo` | **Refuted.** `sqldim nl ask --dataset` and `dgm_query` run the production graph; without a model they are unavailable. `tests/cli/test_ask_command.py::TestFailClosedWithoutDemo::test_cli_without_demo_never_runs_the_demo`, `tests/supervisor/test_query_tool.py::TestRegistration::test_without_a_model_it_stays_unavailable` |
 
@@ -180,22 +181,22 @@ answers.
 
 `dgm_query` runs the first option and returns `SUCCEEDED`. Its readings give
 “North 20, South 100” or “North 120”, and only one of them is run
-(`TestSeveralReadings::test_different_answers_are_still_a_success`).
+(`TestSeveralReadings::test_different_answers_are_asked_back`).
 
 - The other options are named, but only as text inside `explanation`.
   `NLTurnResult` has no field for them, so no later step can act on them.
 - Only the options of the first page are named. Here there are eight; five are
   on the page and three are never mentioned
-  (`TestSeveralReadings::test_the_readings_after_the_first_page_are_counted`).
+  (`TestSeveralReadings::test_the_readings_after_the_first_page_count_too`).
 - If the two readings give the same answer, the output is worded the same. It
   never says whether the ambiguity is material
-  (`TestSeveralReadings::test_equal_answers_look_the_same_as_different_ones`).
+  (`TestSeveralReadings::test_equal_answers_are_an_answer`).
 - The order comes from the ranking agent. Its confidence is discarded: a
   confidence of 0 for every option changes nothing
-  (`TestSeveralReadings::test_no_confidence_stops_an_answer`). If its reply is
+  (`TestSeveralReadings::test_a_rank_selects_nothing`). If its reply is
   not a permutation, the order of the code is used without notice, and that
   order puts the total first: “average revenue” is answered with a sum
-  (`TestSeveralReadings::test_a_discarded_ranking_is_reported`).
+  (`TestSeveralReadings::test_a_rank_selects_nothing`).
 
 This is what §12.2 of the specification declares, so the code is not at fault.
 The specification and the policy of #213 (a rank never authorises an execution)
@@ -296,7 +297,7 @@ with their sales” is offered counts only, with no grouping and no comment
 - At most eight routes between the node types are offered (`MAX_JOINS`). With
   nine, the ninth is missing, and the user is told “There are no more options
   for this question.”
-  (`TestSeveralReadings::test_routes_beyond_the_limit_are_left_out`).
+  (`TestSeveralReadings::test_a_reading_that_is_not_listed_is_not_compared`).
 - A value that the data does not hold gives a NULL sum, without a remark
   (`TestWords::test_a_value_the_data_lacks_is_not_reported`). By the protocol
   this is a correct answer, and ADR 0015 accepts it. It is listed because a
@@ -336,13 +337,13 @@ The audit also looked for failures it did not find.
 | A candidate points to the words behind it | `ValueMention.words` for values; `node_aliases`, unchecked; nothing for properties | `TestWords::test_a_term_that_is_not_in_the_question_is_accepted` | partial |
 | Every word of the question is accounted for | none | `TestWords::test_words_that_no_agent_reports_are_disclosed` | absent |
 | Rank is kept apart from validity | the agent only reorders valid options | `tests/query/test_nl_pipeline.py::TestConfirmation::test_ranking_cannot_add_or_drop_a_candidate` | reusable |
-| Rank is kept apart from intent | the user picks; `dgm_query` picks the first | `TestSeveralReadings::test_different_answers_are_still_a_success` | partial: only with a user |
+| Rank is kept apart from intent | the user picks; `dgm_query` picks the first | `TestSeveralReadings::test_different_answers_are_asked_back` | partial: only with a user |
 | Rank is kept apart from sufficiency | whole grounding or nothing, `_lattice_space.py:_request` | `tests/query/test_lattice_space.py::TestQuestions::test_every_question_uses_the_whole_grounding` | reusable |
 | No candidate: nothing runs | `runtime/_recommender.py:top_k_candidates` | `TestGrounding::test_nothing_resolved_proposes_nothing` | reusable |
 | Several candidates, with a user | `nl/pipeline/_nodes.py:confirmation_loop` | `TestSeveralReadings::test_the_user_is_asked_in_every_case` | reusable |
-| Several candidates, without a user | `nl/supervisor/_tools_query.py:_take_first` | `TestSeveralReadings::test_the_readings_after_the_first_page_are_counted` | partial: disclosed in text, first page only |
+| Several candidates, without a user | `nl/supervisor/_tools_query.py:_compared` | `TestSeveralReadings::test_the_readings_after_the_first_page_count_too` | partial: disclosed in text, first page only |
 | Ambiguity is detected | several options may exist; nothing names the kind or the difference | `TestSeveralReadings::test_an_open_grain_or_measure_is_not_asked_about` | absent |
-| Material and immaterial ambiguity are told apart | none; only equal plans are merged | `TestSeveralReadings::test_equal_answers_look_the_same_as_different_ones` | absent |
+| Material and immaterial ambiguity are told apart | none; only equal plans are merged | `TestSeveralReadings::test_equal_answers_are_an_answer` | absent |
 | A missing parameter is named | `Neighbour.needs`, only in `dgm_explore_from` | `tests/supervisor/test_explore_tool.py::TestSuggestions::test_no_value_is_supplied_for_a_new_filter` | partial: not for a question |
 | Defaults are authorised and disclosed | budget substitutions only; “no filter” is stated | `TestWords::test_the_default_budget_allows_no_substitution` | partial: no defaults for a parameter |
 | Numbers that are missing are filled in | the demo's keyword rules | `TestDemo::test_missing_numbers_are_filled_in_silence` | demo-only, and not wanted |

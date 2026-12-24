@@ -482,6 +482,10 @@ def _execute_node(
             if event.rejection is not None and event.rejection.offered:
                 offered = {event.rejection.call_id: event.rejection.offered}
                 update["clarifications"] = {**state.clarifications, **offered}
+                update["readings_asked"] = {
+                    **state.readings_asked,
+                    **_readings_asked(event.rejection),
+                }
         if event.route == "abort":
             update["outcome"] = event.outcome
             update["abort_diagnostic"] = event.diagnostic
@@ -511,13 +515,30 @@ def _missing_entry(state: SupervisorState, s: ToolCallRequest) -> dict[str, Any]
     }
 
 
+def _readings_asked(rejection: ToolCallResult) -> dict[str, str]:
+    """Why a call asked which reading is meant; empty for any other rejection."""
+    error = rejection.error
+    if error is None or "reason" not in error.context:
+        return {}
+    return {rejection.call_id: error.message}
+
+
 def _clarification_lines(state: SupervisorState, outcome: Outcome) -> list[str]:
-    """The cheaper forms the gate offered, unless the question was answered."""
-    if outcome is Outcome.COMPLETE:
-        return []
+    """What the calls asked back.
+
+    The cheaper forms the gate offered are left out once the question was
+    answered.  The readings are not: a later plan may have picked one of them,
+    and the user did not (D58).
+    """
     lines = []
     for call_id, options in state.clarifications.items():
-        lines.append(f"{call_id} was too expensive as asked. You can ask instead:")
+        why = state.readings_asked.get(call_id)
+        if why is not None:
+            lines.append(f"{call_id} was not answered as asked: {why}. The readings:")
+        elif outcome is not Outcome.COMPLETE:
+            lines.append(f"{call_id} was too expensive as asked. You can ask instead:")
+        else:
+            continue
         lines += [f"  - {text}" for text in options]
     return lines
 

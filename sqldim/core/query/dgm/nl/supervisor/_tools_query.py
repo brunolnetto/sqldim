@@ -4,8 +4,10 @@
 runs, on the dataset ``ctx.data`` opens, under the call's child budget.  There
 is no user to show the options to, so (§12.2):
 
-* the top-ranked candidate is taken, and ``readings`` says what else the
-  question could mean;
+* every reading of the question runs (:mod:`._compare`).  If the answers are
+  equal, that is the answer, and ``readings`` says what else the question could
+  mean.  If not, or if one cannot be compared, the call is REJECTED with
+  ``NEEDS_CLARIFICATION`` and carries the readings (D58);
 * a filter value that the user did not write is disclosed (``unstated_values``);
 * an additive measure with no stated function is summed, and ``assumed`` says so
   (D58);
@@ -20,6 +22,8 @@ rows, or none after execution  SUCCEEDED
 an accepted ``ASYNC`` job      SUCCEEDED with ``job`` and no ``rows``
 gate ``REJECT``                REJECTED, ``BUDGET_REJECTED``
 gate ``CLARIFY``               REJECTED, ``NEEDS_CLARIFICATION``
+readings that do not agree     REJECTED, ``NEEDS_CLARIFICATION`` with ``reason``,
+                               ``about`` and ``options``
 no question fits the text      FAILED, ``INVALID_ARGUMENTS`` with ``unresolved``,
                                ``cause`` and ``rule`` (:class:`Refusal`)
 valid, and not runnable here   FAILED, ``UNSUPPORTED``
@@ -41,7 +45,16 @@ from typing import Any
 from langchain_core.runnables.config import var_child_runnable_config
 
 from sqldim.core.query.dgm.nl.pipeline import NLInterfaceState, TurnOutcome
+from sqldim.core.query.dgm.nl.pipeline._schemas import QueryCandidate
 from sqldim.core.query.dgm.nl.pipeline._words import unused_words
+from sqldim.core.query.dgm.nl.supervisor._compare import (
+    AskReason,
+    Table,
+    ask_back,
+    run_readings,
+    same_answer,
+    table,
+)
 from sqldim.core.query.dgm.nl.supervisor._declared_model import declared_model
 from sqldim.core.query.dgm.nl.supervisor._schemas import NLTurnResult, OtherReadings
 from sqldim.core.query.dgm.nl.supervisor._tool_call import (
@@ -89,21 +102,52 @@ def _local_session(*args: Any, **kwargs: Any) -> AbstractContextManager[Any]:
 # ---------------------------------------------------------------------------
 
 
+_ANSWERS = (TurnOutcome.ANSWERED, TurnOutcome.EMPTY, TurnOutcome.QUEUED)
 _NONE = OtherReadings(descriptions=[], total=1, complete=True, ranking_discarded=False)
 
 
-async def _take_first(session: Any, utterance: str) -> tuple[Any, OtherReadings]:
-    """The turn with its first option picked: how it stands, the other options."""
+def _check_agreement(
+    end: Any, readings: list[QueryCandidate], others: list[Table]
+) -> None:
+    """The first reading, which the turn itself ran, against the others."""
+    if not isinstance(end, NLInterfaceState) or end.final_result is None:
+        raise ask_back(AskReason.NOT_COMPARED, readings)
+    if end.final_result.warning:  # an approximation is no evidence of equality
+        raise ask_back(AskReason.NOT_COMPARED, readings)
+    first = readings[0].point
+    assert first is not None
+    if not same_answer(table(first, end.final_result), others[0]):
+        raise ask_back(AskReason.ANSWERS_DIFFER, readings)
+
+
+def _answered(end: Any) -> bool:
+    return not isinstance(end, NLInterfaceState) or end.outcome in _ANSWERS
+
+
+async def _compared(session: Any, utterance: str) -> tuple[Any, OtherReadings]:
+    """The turn, if every reading of the question gives its answer.
+
+    The others run first, so the language model explains a result only when
+    they already agree with each other.
+    """
     shown = await session.ask(utterance, use_defaults=True)
     if isinstance(shown, NLInterfaceState):
         return shown, _NONE
+    readings = await session.readings()
+    if not shown["complete"]:
+        raise ask_back(AskReason.NOT_COMPARED, readings)
+    several = len(readings) > 1
+    equal = await run_readings(session.runtime, readings) if several else []
     first, *others = shown["options"]
     end = await session.answer(
         action="select",
         option_set_version=shown["option_set_version"],
         candidate_id=first["candidate_id"],
     )
+    if several and _answered(end):
+        _check_agreement(end, readings, equal)
     return end, OtherReadings(
+        agree=True if several else None,
         descriptions=[o["description"] for o in others],
         total=shown["total"] or len(shown["options"]),
         complete=shown["complete"],
@@ -122,11 +166,8 @@ def _said(r: OtherReadings) -> list[str]:
     if r.descriptions:
         unnamed = r.total - 1 - len(r.descriptions)
         more = f"; and {unnamed} more" if unnamed > 0 else ""
-        parts.append(f"Other readings, not run: {'; '.join(r.descriptions)}{more}.")
-    if not r.complete:
-        parts.append("Not every route between these records was considered.")
-    if r.ranking_discarded:
-        parts.append("The readings could not be ranked; the first one was taken.")
+        named = "; ".join(r.descriptions)
+        parts.append(f"Other readings, with the same answer today: {named}{more}.")
     return parts
 
 
@@ -249,7 +290,7 @@ def _contract(
             decision=BudgetDecisionKind.CLARIFY,
             options=end["options"],
         )
-    if end.outcome in (TurnOutcome.ANSWERED, TurnOutcome.EMPTY, TurnOutcome.QUEUED):
+    if end.outcome in _ANSWERS:
         return _answer(end, readings, user_text)
     raise _turn_failure(end)
 
@@ -318,12 +359,12 @@ class ContractQueryTool(BaseTool):
         )
         async with Opened(manager) as session:
             try:
-                return await _take_first(session, args["utterance"])
+                return await _compared(session, args["utterance"])
             finally:
                 progress.cost = session.observed_cost()
 
     def explain(self, arguments: dict[str, Any]) -> str:
         return (
             f"{NAME}: answers {arguments.get('utterance')!r} on dataset "
-            f"{arguments.get('dataset')!r}, taking the top-ranked reading"
+            f"{arguments.get('dataset')!r}, if all its readings agree"
         )

@@ -154,6 +154,11 @@ def grounded(*refs: str, us: str = "") -> dict[str, Any]:
         "values": values,
         "unresolved": [],
         "node_aliases": {t: f"t_{t.lower()}" for t in refs if "." not in t},
+        "functions": [
+            {"fn": "COUNT", "alias": f"t_{t.lower()}", "prop": None, "words": t}
+            for t in refs
+            if t in ("Sale", "Refund", "Visit")
+        ],
     }
 
 
@@ -398,7 +403,10 @@ def planning() -> FunctionModel:
             {
                 "call_id": c,
                 "tool_name": "dgm_query",
-                "arguments": {"dataset": "shop", "utterance": f"{c} by customer"},
+                "arguments": {
+                    "dataset": "shop",
+                    "utterance": f"{c} Refund by customer",
+                },
                 "budget_fraction": 0.4,
             }
             for c in refs

@@ -1,6 +1,6 @@
 # ADR 0024 — Without a user, readings are compared before one is an answer
 
-- **Status:** Accepted, not implemented yet
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Issue:** #215
 - **Spec sections:** §11.6, §12.2, §10.4 (D58)
@@ -32,4 +32,4 @@ The details are in `docs/reference/nl-interpretation-contract.md`.
 - One question can run several queries. The budget is checked on their sum before the first one runs.
 - Fewer questions are answered at once. How many depends on how often real questions are ambiguous, which is not known yet.
 - The aggregate function must have a place in the contract first (gap G2). Without it almost every question about a measure would be ambiguous.
-- Until this is implemented, `dgm_query` still runs the first reading and discloses the others (#216).
+- The planner of the supervisor may ask again in other words after a question back, and so pick a reading. The reply then still shows the question back, its readings and the words that were asked.

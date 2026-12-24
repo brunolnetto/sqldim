@@ -83,7 +83,7 @@ what is missing and which supervisor tools are available.
 |---|---|---|
 | `nl ask "<q>" --dataset DS` | the §11.10 pipeline | the heuristic NL graph |
 | `nl ask "<q>" --source medallion` or `observatory` | reports `NOT_IMPLEMENTED`: these sources declare no DGM model | the heuristic NL graph |
-| `nl ask "<q>" --mode supervisor` | with a model, the supervisor plans over the available contract tools; `dgm_query` runs the top-ranked option and names the others | keyword planner and the demo `dgm_query` |
+| `nl ask "<q>" --mode supervisor` | with a model, the supervisor plans over the available contract tools; `dgm_query` answers if every reading of the question gives the same answer, and asks which one is meant if not | keyword planner and the demo `dgm_query` |
 | `nl chat` | as `--mode supervisor`, interactively | as `--mode supervisor`, interactively |
 | `nl showtime` | — (always demo) | guided walkthrough of curated questions |
 | `nl evals run`, `nl evals drift` | — (always demo) | eval suites over the heuristic NL graph; the scores are not conformance evidence |

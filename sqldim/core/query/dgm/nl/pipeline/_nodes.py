@@ -218,7 +218,7 @@ def _no_more(options: OptionSet) -> str:
         return "There are no more options for this question."
     return (
         "There are no more options to show. Only the shortest routes between "
-        "these records were considered, and others may exist."
+        "these records that can be run are listed, and others may exist."
     )
 
 

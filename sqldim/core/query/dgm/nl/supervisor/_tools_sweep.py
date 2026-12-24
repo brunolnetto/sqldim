@@ -19,9 +19,7 @@ is applied: a sweep compares exact answers to one question.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
 from typing import Any
 
 from sqldim.core.query.dgm.nl.pipeline import (
@@ -34,6 +32,12 @@ from sqldim.core.query.dgm.nl.supervisor._declared_model import declared_model
 from sqldim.core.query.dgm.nl.supervisor._schemas import (
     SensitivitySweepOutput,
     SweepPoint,
+)
+from sqldim.core.query.dgm.nl.supervisor._several import (
+    Planned,
+    gate_together,
+    plans,
+    total_plan,
 )
 from sqldim.core.query.dgm.nl.supervisor._tool_call import (
     Answered,
@@ -62,8 +66,8 @@ from sqldim.core.query.dgm.nl.supervisor._types import (
 )
 from sqldim.core.query.dgm.planner._canon import canonical_hash
 from sqldim.core.query.dgm.planner._gate import BudgetDecision, BudgetDecisionKind
-from sqldim.core.query.dgm.planner._targets import CostEstimate, ExportPlan
-from sqldim.core.query.dgm.runtime import InvalidValue, PlanRef
+from sqldim.core.query.dgm.planner._targets import CostEstimate
+from sqldim.core.query.dgm.runtime import InvalidValue
 
 __all__ = ["SensitivitySweepTool"]
 
@@ -87,13 +91,6 @@ def _check_parameter(source: Answered, parameter: str) -> None:
 # ---------------------------------------------------------------------------
 # Plans and cost
 # ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class _Planned:
-    value: Any
-    ref: PlanRef
-    plan: ExportPlan
 
 
 def _specs(
@@ -123,42 +120,10 @@ def _specs(
     return specs
 
 
-async def _plans(
-    rt: DGMRuntime, specs: Sequence[Mapping[str, object]], values: Sequence[Any]
-) -> list[_Planned]:
-    dag, out = rt.query_dag, []
-    for value, spec in zip(values, specs, strict=True):
-        ref = PlanRef(dag.question_key(dag.make_from_spec(spec)))
-        out.append(_Planned(value, ref, dag.plan_for(ref)))
-        await asyncio.sleep(0)  # a cancelled call stops here too
-    return out
-
-
-def _sum(parts: Sequence[int | None]) -> int | None:
-    """The sum; unknown if a part is."""
-    known = [p for p in parts if p is not None]
-    return sum(known) if len(known) == len(parts) else None
-
-
-def _total(points: Sequence[_Planned]) -> ExportPlan:
-    """The first plan with the cost and the rows of all of them."""
-    costs = [p.plan.cost_estimate for p in points]
-    cpu = _sum([None if c is None else c.cpu_ops for c in costs])
-    io = _sum([None if c is None else c.io_ops for c in costs])
-    cost = None
-    if cpu is not None and io is not None:
-        cost = CostEstimate(cpu_ops=cpu, io_ops=io)
-    return replace(
-        points[0].plan,
-        cost_estimate=cost,
-        estimated_rows=_sum([p.plan.estimated_rows for p in points]),
-    )
-
-
-def _admit(rt: DGMRuntime, points: Sequence[_Planned]) -> BudgetDecision:
+def _admit(rt: DGMRuntime, points: Sequence[Planned]) -> BudgetDecision:
     """The gate's one decision, on the total cost; anything but a run is refused."""
-    total = _total(points)
-    decision = rt.gate.gate(total, replace(rt.budget, substitutions=frozenset()))
+    total = total_plan(points)
+    decision = gate_together(rt, total)
     if decision.kind in (BudgetDecisionKind.REJECT, BudgetDecisionKind.CLARIFY):
         cost, limit = total.cost_estimate, rt.budget.max_estimated_cost
         raise CallFailed(
@@ -180,7 +145,7 @@ def _admit(rt: DGMRuntime, points: Sequence[_Planned]) -> BudgetDecision:
 
 
 async def _job(
-    rt: DGMRuntime, p: _Planned, d: BudgetDecisionModel, submission: str
+    rt: DGMRuntime, p: Planned, d: BudgetDecisionModel, submission: str
 ) -> dict[str, Any]:
     ticket = await rt.executor.submit(
         plan=p.plan,
@@ -194,7 +159,7 @@ async def _job(
 
 
 async def _run(
-    rt: DGMRuntime, p: _Planned, d: BudgetDecisionModel, submission: str
+    rt: DGMRuntime, value: Any, p: Planned, d: BudgetDecisionModel, submission: str
 ) -> SweepPoint:
     rows = job = None
     if d.type is BudgetDecisionKind.ASYNC:
@@ -202,7 +167,7 @@ async def _run(
     else:
         rows = row_dicts(await run_plan(rt.executor, p.plan, d, lambda _chunk: None))
     key = p.ref.question_key
-    return SweepPoint(value=p.value, question_key=key, rows=rows, job=job)
+    return SweepPoint(value=value, question_key=key, rows=rows, job=job)
 
 
 # ---------------------------------------------------------------------------
@@ -249,19 +214,17 @@ class SensitivitySweepTool(BaseTool):
         )
         async with Opened(manager) as opened:
             rt, values = opened.runtime, args["values"]
-            points = await _plans(
-                rt, _specs(rt, source, args["parameter"], values), values
-            )
+            points = await plans(rt, _specs(rt, source, args["parameter"], values))
             decision = BudgetDecisionModel.of(_admit(rt, points))
             done: list[SweepPoint] = []
             try:
-                for i, p in enumerate(points):
+                for i, (value, p) in enumerate(zip(values, points, strict=True)):
                     progress.context = {
                         "completed": [d.model_dump() for d in done],
-                        "stopped_at": p.value,
+                        "stopped_at": value,
                     }
                     submission = canonical_hash("sweep", request.idempotency_key, i)
-                    done.append(await _run(rt, p, decision, submission))
+                    done.append(await _run(rt, value, p, decision, submission))
             finally:
                 progress.cost = opened.observed_cost()
         output = SensitivitySweepOutput(
