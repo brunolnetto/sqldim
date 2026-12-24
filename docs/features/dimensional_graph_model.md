@@ -616,7 +616,7 @@ The registry decides which tools run. A tool without an implementation is
 registered `available = False` and returns `NOT_IMPLEMENTED` without running.
 The [capability page](../reference/capabilities.md) lists, per deployment
 configuration, which of the nine tools are available. With every component
-configured, only `dgm_explore_from` is still unavailable.
+configured, these are still unavailable: `dgm_explore_from`.
 
 `dgm_query` needs a language model and a dataset that declares a DGM model.
 Nobody is there to pick an option, so it runs the top-ranked one and its
