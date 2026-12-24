@@ -34,6 +34,8 @@ RETIRED = {
     r"complete typed query algebra": "the algebra has refused constructs "
     "(dgm-backend-matrix.md)",
     r"like Claude Code": "the NL REPL is a demonstration (D47)",
+    r"`sqldim nl` is a demonstration": "`nl ask --dataset` runs the §11.10 "
+    "pipeline (#143)",
     r"`bigdata`": "there is no bigdata command",
     r"billions of rows": "no benchmark states a row count",
     r"Vectorized Path": "DimensionalLoader takes a list of dicts; it never "

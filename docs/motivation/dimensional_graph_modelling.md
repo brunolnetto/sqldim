@@ -3909,7 +3909,7 @@ Each architectural component of this specification, the section that defines it,
 | Question lattice, `Q_valid(𝒜)` enumeration and move graph | §8.11, §12.3, §12.7 | `core/query/dgm/lattice/` | Backs `dgm_what_can_i_answer`; the enumeration equals the §12.3 construction on its checked domain (`CLM-8.11-ENUM`); coverage (theorem part 3) not evidenced |
 | Question algebra, query DAG, CSE, persistent keys | §8.13–§8.14 | `core/query/dgm/algebra.py`, `_dag.py`, `_cse.py`, `planner/_ir_identity.py` | `question_key`, `result_key` and `deps(plan)` implemented (#148); `QuestionAlgebra.minimize` is wrong over UNION ALL (#186); `CLM-8.14-CANON` not evidenced |
 | Parameter space Π(q) | §8.15 | `core/query/dgm/parameters.py` | Module present; `CLM-8.15-PARAM` not evidenced |
-| Natural language interface | §11 | `core/query/dgm/nl/` | Demo only (D47): the §11.10 pipeline is missing (#143) |
+| Natural language interface | §11 | `core/query/dgm/nl/` | `nl/pipeline/`: the fourteen components of §11.10, with recovery (D50) and followed `ASYNC` jobs (D51), behind `sqldim nl ask --dataset` and `dgm_query`; time patterns and windows, composed questions, `SAMPLE` and the grounding report of §12.8 are refused. The heuristic graph remains only for demo mode (D47) |
 | Supervisor agent | §12 | `core/query/dgm/nl/supervisor/` | Contracts, bounded concurrency and authorization implemented (#129, #130, #142); `dgm_what_can_i_answer`, `dgm_validate_invariant` and `dgm_map_analytical_space` available, `dgm_query`, `dgm_sensitivity_sweep`, `dgm_correlate` and `dgm_explore_from` with a language model, `dgm_store_finding` and `dgm_retrieve_related` with a knowledge base (and, for the second, a move graph) |
 
 ### 9.2  Implementation roadmap
