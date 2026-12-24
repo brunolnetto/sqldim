@@ -73,7 +73,13 @@ class MapAnalyticalSpaceArgs(BaseModel):
 class CorrelateArgs(BaseModel):
     left: str = Field(min_length=1, description="call_id of a dgm_query step")
     right: str = Field(min_length=1, description="call_id of a dgm_query step")
-    keys: list[str] = Field(min_length=1)
+    keys: list[str] = Field(
+        min_length=1,
+        description=(
+            "every key both questions group by, as '<NodeType>.<property>', for "
+            "example 'Customer.region'; its type must be a conformed dimension"
+        ),
+    )
     model_config = _STRICT  # type: ignore[assignment]
 
 
@@ -136,8 +142,9 @@ class RetrieveRelatedArgs(BaseModel):
 class NLTurnResult(BaseModel):
     """One non-interactive NL turn (§12.2, ``run_ask_from_source``).
 
-    ``question`` is the answered question as its ``skeleton`` and
-    ``parameters`` (§8.15); ``None`` when the turn did not build one.
+    ``question`` is the answered question: its ``skeleton`` and ``parameters``
+    (§8.15) and what each of its ``columns`` holds; ``None`` when the turn did
+    not build one.
     """
 
     question_key: str | None
@@ -183,6 +190,9 @@ class MapAnalyticalSpaceOutput(BaseModel):
 
 
 class CorrelateOutput(BaseModel):
+    """``rows`` name a key as in ``keys`` and a measure ``<call_id>.<column>``."""
+
+    question_keys: dict[str, str]  # call_id → the question it answered
     keys: list[str]
     rows: list[dict[str, Any]]
 

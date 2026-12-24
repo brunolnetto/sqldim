@@ -107,8 +107,9 @@ class Grounding:
 class ProposedQuestion:
     """A question proposed by a :class:`QuestionSpace`; lower rank first.
 
-    *point* is the question's ``(q, π)`` (§8.15) as JSON data — ``skeleton`` and
-    ``parameters``, the value of each slot by name — for a space that has one.
+    *point* is the question's ``(q, π)`` (§8.15) as JSON data, for a space that
+    has one: ``skeleton``, ``parameters`` (the value of each slot by name) and
+    ``columns`` (the key or aggregate each result column holds).
     """
 
     spec: Mapping[str, object]
