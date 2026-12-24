@@ -18,6 +18,7 @@ from sqldim.core.query.dgm.model import (
 )
 from sqldim.core.query.dgm.nl.supervisor._auth import NOT_AUTHORIZED_OR_NOT_FOUND
 from sqldim.core.query.dgm.planner import (
+    PlanIR,
     ExportPlan,
     PlanIdentityUnavailable,
     Substitution,
@@ -29,6 +30,8 @@ from sqldim.core.query.dgm.planner import (
 )
 from sqldim.core.query.dgm.planner._gate import RewriteCandidate
 from sqldim.core.query.dgm.runtime import (
+    SPEC_FORMAT,
+    SPEC_FORMAT_2,
     GroundedEntityRegistry,
     InMemoryQuestionStore,
     InvalidRuntimeArgument,
@@ -402,9 +405,9 @@ class TestRegistry:
 
 
 class TestSpecLimits:
-    """Constructs added by #148 that spec format 1 does not carry (fail closed)."""
+    """What a spec carries of the constructs of #148, and what it refuses."""
 
-    def test_repeat_is_refused(self) -> None:
+    def repeat_ir(self) -> PlanIR:
         from sqldim.core.query.dgm import DGMQuery
         from sqldim.core.query.dgm.preds import Repeat, RepeatMode
         from tests.query.test_dgm_plan_ir_complete import reports_to
@@ -413,8 +416,82 @@ class TestSpecLimits:
         q = DGMQuery().anchor("employee", "e").path_join(r)
         plan = plan_of(q)
         assert plan.ir is not None
-        with pytest.raises(InvalidSpec, match="Repeat"):
-            encode_spec(plan.ir)
+        return plan.ir
+
+    def test_repeat_has_a_form_in_format_2_only(self) -> None:
+        ir = self.repeat_ir()
+        spec = encode_spec(ir)
+        assert spec["format"] == SPEC_FORMAT_2
+        assert decode_spec(spec).ir == ir
+        with pytest.raises(InvalidSpec, match="format"):
+            decode_spec({**spec, "format": SPEC_FORMAT})
+
+    def test_a_question_without_repeat_stays_in_format_1(self) -> None:
+        spec = spec_of(q_sales())
+        assert spec["format"] == SPEC_FORMAT
+        with pytest.raises(InvalidSpec, match="format"):
+            decode_spec({**spec, "format": SPEC_FORMAT_2})
+
+    @pytest.mark.parametrize(
+        ("field", "value", "message"),
+        [
+            ("start", "x", "not in scope"),
+            ("body", [], "R3"),
+            ("min", -1, "min"),
+            ("min", True, "min"),
+            ("max", 0, "max"),
+            ("max", None, "R4"),
+            ("mode", "LOOP", "mode"),
+            ("depth_alias", "a b", "alias"),
+            ("start_relation", "x; DROP TABLE y", "relation"),
+            ("extra", 1, "keys"),
+        ],
+    )
+    def test_a_malformed_repeat_is_refused(
+        self, field: str, value: object, message: str
+    ) -> None:
+        spec = encode_spec(self.repeat_ir())
+        spec["nodes"][0]["joins"][0]["repeat"][field] = value
+        with pytest.raises(UnsupportedConstruct, match=message):
+            decode_spec(spec)
+
+    @pytest.mark.parametrize(
+        ("alias", "message"),
+        [("e", "shadows"), ("__dgm_x", "reserved"), ("m m", "alias")],
+    )
+    def test_a_body_alias_is_checked(self, alias: str, message: str) -> None:
+        spec = encode_spec(self.repeat_ir())
+        hop = spec["nodes"][0]["joins"][0]["repeat"]["body"][0]
+        hop["scan"]["alias"] = alias
+        with pytest.raises(UnsupportedConstruct, match=message):
+            decode_spec(spec)
+
+    @pytest.mark.parametrize(
+        ("changes", "message"),
+        [
+            ({"strategy": "ANY"}, "strategy"),
+            ({"mode": "NEXT"}, "mode"),
+            ({"strategy": "ALL", "k": None}, "without a mode"),
+            ({"k": 0}, "at least 1"),
+            ({"strategy": "SHORTEST"}, "no k"),
+            ({"mode": "UNTIL"}, "until"),
+            ({"mode": "EVENTUALLY"}, "only over a Repeat"),
+        ],
+    )
+    def test_a_malformed_path_strategy_is_refused(
+        self, changes: dict[str, object], message: str
+    ) -> None:
+        from sqldim.core.query.dgm.preds import K_SHORTEST
+        from tests.query import test_dgm_plan_ir_identities as keyed
+
+        q = keyed._placed(K_SHORTEST(2))
+        ir = keyed.planner(keyed.model()).plan_query(q).ir
+        assert ir is not None
+        spec = encode_spec(ir)
+        assert decode_spec(spec).ir == ir
+        spec["nodes"][0]["where"]["path"].update(changes)
+        with pytest.raises(InvalidSpec, match=message):
+            decode_spec(spec)
 
     def test_pre_compute_is_refused(self) -> None:
         from tests.query.test_dgm_plan_ir_complete import _step, events, planner

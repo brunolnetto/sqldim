@@ -20,6 +20,7 @@ from sqldim.core.query.dgm.runtime._errors import (  # noqa: F401
 )
 from sqldim.core.query.dgm.runtime._spec import (  # noqa: F401
     SPEC_FORMAT,
+    SPEC_FORMAT_2,
     InvalidSpec,
     QuestionSpec,
     encode_spec,

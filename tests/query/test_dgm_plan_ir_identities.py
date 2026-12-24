@@ -56,7 +56,7 @@ from sqldim.core.query.dgm.planner import InvalidQuery, UnsupportedConstruct
 from sqldim.core.query.dgm.planner._ir import NotTimeOrdered
 from sqldim.core.query.dgm.planner import _ir_emit
 from sqldim.core.query.dgm.planner._ir_identity import dag_hash
-from sqldim.core.query.dgm.runtime._spec import InvalidSpec, encode_spec
+from sqldim.core.query.dgm.runtime._spec import decode_spec, encode_spec
 
 EMPLOYEES = [  # a chain 1 ← 2 ← 3 ← 4 ← 5 and a cycle 6 ⇄ 7
     (1, None, "CEO"),
@@ -482,5 +482,6 @@ class TestStrategies:
         a = planner(model()).plan_query(_placed(SHORTEST())).ir
         b = planner(model()).plan_query(_placed(K_SHORTEST(1))).ir
         assert dag_hash(a) != dag_hash(b)  # type: ignore[arg-type]
-        with pytest.raises(InvalidSpec):
-            encode_spec(a)  # type: ignore[arg-type]
+        assert a is not None and b is not None
+        for ir in (a, b):
+            assert decode_spec(encode_spec(ir)).ir == ir

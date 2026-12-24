@@ -6,7 +6,9 @@ plan IR — ``question_key`` is the #148 key of the plan (``dag_hash`` of the
 IR, schema version, params) and ``W`` the sorted watermarks of
 ``deps(plan)``.  The plan IR has no τ-dependent construct (``Now``) yet, so τ
 and the time zone do not enter the key (§8.14 includes them only for a
-τ-dependent query).  The skeleton keys of the question lattice (§12.7) hash
+τ-dependent query).  A question whose SQL reads the clock, a random number or
+the session is therefore run every time and never stored: ``NOT_REPEATABLE``
+(:mod:`._repeatable`).  The skeleton keys of the question lattice (§12.7) hash
 another payload and are **not** cache keys: a lattice question reaches the
 cache only as the plan-IR spec it maps to, stored in the :class:`QuestionStore`
 under its own ``question_key``.  A lattice key passed as a ``PlanRef`` is
@@ -72,6 +74,7 @@ from sqldim.core.query.dgm.runtime._errors import (
     RuntimeAPIError,
 )
 from sqldim.core.query.dgm.runtime._executor import ExecutionResult
+from sqldim.core.query.dgm.runtime._repeatable import unrepeatable
 
 __all__ = [
     "CacheStoreError",
@@ -144,10 +147,12 @@ class MissReason(Enum):
     ABSENT = "ABSENT"  # no entry under (tenant_id, result_key)
     UNVERSIONED = "UNVERSIONED"  # entry over an unversioned source; no opt-in
     TOO_OLD = "TOO_OLD"  # entry over an unversioned source, older than accepted
+    NOT_REPEATABLE = "NOT_REPEATABLE"  # the plan reads the clock, say; no opt-in
 
 
 class NotStoredReason(Enum):
     WATERMARK_ADVANCED = "WATERMARK_ADVANCED"  # D45 rule 2: W changed meanwhile
+    NOT_REPEATABLE = "NOT_REPEATABLE"  # the same data may give other rows
 
 
 @dataclass(frozen=True)
@@ -467,6 +472,9 @@ class ResultCache:
         datasets = self._executor.authorize_read(plan)  # D44: before the store
         now = self._now()
         key = self._dag.result_key(ref)
+        if plan.ir is None or unrepeatable(plan.ir):
+            why = MissReason.NOT_REPEATABLE
+            return CacheLookup(key, datasets, None, why), plan, now
         entry = self._fetch(self._executor.tenant_id, key)
         if entry is not None:
             self._executor.authorize_read(plan, frozenset(entry.datasets))
@@ -510,6 +518,8 @@ class ResultCache:
             from_cache=False,
             miss=look.miss,
         )
+        if look.miss is MissReason.NOT_REPEATABLE:
+            return replace(out, not_stored=NotStoredReason.NOT_REPEATABLE)
         if after.value != look.key.value:
             return replace(out, not_stored=NotStoredReason.WATERMARK_ADVANCED)
         entry = CacheEntry(
