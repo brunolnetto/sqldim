@@ -9,7 +9,8 @@ is never checkpointed and never shown to a model (§12.10).
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Any
@@ -322,7 +323,8 @@ class ToolContext:
 
     ``kb`` is ``None`` when the deployment has no knowledge base; the KB tools
     are then registered unavailable.  ``demo`` is true only when the caller
-    selected demo mode for this run (D47).
+    selected demo mode for this run (D47).  ``results`` holds the results of
+    the steps this call depends on, by ``call_id``, and of no other step.
     """
 
     auth: AuthContext
@@ -332,6 +334,7 @@ class ToolContext:
     data: DataAccess
     kb: Any = None
     demo: bool = False
+    results: Mapping[str, ToolCallResult] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------

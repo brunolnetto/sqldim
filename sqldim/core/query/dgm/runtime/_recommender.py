@@ -105,11 +105,16 @@ class Grounding:
 
 @dataclass(frozen=True)
 class ProposedQuestion:
-    """A question proposed by a :class:`QuestionSpace`; lower rank first."""
+    """A question proposed by a :class:`QuestionSpace`; lower rank first.
+
+    *point* is the question's ``(q, π)`` (§8.15) as JSON data — ``skeleton`` and
+    ``parameters``, the value of each slot by name — for a space that has one.
+    """
 
     spec: Mapping[str, object]
     description: str
     rank: int = 0
+    point: Mapping[str, Any] | None = None
 
 
 class QuestionSpace(Protocol):
@@ -122,6 +127,12 @@ class QuestionSpace(Protocol):
 
     def refinements(self, ir: PlanIR) -> Sequence[ProposedQuestion]:
         """Single descent steps from the question *ir* in ``L(G_AB)``."""
+        ...
+
+    def with_parameter(
+        self, point: Mapping[str, Any], parameter: str, value: object
+    ) -> ProposedQuestion:
+        """The question of *point* with one parameter at *value* in ``Π_valid(q)``."""
         ...
 
 
@@ -137,6 +148,7 @@ class QuestionCandidate:
     kind: str = "QUESTION"  # QUESTION | REFINEMENT | SUBSTITUTION
     substitution: str | None = None
     warning: str | None = None
+    point: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -148,6 +160,7 @@ class QuestionCandidate:
             "kind": self.kind,
             "substitution": self.substitution,
             "warning": self.warning,
+            "point": self.point,
         }
 
 
@@ -303,21 +316,22 @@ class RuntimeRecommender:
         return plan
 
     def _candidate(
-        self, spec: Mapping[str, object], description: str, bdd: PredicateBDD
+        self, p: ProposedQuestion, bdd: PredicateBDD
     ) -> tuple[str, QuestionCandidate] | None:
-        qs = decode_spec(spec)
+        qs = decode_spec(p.spec)
         if not _feasible(qs.ir, bdd):
             return None
-        key = self._dag.key_for_spec(spec)
+        key = self._dag.key_for_spec(p.spec)
         plan = self._priced(ExportPlan.from_ir(qs.ir, self._dag.query_target))
         assert plan.cost_estimate is not None
         canon = encode_spec(qs.ir, qs.params)
         return key, QuestionCandidate(
             spec_hash(canon),
             canon,
-            description,
+            p.description,
             band_coverage(qs.ir),
             cost_total(plan.cost_estimate),
+            point=None if p.point is None else dict(p.point),
         )
 
     # -- top_k_candidates ----------------------------------------------------
@@ -355,7 +369,7 @@ class RuntimeRecommender:
         bdd = PredicateBDD()
         best: dict[str, tuple[tuple[int, float, int], QuestionCandidate]] = {}
         for i, p in enumerate(proposals):
-            got = self._candidate(p.spec, p.description, bdd)
+            got = self._candidate(p, bdd)
             if got is None:
                 continue
             key, cand = got
@@ -363,6 +377,14 @@ class RuntimeRecommender:
             if key not in best or order < best[key][0]:  # one per question
                 best[key] = (order, cand)
         return [c for _, c in sorted(best.values(), key=lambda pair: pair[0])]
+
+    # -- parametric moves ----------------------------------------------------
+
+    def with_parameter(
+        self, point: Mapping[str, Any], parameter: str, value: object
+    ) -> ProposedQuestion:
+        """The question of *point* with one parameter changed (§8.15)."""
+        return self._space.with_parameter(point, parameter, value)
 
     # -- RefinementProvider --------------------------------------------------
 
@@ -512,6 +534,12 @@ class DeclaredQuestionSpace:
             for i, (q, bound) in enumerate(self._decoded)
             if need <= bound and _applies(q.spec, grounding.values)
         ]
+
+    def with_parameter(
+        self, point: Mapping[str, Any], parameter: str, value: object
+    ) -> ProposedQuestion:
+        """Refused: a declared question states no parameters, only its plan."""
+        raise UnsupportedOperation("a declared question has no parameters to vary")
 
     def refinements(self, ir: PlanIR) -> list[ProposedQuestion]:
         root = ir.root

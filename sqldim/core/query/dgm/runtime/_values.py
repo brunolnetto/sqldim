@@ -20,12 +20,20 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqldim.core.query.dgm.lattice._space import ops_for, parse_type
 from sqldim.core.query.dgm.model import PropType
 from sqldim.core.query.dgm.runtime._errors import InvalidRuntimeArgument
 
-__all__ = ["OPS", "GroundedValue", "InvalidValue", "Scalar", "read_value"]
+__all__ = [
+    "OPS",
+    "GroundedValue",
+    "InvalidValue",
+    "Scalar",
+    "check_value",
+    "read_value",
+]
 
 Scalar = bool | int | float | str
 
@@ -190,3 +198,16 @@ def read_value(
         admitted = [s for s, o in OPS.items() if o in ops_for(type_)]
         raise InvalidValue(f"{declared} admits {admitted}, not {op!r}")
     return _READERS[declared.name](declared, op, words.strip(), value)
+
+
+def check_value(declared: PropType, op: str, value: object) -> Scalar:
+    """*value* as the literal of a slot of type *declared* (``Π_valid``, §8.15).
+
+    The value is data, not words of an utterance, so it is read as written:
+    a date is ``2024-03-01`` and an instant is an ISO date and time.
+    """
+    if not isinstance(value, (bool, int, float, str)):
+        raise InvalidValue(f"{value!r} is not a scalar value")
+    number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    words = f"{Decimal(str(value)):f}" if number else str(value)
+    return read_value(declared, op, words, value)

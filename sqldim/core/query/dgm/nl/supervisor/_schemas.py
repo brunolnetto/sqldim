@@ -85,8 +85,18 @@ class ExploreFromArgs(BaseModel):
 
 class SensitivitySweepArgs(BaseModel):
     source: str = Field(min_length=1, description="call_id of the source step")
-    parameter: str = Field(min_length=1)
-    values: list[Any] = Field(min_length=1, max_length=DEFAULT_POLICY.max_sweep_points)
+    parameter: str = Field(
+        min_length=1,
+        description=(
+            "the filter to vary, as '<NodeType>.<property> <operator>', for example "
+            "'Customer.country_code ='; one the source question already has"
+        ),
+    )
+    values: list[Any] = Field(
+        min_length=1,
+        max_length=DEFAULT_POLICY.max_sweep_points,
+        description="every value to run, in order; dates as 2024-03-01",
+    )
     model_config = _STRICT  # type: ignore[assignment]
 
 
@@ -124,10 +134,15 @@ class RetrieveRelatedArgs(BaseModel):
 
 
 class NLTurnResult(BaseModel):
-    """One non-interactive NL turn (§12.2, ``run_ask_from_source``)."""
+    """One non-interactive NL turn (§12.2, ``run_ask_from_source``).
+
+    ``question`` is the answered question as its ``skeleton`` and
+    ``parameters`` (§8.15); ``None`` when the turn did not build one.
+    """
 
     question_key: str | None
     decision: str
+    question: dict[str, Any] | None = None
     rows: list[dict[str, Any]] | None
     job: dict[str, Any] | None
     explanation: str
@@ -185,11 +200,21 @@ class ExploreFromOutput(BaseModel):
 
 class SweepPoint(BaseModel):
     value: Any
+    question_key: str = Field(min_length=1)
     rows: list[dict[str, Any]] | None = None
     job: dict[str, Any] | None = None
 
+    @model_validator(mode="after")
+    def _rows_or_job(self) -> "SweepPoint":
+        if (self.rows is None) == (self.job is None):
+            raise ValueError("a point carries its rows or its job")
+        return self
+
 
 class SensitivitySweepOutput(BaseModel):
+    source_key: str = Field(min_length=1)
+    parameter: str
+    decision: str
     points: list[SweepPoint] = Field(min_length=1)
 
 

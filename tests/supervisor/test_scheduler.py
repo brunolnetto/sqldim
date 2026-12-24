@@ -372,6 +372,34 @@ class TestBudgetReservation:
         assert event.diagnostic is not None and event.diagnostic["call_id"] == "a"
 
 
+class TestDependencyResults:
+    def test_a_call_receives_the_results_it_depends_on_and_no_other(self) -> None:
+        seen: dict[str, set[str]] = {}
+
+        def note(data: dict[str, Any]) -> Callable[..., Any]:
+            def outcome(
+                request: ToolCallRequest, ctx: ToolContext, attempt: int
+            ) -> Any:
+                seen[request.call_id] = set(ctx.results)
+                for call_id, result in ctx.results.items():
+                    assert result == sched.results[call_id]
+                return succeed(data)(request, ctx, attempt)
+
+            return outcome
+
+        log, gates = Log(), {c: asyncio.Event() for c in "abc"}
+        ask, more = note(query_turn()), note({"suggestions": []})
+        h = Harness(
+            GatedTool("dgm_query", log, gates, outcomes={"a": ask, "b": ask}),
+            GatedTool("dgm_explore_from", log, gates, outcomes={"c": more}),
+        )
+        sched = h.scheduler(plan(q("a"), q("b"), explore("c", "b")), limit=1)
+        for gate in gates.values():
+            gate.set()
+        run(sched.run())
+        assert seen == {"a": set(), "b": set(), "c": {"b"}}
+
+
 # ---------------------------------------------------------------------------
 # Recovery barrier, retry, abort and cancellation
 # ---------------------------------------------------------------------------

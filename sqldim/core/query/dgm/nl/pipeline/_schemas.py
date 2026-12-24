@@ -187,7 +187,8 @@ class QueryCandidate(_Contract):
     """A question proposed by the recommender; it has no DAG id yet.
 
     ``kind``, ``substitution`` and ``warning`` describe a ``CLARIFY`` option:
-    a substitution is always shown with its warning (§11.9).
+    a substitution is always shown with its warning (§11.9).  ``point`` is the
+    question's skeleton and parameters (§8.15), when the recommender knows them.
     """
 
     candidate_id: CandidateId
@@ -198,6 +199,7 @@ class QueryCandidate(_Contract):
     kind: Literal["QUESTION", "REFINEMENT", "SUBSTITUTION"] = "QUESTION"
     substitution: str | None = None
     warning: str | None = None
+    point: dict[str, Any] | None = None
 
     @classmethod
     def of(cls, c: QuestionCandidate) -> QueryCandidate:
