@@ -4746,6 +4746,21 @@ valid(m, utterance) iff
 
 An invalid mention is returned to the agent with the reason and is never repaired. A grounding is used whole: a question that does not apply every value is not a candidate. Two values for one property and operator ("North or South") are refused, since a skeleton has one slot for them. The properties of the resolved list are the ones measured or grouped by; a property that is only filtered appears in the values alone.
 
+**Function mentions.** A word that states an aggregate function is quoted by the entity agent and checked by code, like a value (D58):
+
+```
+FunctionMention = (fn: AggFn, alias, prop | None, words: text of the utterance)
+
+valid(m, utterance) iff
+  words occur in utterance, and agg_terms(words) = fn when words is in agg_terms
+complete(utterance) iff
+  every term of agg_terms that occurs in utterance is quoted, in a function or inside another term
+```
+
+A stated function is computed and no other takes its place. If the measure does not admit it, the question is refused and the refusal names the rule (AD2, AD3, §2.4). A measure with no stated function has one candidate per admitted function. When there is no user to choose, an ADDITIVE measure has its total only, and the answer says that this was assumed.
+
+**Unused words.** Code computes the words of the utterance that no agent quoted, that the description of the question does not name, and that are not part of the grammar of a question. They are disclosed, not refused, because the list of grammar words is finite and English: a harmless word can be reported.
+
 **Relationship resolution.** Trail metrics constrain path selection. When `DISTINCT_SIGNATURES(A, B) = 1`, the path is unambiguous and the LLM does not need to choose. When `SIGNATURE_ENTROPY` is high, the interface asks for clarification before resolving.
 
 ```
@@ -5049,12 +5064,20 @@ class ValueMention(BaseModel):              # §11.3: a value the user stated
     words: str                              # the user's exact words for the value
     value: bool | int | float | str         # checked against words by code, never by a model
 
+class FunctionMention(BaseModel):           # §11.3: a function the user stated
+    fn:    str                              # SUM | AVG | MIN | MAX | COUNT
+    alias: str
+    prop:  str | None = None                # None exactly for COUNT: the records of alias
+    words: str                              # the user's exact words for the function
+
 class EntityResolutionResult(BaseModel):
     utterance_version: int
     resolved:     list[PropRefModel]        # measured or grouped by
     values:       list[ValueMention]        # filters; empty when the user states none
     unresolved:   list[str]                 # terms with no match: asked back to the user, never guessed
     node_aliases: dict[str, str]            # NL term → alias, e.g. "customer" → "c"
+    prop_terms:   dict[str, str] = {}       # NL term → alias.prop, e.g. "turnover" → "s.revenue"
+    functions:    list[FunctionMention] = []  # empty when the user states none
 
 class TemporalClassificationResult(BaseModel):
     utterance_version: int
@@ -5075,6 +5098,7 @@ class QueryCandidate(BaseModel):            # exists BEFORE any DAG node: no dag
     description:   str
     band_coverage: list[str]
     cost_estimate: float
+    assumed:       list[str] = []           # what an authorised default filled in (D58)
 
 class OptionSet(BaseModel):                 # the one collection shown to the user AND read back
     version: int
@@ -5130,6 +5154,7 @@ class ExplanationRenderResult(BaseModel):
 class NLInterfaceState(BaseModel):          # every field is serialisable
     utterance:         str
     utterance_version: int = 0
+    use_defaults:      bool = False         # set by a caller with no user to ask (D58)
     entity_result:     EntityResolutionResult | None = None
     temporal_result:   TemporalClassificationResult | None = None
     compositional:     CompositionalDetectionResult | None = None
@@ -5687,8 +5712,10 @@ NLTurnResult(
   utterance:    str | None,                  -- the text that was asked
   readings:     {descriptions, total, complete, ranking_discarded} | None,
                                              -- what else the question could mean
-  unstated_values: list[str] | None)         -- filter words the user did not write
-                                             -- None in the last three: not stated
+  unstated_values: list[str] | None,         -- filter words the user did not write
+  assumed:      list[str] | None,            -- what an authorised default filled in
+  unused_words: list[str] | None)            -- words that changed nothing in the query
+                                             -- None in the last five: not stated
 ```
 
 Where the interactive interface would ask the user to confirm a candidate, the non-interactive turn compares the candidates (D58). It runs every admissible reading within the budget of the call. If all answers are equal, that answer is returned and `readings` and `explanation` say that there were others. If they differ, or if a reading cannot be compared, the call is REJECTED with `NEEDS_CLARIFICATION` and carries the readings. A rank never selects the answer. `docs/reference/nl-interpretation-contract.md` states the policy in full. This is the declared contract of the non-interactive mode, which the supervisor selects explicitly. *State:* not implemented; `dgm_query` still takes the top-ranked candidate and discloses the others (#216). Everything else follows the interactive graph: `run_ask_from_source` uses the full graph of §11.10, and if the NL interface is not available (§11.10, *Fail closed*) `dgm_query` is registered with `available = false`.

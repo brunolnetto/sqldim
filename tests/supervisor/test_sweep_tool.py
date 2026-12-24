@@ -76,6 +76,9 @@ def grounded(_prompt: str) -> dict[str, Any]:
     quantity = {"alias": "t_order", "prop": "quantity"}
     return {
         "resolved": [quantity],
+        "functions": [
+            {"fn": "SUM", "alias": "t_order", "prop": "quantity", "words": "total"}
+        ],
         "values": [
             {"ref": country, "op": "=", "words": "US", "value": "US"},
             {"ref": quantity, "op": ">", "words": "1", "value": 1},

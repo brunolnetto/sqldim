@@ -7,6 +7,9 @@ is no user to show the options to, so (§12.2):
 * the top-ranked candidate is taken, and ``readings`` says what else the
   question could mean;
 * a filter value that the user did not write is disclosed (``unstated_values``);
+* an additive measure with no stated function is summed, and ``assumed`` says so
+  (D58);
+* the words that changed nothing in the query are disclosed (``unused_words``);
 * a ``CLARIFY`` is not answered: the call is REJECTED with
   ``NEEDS_CLARIFICATION`` and carries the options.
 
@@ -36,6 +39,7 @@ from typing import Any
 from langchain_core.runnables.config import var_child_runnable_config
 
 from sqldim.core.query.dgm.nl.pipeline import NLInterfaceState, TurnOutcome
+from sqldim.core.query.dgm.nl.pipeline._words import unused_words
 from sqldim.core.query.dgm.nl.supervisor._declared_model import declared_model
 from sqldim.core.query.dgm.nl.supervisor._schemas import NLTurnResult, OtherReadings
 from sqldim.core.query.dgm.nl.supervisor._tool_call import (
@@ -88,7 +92,7 @@ _NONE = OtherReadings(descriptions=[], total=1, complete=True, ranking_discarded
 
 async def _take_first(session: Any, utterance: str) -> tuple[Any, OtherReadings]:
     """The turn with its first option picked: how it stands, the other options."""
-    shown = await session.ask(utterance)
+    shown = await session.ask(utterance, use_defaults=True)
     if isinstance(shown, NLInterfaceState):
         return shown, _NONE
     first, *others = shown["options"]
@@ -146,11 +150,32 @@ def _asked(
     return parts
 
 
+def _unused(s: NLInterfaceState) -> list[str]:
+    assert s.selected is not None and s.entity_result is not None
+    return unused_words(s.utterance, s.entity_result, [s.selected.description])
+
+
+def _filled(s: NLInterfaceState) -> list[str]:
+    """What a default filled in, and the words that changed nothing."""
+    assert s.selected is not None
+    parts = []
+    if s.selected.assumed:
+        parts.append(
+            f"Assumed the {' and the '.join(s.selected.assumed)}, because the "
+            "question states no function."
+        )
+    if words := _unused(s):
+        named = ", ".join(repr(w) for w in words)
+        parts.append(f"These words changed nothing in the query: {named}.")
+    return parts
+
+
 def _explanation(s: NLInterfaceState, readings: OtherReadings, asked: list[str]) -> str:
     """The agent's text, then what this mode must say whatever the agent wrote."""
     assert s.selected is not None
     parts = [s.explanation or "The result could not be put into words.", *asked]
     parts.append(f"Question taken: {s.selected.description}.")
+    parts += _filled(s)
     parts += _said(readings)
     if s.final_result is not None and s.final_result.warning:
         parts.append(f"Warning: {s.final_result.warning}")
@@ -161,18 +186,21 @@ def _answer(
     s: NLInterfaceState, readings: OtherReadings, user_text: tuple[str, ...]
 ) -> NLTurnResult:
     assert s.plan is not None and s.budget_decision is not None
+    assert s.selected is not None
     unstated = _unstated(s, user_text)
     return NLTurnResult(
         utterance=s.utterance,
         question_key=s.plan.question_key,
         decision=s.budget_decision.type.value,
-        question=s.selected.point if s.selected else None,
+        question=s.selected.point,
         rows=row_dicts(s.final_result) if s.final_result else None,
         job=s.job.model_dump() if s.job else None,
         explanation=_explanation(s, readings, _asked(s.utterance, unstated, user_text)),
         unresolved=s.entity_result.unresolved if s.entity_result else [],
         readings=readings,
         unstated_values=unstated,
+        assumed=s.selected.assumed,
+        unused_words=_unused(s),
     )
 
 

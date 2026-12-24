@@ -285,8 +285,12 @@ class NLSession:
         """What the queries of this conversation have cost so far."""
         return self.backend.observed_cost()
 
-    async def ask(self, utterance: str) -> dict[str, Any] | NLInterfaceState:
-        return await self._step({"utterance": utterance})
+    async def ask(
+        self, utterance: str, *, use_defaults: bool = False
+    ) -> dict[str, Any] | NLInterfaceState:
+        """Start a turn.  *use_defaults* is for a caller with no user to ask: an
+        additive measure with no stated function is summed (D58)."""
+        return await self._step({"utterance": utterance, "use_defaults": use_defaults})
 
     async def answer(self, **selection: Any) -> dict[str, Any] | NLInterfaceState:
         return await self._step(Command(resume=selection))

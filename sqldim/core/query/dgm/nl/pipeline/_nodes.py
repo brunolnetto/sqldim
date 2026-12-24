@@ -27,6 +27,7 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     QueryCandidate,
     Selection,
 )
+from sqldim.core.query.dgm.nl.pipeline._words import unused_words
 from sqldim.core.query.dgm.planner._canon import canonical_hash
 from sqldim.core.query.dgm.planner._gate import (
     BudgetDecision,
@@ -155,6 +156,7 @@ def _facts(s: NLInterfaceState, c: NodeContext) -> Update:
         "unresolved_terms": s.entity_result.unresolved if s.entity_result else [],
         "selection_error": s.selection_error,
         "question": s.selected and s.selected.description,
+        "assumed": s.selected.assumed if s.selected else [],
         "decision": decision and decision.model_dump(mode="json", exclude_none=True),
         "job": s.job and s.job.model_dump(),
         "submission_error": s.submission_error,
@@ -229,6 +231,7 @@ async def candidate_generation(s: NLInterfaceState, c: NodeContext) -> Update:
             compositional=s.compositional,
             k=PAGE_K,
             page=s.option_page,
+            use_defaults=s.use_defaults,
         )
     except NoCandidates:
         if s.option_page == 0 or s.options is None:
@@ -260,6 +263,8 @@ async def confirmation_loop(s: NLInterfaceState, c: NodeContext) -> Update:
     """Show the option set and wait; nothing runs until the user picks (§11.5)."""
     options = s.options
     assert options is not None
+    described = [q.description for q in options.items]
+    e = s.entity_result
     shown = {"candidate_id", "description", "cost_estimate", "kind", "warning"}
     answer = interrupt(
         {
@@ -269,6 +274,7 @@ async def confirmation_loop(s: NLInterfaceState, c: NodeContext) -> Update:
             "total": options.total,
             "complete": options.complete,
             "ranking_discarded": options.ranking_discarded,
+            "unused_words": unused_words(s.utterance, e, described) if e else [],
             "error": s.selection_error,
             "prompt": "Pick one by candidate_id, send new text to refine, "
             "or ask for more.",

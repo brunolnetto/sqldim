@@ -1,0 +1,120 @@
+"""The aggregate function a question states (§11.3, D58).
+
+The entity agent quotes the words that state a function; code checks them:
+
+* the words occur in the utterance, and state that function if they are in the
+  registry's ``agg_terms``;
+* a word of ``agg_terms`` that occurs in the utterance is accounted for, as a
+  function or as part of another quoted term.
+
+So a question whose words state a function never gets another one, and the
+default for an unstated function (:func:`is_additive`) is used only when there
+is no such word.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+
+from sqldim.core.query.dgm.annotations import AdditivityKind
+from sqldim.core.query.dgm.lattice._space import DEGENERATE, NUMERIC, Space
+from sqldim.core.query.dgm.runtime._errors import NoCandidates, UnsupportedOperation
+from sqldim.core.query.dgm.runtime._values import occurs
+
+__all__ = [
+    "AGG_TERMS",
+    "GroundedFunction",
+    "function_problems",
+    "is_additive",
+    "refuse_function",
+]
+
+#: The words that state a function, unless the host registers others.
+AGG_TERMS: Mapping[str, str] = {
+    "total": "SUM",
+    "sum": "SUM",
+    "average": "AVG",
+    "mean": "AVG",
+    "lowest": "MIN",
+    "minimum": "MIN",
+    "highest": "MAX",
+    "maximum": "MAX",
+    "number of": "COUNT",
+    "how many": "COUNT",
+    "count": "COUNT",
+}
+
+
+@dataclass(frozen=True)
+class GroundedFunction:
+    """``fn`` over ``alias.prop``, or the count of the records of ``alias``."""
+
+    alias: str
+    prop: str | None
+    fn: str
+    words: str
+
+
+def function_problems(
+    utterance: str,
+    functions: Iterable[tuple[str, str]],  # (fn, words)
+    quoted: Iterable[str],
+    terms: Mapping[str, str],
+) -> list[str]:
+    """What is wrong with the stated *functions*; *quoted* are the other terms."""
+    problems, said = [], list(quoted)
+    known = {term.casefold(): fn for term, fn in terms.items()}
+    for fn, words in functions:
+        said.append(words)
+        stated = known.get(" ".join(words.split()).casefold(), fn)
+        if not occurs(words, utterance):
+            problems.append(f"{words!r} does not occur in the utterance")
+        elif stated != fn:
+            problems.append(f"{words!r} states {stated}, not {fn}")
+    for term in known:
+        if occurs(term, utterance) and not any(occurs(term, w) for w in said):
+            problems.append(f"{term!r} is in the utterance and was not used")
+    return problems
+
+
+def is_additive(space: Space, type_: str, prop: str) -> bool:
+    """Whether a measure may be summed under any GroupBy (AD1)."""
+    return space.measures.get((type_, prop)) == AdditivityKind.ADDITIVE.value
+
+
+def _rule(space: Space, type_: str, prop: str) -> str:
+    """The rule by which ``type_.prop`` admits only some functions."""
+    if space.factless(type_):
+        return f"{type_} is a FactlessFact and has no measure"
+    kind = space.measures.get((type_, prop))
+    if kind is None:
+        return "a dimension attribute is never summed (§2.4)"
+    if kind == DEGENERATE:
+        return f"{type_}.{prop} is a Degenerate attribute, not a measure (§2.4)"
+    return f"{type_}.{prop} is {kind} (AD2, AD3)"
+
+
+#: Valid under a condition or with a warning (AD2, AD3), and not offered here.
+_NOT_OFFERED = {
+    (AdditivityKind.SEMI_ADDITIVE.value, "SUM"),
+    (AdditivityKind.NON_ADDITIVE.value, "AVG"),
+}
+
+
+def refuse_function(space: Space, type_: str, prop: str, fn: str) -> None:
+    """Raise if *fn* cannot be computed over ``type_.prop``; no other is taken."""
+    what = f"{fn} of {type_}.{prop}"
+    if space.prop_type(type_, prop) not in NUMERIC:
+        if fn in ("SUM", "AVG"):
+            raise NoCandidates(f"{what}: the property is not a number (§4.2)")
+        raise UnsupportedOperation(f"{what}: only numbers are measured here")
+    admitted = space.agg_fns(type_, prop) or frozenset()
+    if fn in admitted and not space.factless(type_):
+        return
+    if (space.measures.get((type_, prop)), fn) in _NOT_OFFERED:
+        raise UnsupportedOperation(
+            f"{what} is not offered: {_rule(space, type_, prop)}, so it needs a "
+            "condition or a warning that this build does not add"
+        )
+    raise NoCandidates(f"{what} breaks a rule: {_rule(space, type_, prop)}")

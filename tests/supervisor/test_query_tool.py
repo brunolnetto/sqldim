@@ -56,6 +56,9 @@ def entity(unresolved: tuple[str, ...] = ()) -> dict[str, Any]:
     return {
         "resolved": [{"alias": "t_order", "prop": "quantity"}],
         "values": [{"ref": country, "op": "=", "words": "US", "value": "US"}],
+        "functions": [
+            {"fn": "SUM", "alias": "t_order", "prop": "quantity", "words": "total"}
+        ],
         "unresolved": list(unresolved),
         "node_aliases": {},
     }
@@ -118,11 +121,11 @@ def context(
     )
 
 
-def request(fraction: float = 1.0) -> ToolCallRequest:
+def request(fraction: float = 1.0, utterance: str = QUESTION) -> ToolCallRequest:
     return ToolCallRequest(
         call_id="q",
         tool_name="dgm_query",
-        arguments={"dataset": "commerce", "utterance": QUESTION},
+        arguments={"dataset": "commerce", "utterance": utterance},
         budget_fraction=fraction,
         datasets=["commerce"],
         idempotency_key="k",
@@ -135,9 +138,11 @@ def call(
     *,
     fraction: float = 1.0,
     opener: Any = open_session,
+    utterance: str = QUESTION,
 ) -> ToolCallResult:
     tool = ContractQueryTool((s or script()).model, open_session=opener)
-    return asyncio.run(execute_tool(request(fraction), {"dgm_query": tool}, ctx))
+    asked = request(fraction, utterance)
+    return asyncio.run(execute_tool(asked, {"dgm_query": tool}, ctx))
 
 
 def error(result: ToolCallResult) -> tuple[ToolErrorKind, str]:
@@ -164,7 +169,16 @@ class TestAnswer:
     def test_the_top_ranked_option_is_taken_and_the_others_named(
         self, commerce: Shared
     ) -> None:
-        plain = NLTurnResult.model_validate(call(context(commerce)).data)
+        # No function is stated: orders are counted, or else customers.
+        counted = entity() | {"resolved": [], "functions": []}
+        counted["node_aliases"] = {"orders": "t_order"}
+        asked = {"utterance": "orders of US customers"}
+
+        def ask(**replies: Any) -> NLTurnResult:
+            s = script(entity=counted, **replies)
+            return NLTurnResult.model_validate(call(context(commerce), s, **asked).data)
+
+        plain = ask()
         assert "Other readings, not run: " in plain.explanation
 
         def last_first(prompt: str) -> dict[str, Any]:
@@ -173,8 +187,7 @@ class TestAnswer:
             ids = list(json.loads(prompt.split("Candidates: ", 1)[1]))
             return {"order": ids[::-1], "confidence": [0.5] * len(ids)}
 
-        turned = call(context(commerce), script(ranking=last_first))
-        other = NLTurnResult.model_validate(turned.data)
+        other = ask(ranking=last_first)
         taken = other.explanation.split("Question taken: ")[1].split(". ")[0]
         assert taken in plain.explanation.split("not run: ")[1]
         assert other.question_key != plain.question_key
@@ -302,9 +315,12 @@ def _ids(prompt: str) -> dict[str, str]:
     return found
 
 
+EVERYONE = {"utterance": "customers by region"}
+
+
 class TestDecisions:
     def test_clarify_is_rejected_with_its_options(self, commerce: Shared) -> None:
-        result = call(context(commerce), everyone(), opener=host())
+        result = call(context(commerce), everyone(), opener=host(), **EVERYONE)
         assert result.status is CallStatus.REJECTED
         assert result.decision is BudgetDecisionKind.CLARIFY
         assert error(result)[0] is ToolErrorKind.NEEDS_CLARIFICATION
@@ -314,7 +330,8 @@ class TestDecisions:
 
     def test_async_carries_the_job_and_no_rows(self, commerce: Shared) -> None:
         sink = Sink()
-        result = call(context(commerce), everyone(), opener=host(sink, everyone=5_000))
+        opener = host(sink, everyone=5_000)
+        result = call(context(commerce), everyone(), opener=opener, **EVERYONE)
         assert result.status is CallStatus.SUCCEEDED, result.error
         assert result.decision is BudgetDecisionKind.ASYNC
         assert result.data["job"] == {"job_id": "job-1", "status": "QUEUED"}
@@ -323,7 +340,7 @@ class TestDecisions:
 
     def test_a_refused_job_is_not_run_in_its_place(self, commerce: Shared) -> None:
         opener = host(Sink(refuses=True), everyone=5_000)
-        result = call(context(commerce), everyone(), opener=opener)
+        result = call(context(commerce), everyone(), opener=opener, **EVERYONE)
         assert result.status is CallStatus.FAILED
         assert result.decision is BudgetDecisionKind.ASYNC
         kind, message = error(result)

@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instance, as the specification says (§5.2.1, ADR 0023). It used to keep the
   node with NULLs, so a query can now return fewer rows. Pass `optional=True`
   to keep it. Plans and question specs stored before this keep their answers.
+- **Behaviour change:** `sqldim nl ask --dataset` and `dgm_query` compute the
+  aggregate function that the question states, and no other. “Total unit price”
+  is refused with the rule it breaks; it used to be answered with another
+  function. Without a user, an additive measure with no stated function is
+  summed, and the answer says so. Words that changed nothing in the query are
+  reported (D58, ADR 0024).
 
 ## [1.0.0] - 2026-03-17
 

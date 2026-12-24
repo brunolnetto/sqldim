@@ -35,6 +35,9 @@ def _show_options(shown: dict[str, Any]) -> None:
     if total is not None and total > len(shown["options"]):
         at_least = "" if shown["complete"] else "at least "
         print(f"{PREFIX} The question has {at_least}{total} readings.")
+    if shown["unused_words"]:
+        words = ", ".join(repr(w) for w in shown["unused_words"])
+        print(f"{PREFIX} These words changed nothing in the options: {words}.")
 
 
 def _selection(shown: dict[str, Any], read: Read) -> dict[str, Any] | None:

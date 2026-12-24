@@ -40,6 +40,7 @@ __all__ = [
     "CompositionalDetectionResult",
     "EntityResolutionResult",
     "ExplanationRenderResult",
+    "FunctionMention",
     "JobTicketModel",
     "NLInterfaceState",
     "OptionSet",
@@ -116,6 +117,27 @@ class ValueMention(_Contract):
     value: bool | int | float | str
 
 
+class FunctionMention(_Contract):
+    """A function the user stated (§11.3): ``fn`` over ``alias.prop``, or the
+    number of records of ``alias``, which has no ``prop``.
+
+    ``words`` are the user's own words for the function.
+    """
+
+    fn: Literal["SUM", "AVG", "MIN", "MAX", "COUNT"]
+    alias: str
+    prop: str | None = None
+    words: str = Field(min_length=1, pattern=r"\S")
+
+    @model_validator(mode="after")
+    def _counts_records(self) -> FunctionMention:
+        if (self.fn == "COUNT") != (self.prop is None):
+            raise ValueError(
+                "COUNT counts records and takes no prop; the rest need one"
+            )
+        return self
+
+
 class EntityResolutionResult(_Contract):
     """Agent 1.  ``unresolved`` terms are asked back, never guessed."""
 
@@ -124,6 +146,8 @@ class EntityResolutionResult(_Contract):
     values: list[ValueMention]
     unresolved: list[str]
     node_aliases: dict[str, str]  # NL term → alias
+    prop_terms: dict[str, str] = {}  # NL term → alias.prop
+    functions: list[FunctionMention] = []
 
 
 class TemporalClassificationResult(_Contract):
@@ -189,6 +213,7 @@ class QueryCandidate(_Contract):
     ``kind``, ``substitution`` and ``warning`` describe a ``CLARIFY`` option:
     a substitution is always shown with its warning (§11.9).  ``point`` is the
     question's skeleton and parameters (§8.15), when the recommender knows them.
+    ``assumed`` names what a default filled in (D58).
     """
 
     candidate_id: CandidateId
@@ -200,6 +225,7 @@ class QueryCandidate(_Contract):
     substitution: str | None = None
     warning: str | None = None
     point: dict[str, Any] | None = None
+    assumed: list[str] = []
 
     @classmethod
     def of(cls, c: QuestionCandidate) -> QueryCandidate:
@@ -374,6 +400,7 @@ class NLInterfaceState(_Contract):
 
     utterance: str = Field(min_length=1, pattern=r"\S")
     utterance_version: int = Field(default=0, ge=0)
+    use_defaults: bool = False  # nobody is there to state an open part (D58)
     entity_result: EntityResolutionResult | None = None
     temporal_result: TemporalClassificationResult | None = None
     compositional: CompositionalDetectionResult | None = None

@@ -145,11 +145,23 @@ sink = DuckDBJobSink(connection, dataset_id="results", notify=deliver,
 to `record.callback`. Use one sink per database, and call `close()` before
 closing the connection. A cancelled or failed job leaves no rows.
 
+A function comes from the user's words in the same way (D58). “Average” gives
+the average or a refusal that names the rule, never another function. The words
+that state a function are the `agg_terms` of the registry; a host can add its own
+with `register_agg`. An agent that leaves one of them out is asked again, and
+after two retries the turn fails.
+
+The words that changed nothing in the query are shown with the options. The list
+of words that need no mention is English, so in another language more words are
+reported.
+
 ## Without a user
 
 The supervisor's `dgm_query` (`nl/supervisor/_tools_query.py`) runs the same
 graph with nobody to show the options to. It takes the top-ranked one, and its
-result says what the others are and how many there are (§12.2).
+result says what the others are and how many there are (§12.2). If the question
+states no function, an additive measure is summed: `assumed` and the explanation
+say so. `unused_words` lists the words that changed nothing.
 
 | The turn ends with | `dgm_query` returns |
 |---|---|
