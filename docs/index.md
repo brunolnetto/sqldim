@@ -72,6 +72,7 @@ both BI star schemas and network traversal queries.
 | [DGM Conformance](./reference/dgm-conformance.md) · [Backend Matrix](./reference/dgm-backend-matrix.md) · [Claims](./reference/dgm-claims.md) | Generated evidence: semantic cases, executed backends, theorem evidence levels |
 | [NL Pipeline](./reference/nl-pipeline.md) | The §11.10 graph: each component, its contract and its test |
 | [DGM Benchmark Protocol](./reference/dgm-benchmark.md) | DGM-AB: which capabilities it evaluates, on what evidence, and how a run is recorded. No results yet |
+| [NL Interpretation Audit](./reference/nl-interpretation-audit.md) | What the NL layer does with an unclear or incomplete question, with the test that shows it, and the gaps to fill |
 | [API Surface](./reference/api-surface.md) | Every public name exported from `sqldim` |
 | [Fact Types](./reference/fact_types.md) | Transaction, snapshot, accumulating, cumulative, activity |
 | [SCD Processors](./reference/scd_processors.md) | SCD engine internals and configuration |
