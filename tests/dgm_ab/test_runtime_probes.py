@@ -37,6 +37,7 @@ from sqldim.core.query.dgm import (
     VerbHopInverse,
     WinRef,
 )
+from sqldim.core.query.dgm._missing_version import missing_version
 from sqldim.core.query.dgm.annotations import (
     Additivity,
     AdditivityKind,
@@ -286,6 +287,12 @@ class TestWithinSupport:
         assert [(r[0], r[-1]) for r in sorted(run(q))] == [("S1", None), ("S2", 100)]
 
 
+def _shop_plan(q: DGMQuery) -> str:
+    planner = DGMPlanner(None, None, None, None, QueryTarget.SQL_DUCKDB,
+                         model=model.build_model())  # type: ignore[arg-type]  # fmt: skip
+    return planner.plan_query(q).query_text
+
+
 class TestRejectedByTheModel:
     """What the declared model forbids is refused, naming the rule (ADR 0018)."""
 
@@ -293,6 +300,17 @@ class TestRejectedByTheModel:
         with pytest.raises(InvalidQuery) as caught:
             plan(q)
         assert rule in caught.value.rule
+
+    def test_a_missing_version_without_a_policy(self) -> None:
+        """No customer has a version in 2022, and neither policy is a default."""
+        q = DGMQuery().anchor("fact_order_line", "o").as_of("2022-12-31")
+        q.join_dim("dim_customer", "customer_id", "customer_id", mode="AS_IS")
+        q.group_by("d_dim_customer.region").agg(n="COUNT(o.order_line_id)")
+        with edge_data.shop() as con:
+            with pytest.raises(duckdb.ConversionException) as raised:
+                con.execute(_shop_plan(q)).fetchall()
+        refusal = missing_version(raised.value)
+        assert refusal is not None and refusal.policy == "UNSTATED"
 
     def test_sum_of_a_non_additive_measure(self) -> None:
         self._rejects(sales().group_by("c.region").agg(v="SUM(s.unit_price)"), "AD3")
@@ -316,26 +334,8 @@ class TestRejectedByTheModel:
         self._rejects(q, "§3.2")
 
 
-def _shop_plan(q: DGMQuery) -> str:
-    planner = DGMPlanner(None, None, None, None, QueryTarget.SQL_DUCKDB,
-                         model=model.build_model())  # type: ignore[arg-type]  # fmt: skip
-    return planner.plan_query(q).query_text
-
-
 class TestOutsideSupport:
     """The runtime refuses, fails, or has no such construct."""
-
-    # -- answered wrongly, without a warning ----------------------------------
-
-    def test_a_missing_version_is_answered_under_null(self) -> None:
-        """No customer has a version in 2022.  Neither policy gives this answer:
-        STRICT rejects the question and LAX drops every line."""
-        q = DGMQuery().anchor("fact_order_line", "o").as_of("2022-12-31")
-        q.join_dim("dim_customer", "customer_id", "customer_id", mode="AS_IS")
-        q.group_by("d_dim_customer.region").agg(n="COUNT(o.order_line_id)")
-        with edge_data.shop() as con:
-            sql = _shop_plan(q)
-            assert con.execute(sql).fetchall() == [(None, 8)]
 
     # -- refused with a typed error ------------------------------------------
 

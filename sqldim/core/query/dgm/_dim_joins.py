@@ -23,6 +23,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from sqldim.core.query.dgm._missing_version import (
+    LAX,
+    STRICT,
+    UNSTATED,
+    VersionGuard,
+)
 from sqldim.exceptions import SemanticError
 
 __all__ = [
@@ -61,7 +67,8 @@ class DimJoin:
     ``version_key`` column and ``dim_pk`` is the durable entity key.
     Otherwise the fact stores the entity key (``ENTITY_KEY``) and ``fact_fk``
     matches ``dim_pk``.  AS_WAS over an entity key needs ``event_time``, the
-    fact's event timestamp column.
+    fact's event timestamp column.  ``node_resolution`` is what happens to a
+    fact whose version does not exist (:mod:`._missing_version`).
     """
 
     table: str
@@ -71,8 +78,14 @@ class DimJoin:
     mode: str = AS_WAS
     event_time: str | None = None
     version_key: str | None = None
+    node_resolution: str | None = None
 
     def __post_init__(self) -> None:
+        if self.node_resolution not in (None, STRICT, LAX):
+            raise SemanticError(
+                f"join_dim node_resolution {self.node_resolution!r}: a missing "
+                "version is resolved by STRICT or LAX (§2.5)"
+            )
         if self.mode not in (AS_WAS, AS_IS):
             raise SemanticError(
                 f"join_dim mode {self.mode!r}: the SCD resolution is AS_WAS or AS_IS"
@@ -89,12 +102,14 @@ class DimJoin:
 @dataclass(frozen=True)
 class DimJoinStep:
     """One ``LEFT JOIN`` of a dimension join; ``version`` is the condition
-    added to ``on``: ``CURRENT``, ``AT_TAU`` or none."""
+    added to ``on``: ``CURRENT``, ``AT_TAU`` or none.  ``guard`` is on the
+    step that reads the version the join resolves to."""
 
     table: str
     alias: str
     on: str
     version: str | None
+    guard: VersionGuard | None = None
 
 
 def _column(anchor_alias: str, column: str) -> str:
@@ -107,25 +122,31 @@ def dim_join_steps(
     """The joins that read the version *j* resolves to (§2.5 table)."""
     fk = f"{anchor_alias}.{j.fact_fk}"
     at_tau = AT_TAU if as_of else CURRENT
+    policy = j.node_resolution or UNSTATED
+    guard = VersionGuard(j.alias, fk, f"{j.alias}.{j.dim_pk}", policy)
     if j.version_key is not None:
         if j.mode == AS_WAS:  # the stored version, no interval lookup
             on = f"{fk} = {j.alias}.{j.version_key}"
-            return [DimJoinStep(j.table, j.alias, on, None)]
+            guard = VersionGuard(j.alias, fk, f"{j.alias}.{j.version_key}", policy)
+            return [DimJoinStep(j.table, j.alias, on, None, guard)]
         stored = f"{j.alias}__stored"  # the stored version identifies the entity
         return [
             DimJoinStep(j.table, stored, f"{fk} = {stored}.{j.version_key}", None),
             DimJoinStep(
-                j.table, j.alias, f"{j.alias}.{j.dim_pk} = {stored}.{j.dim_pk}", at_tau
+                j.table,
+                j.alias,
+                f"{j.alias}.{j.dim_pk} = {stored}.{j.dim_pk}",
+                at_tau,
+                guard,
             ),
         ]
     on = f"{fk} = {j.alias}.{j.dim_pk}"
     if j.mode == AS_WAS:
         assert j.event_time is not None
         at = _column(anchor_alias, j.event_time)
-        return [
-            DimJoinStep(j.table, j.alias, f"{on} AND {valid_at(j.alias, at)}", None)
-        ]
-    return [DimJoinStep(j.table, j.alias, on, at_tau)]
+        on = f"{on} AND {valid_at(j.alias, at)}"
+        return [DimJoinStep(j.table, j.alias, on, None, guard)]
+    return [DimJoinStep(j.table, j.alias, on, at_tau, guard)]
 
 
 def version_sql(step: DimJoinStep, as_of: str | None) -> str:

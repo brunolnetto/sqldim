@@ -19,6 +19,7 @@ from sqldim.core.query.dgm.preds import (
 from sqldim.core.query.dgm.temporal import TemporalContext
 from sqldim.core.query.dgm._dim_joins import AS_WAS, DimJoin
 from sqldim.core.query.dgm._entities import ENTITIES, check_over
+from sqldim.core.query.dgm._where import typed_refusal, where_sql
 from sqldim.core.query.dgm._query_helpers import (
     _infer_on,
     _check_where_pred,
@@ -365,8 +366,10 @@ class DGMQuery:
             "SELECT " + ", ".join(select_parts),
             _build_from_joins(self),
         ]
-        if self._where_pred is not None:
-            lines.append("WHERE " + self._where_pred.to_sql())
+        anchor = self._anchor_alias or self._anchor_table or ""
+        where = where_sql(self._where_pred, self._scd2_joins, anchor, self._as_of)
+        if where is not None:
+            lines.append("WHERE " + where)
         if self._group_by_cols:
             lines.append("GROUP BY " + ", ".join(self._group_by_cols))
         if self._having_pred is not None:
@@ -379,15 +382,15 @@ class DGMQuery:
         """Execute the query and return all rows.
 
         Raises :class:`~sqldim.core.query.dgm._entities.EntityValueConflict`
-        when an ENTITIES aggregate meets one entity with conflicting values.
+        when an ENTITIES aggregate meets one entity with conflicting values,
+        and :class:`~sqldim.core.query.dgm._missing_version.MissingVersion`
+        when a dimension join meets a missing version.
         """
-        from sqldim.core.query.dgm._entities import entity_conflict
-
         sql = self.to_sql()
         try:
             return con.execute(sql).fetchall()
         except Exception as exc:
-            typed = entity_conflict(exc)
+            typed = typed_refusal(exc)
             if typed is None:
                 raise
             raise typed from exc
@@ -425,6 +428,7 @@ class DGMQuery:
         mode: str = AS_WAS,
         event_time: "str | None" = None,
         version_key: "str | None" = None,
+        node_resolution: "str | None" = None,
     ) -> "DGMQuery":
         """Declare a fact → dimension join with SCD resolution (§2.5).
 
@@ -441,10 +445,24 @@ class DGMQuery:
         τ is the instant of :meth:`as_of`; without one, AS_IS reads the
         current version (``is_current``).  Windows are half-open
         ``[valid_from, valid_to)`` with NULL bounds open (§2.6).
+
+        *node_resolution* says what happens to a fact whose entity has no such
+        version: ``"LAX"`` leaves the fact out and ``"STRICT"`` rejects the
+        query.  Neither is a default: without it, a query that meets a missing
+        version is rejected with :class:`~._missing_version.MissingVersion`.
         """
         alias = f"d_{dim_table}"
         self._scd2_joins.append(
-            DimJoin(dim_table, alias, fact_fk, dim_pk, mode, event_time, version_key)
+            DimJoin(
+                dim_table,
+                alias,
+                fact_fk,
+                dim_pk,
+                mode,
+                event_time,
+                version_key,
+                node_resolution,
+            )  # fmt: skip
         )
         return self
 

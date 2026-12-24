@@ -76,9 +76,9 @@ Cells: declared support · cases by status (*pass*, **non-conf.** = strict xfail
 
 | Backend | join | null | temporal | aggregation | cte | window | window_aggregate | pathpred |
 |---|---|---|---|---|---|---|---|---|
-| DuckDB, plan IR | partial · 6 pass | supported · 10 pass | partial · 16 pass, 3 refused | supported · 6 pass | partial · 6 pass | supported · 13 pass | supported · 2 pass | partial · 98 pass, 22 n/e |
-| DuckDB, `DGMQuery.to_sql()` | partial · 6 pass | supported · 10 pass | partial · 16 pass, 3 refused | supported · 6 pass | unsupported · 6 refused | supported · 13 pass | supported · 2 pass | partial · 52 pass, 46 refused, 22 n/e |
-| PostgreSQL via DuckDB (PG(DD)) | partial · 6 pass | supported · 8 pass | partial · 16 pass, 3 refused | supported · 6 pass | partial · 6 pass | partial · 3 pass | partial · 2 pass | partial · 98 pass, 22 n/e |
+| DuckDB, plan IR | partial · 6 pass | supported · 10 pass | partial · 18 pass, 1 refused | supported · 6 pass | partial · 6 pass | supported · 13 pass | supported · 2 pass | partial · 98 pass, 22 n/e |
+| DuckDB, `DGMQuery.to_sql()` | partial · 6 pass | supported · 10 pass | partial · 18 pass, 1 refused | supported · 6 pass | unsupported · 6 refused | supported · 13 pass | supported · 2 pass | partial · 52 pass, 46 refused, 22 n/e |
+| PostgreSQL via DuckDB (PG(DD)) | partial · 6 pass | supported · 8 pass | partial · 18 pass, 1 refused | supported · 6 pass | partial · 6 pass | partial · 3 pass | partial · 2 pass | partial · 98 pass, 22 n/e |
 | MotherDuck | partial · *not executed* | supported · *not executed* | partial · *not executed* | supported · *not executed* | partial · *not executed* | supported · *not executed* | supported · *not executed* | partial · *not executed* |
 | PostgreSQL, native SQL | unsupported · 6 refused | unsupported · 8 refused | unsupported · 19 refused | unsupported · 6 refused | unsupported · 6 refused | unsupported · 3 refused | unsupported · 2 refused | unsupported · 93 refused, 27 n/e |
 | Cypher | unsupported · 6 refused | unsupported · 8 refused | unsupported · 19 refused | unsupported · 6 refused | unsupported · 6 refused | unsupported · 3 refused | unsupported · 2 refused | unsupported · 93 refused, 27 n/e |

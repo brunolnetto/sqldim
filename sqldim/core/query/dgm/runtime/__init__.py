@@ -23,6 +23,7 @@ from sqldim.core.query.dgm.runtime._spec import (  # noqa: F401
     SPEC_FORMAT,
     SPEC_FORMAT_2,
     SPEC_FORMAT_3,
+    SPEC_FORMAT_4,
     InvalidSpec,
     QuestionSpec,
     encode_spec,

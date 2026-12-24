@@ -168,7 +168,7 @@ def test_a_closed_track_evaluates_nothing() -> None:
         ("cases:RJ-*,NOPE-*@duckdb-plan-ir", True, "no such cases"),
         ("cases:MON-*@duckdb-plan-ir", True, "no such cases"),  # oracle only
         ("cases:RJ-*@nowhere", True, "no such cases"),
-        ("cases:SCD-V-01@duckdb-plan-ir", True, "no cited case passes"),
+        ("cases:SCD-TAU-01@duckdb-plan-ir", True, "no cited case passes"),
         ("cases:RJ-*@duckdb-plan-ir", False, "cited cases pass"),
         ("test:tests/dgm_ab/test_matrix.py::test_nope", True, "no such test"),
         ("test:tests/nope.py::test_nope", True, "no such test"),

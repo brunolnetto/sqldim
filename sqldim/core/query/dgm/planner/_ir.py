@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Union
 
+from sqldim.core.query.dgm._missing_version import VersionGuard
 from sqldim.core.query.dgm.algebra import ComposeOp
 from sqldim.core.query.dgm.preds._repeat import RepeatMode
 from sqldim.exceptions import SemanticError
@@ -313,13 +314,15 @@ class Join:
 
     *required* is a PathJoin of §5.2.1: a tuple with no instance of the path
     is not in C.  Otherwise the tuple is kept with *scan* bound to NULL, as
-    an ``optional`` PathJoin and a dimension join do.
+    an ``optional`` PathJoin and a dimension join do.  *guard* is the check of
+    a dimension join for a fact whose version does not exist (§2.5).
     """
 
     scan: Scan
     on: Fragment
     version: VersionResolution | None = None
     required: bool = False
+    guard: VersionGuard | None = None
 
 
 @dataclass(frozen=True)

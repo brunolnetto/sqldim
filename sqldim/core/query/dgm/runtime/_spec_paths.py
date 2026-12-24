@@ -60,7 +60,7 @@ _SELECTING_PATH_KEYS = _PATH_KEYS | {"k", "mode", "until"}
 _STRATEGIES = ("ALL", "SHORTEST", "K_SHORTEST", "MIN_WEIGHT")
 _MODES = (None, "EVENTUALLY", "GLOBALLY", "UNTIL")
 #: A key that a format introduced → that format.
-_SINCE = {"repeat": 2, "weighted": 2, "until": 2, "required": 3}
+_SINCE = {"repeat": 2, "weighted": 2, "until": 2, "required": 3, "missing_version": 4}
 
 PredOut = Callable[[Pred | None], dict | None]
 PredIn = Callable[[object, frozenset[str]], Pred]

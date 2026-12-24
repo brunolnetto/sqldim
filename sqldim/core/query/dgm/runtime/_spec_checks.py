@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqldim.core.query.dgm._missing_version import (
+    LAX,
+    STRICT,
+    UNSTATED,
+    VersionGuard,
+)
 from sqldim.core.query.dgm.planner._ir import (
     ReadRole,
     Scan,
@@ -15,6 +21,8 @@ from sqldim.core.query.dgm.planner._ir import (
 __all__ = [
     "InvalidSpec",
     "enum_in",
+    "guard_in",
+    "guard_out",
     "list_in",
     "obj_in",
     "scan_in",
@@ -73,3 +81,33 @@ def scan_in(value: object, role: ReadRole | None = None) -> Scan:
     return Scan(
         check_relation_name(d["relation"]), check_identifier(d["alias"], "alias"), r
     )
+
+
+_GUARD_KEYS = frozenset({"reference", "key", "policy"})
+
+
+def guard_out(g: VersionGuard | None) -> dict:
+    """The ``missing_version`` mark of a dimension join, if it has the check."""
+    if g is None:
+        return {}
+    body = {"reference": g.reference, "key": g.key, "policy": g.policy}
+    return {"missing_version": body}
+
+
+def _column_in(value: object, aliases: frozenset[str], what: str) -> str:
+    alias, dot, column = str_in(value, what).partition(".")
+    if not dot or alias not in aliases:
+        raise InvalidSpec(f"{what} {value!r} is not a column of {sorted(aliases)}")
+    return f"{alias}.{check_identifier(column, what)}"
+
+
+def guard_in(value: dict, alias: str, visible: frozenset[str]) -> VersionGuard | None:
+    """The check of the join of *alias*; the names in it are read by the SQL."""
+    if "missing_version" not in value:
+        return None
+    d = obj_in(value["missing_version"], _GUARD_KEYS, "missing_version")
+    if d["policy"] not in (STRICT, LAX, UNSTATED):
+        raise InvalidSpec(f"missing_version policy {d['policy']!r} is unknown")
+    reference = _column_in(d["reference"], visible - {alias}, "reference")
+    key = _column_in(d["key"], frozenset({alias}), "key")
+    return VersionGuard(alias, reference, key, d["policy"])

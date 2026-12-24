@@ -188,13 +188,13 @@ def _holds(rel: TemporalOrdering, ls, le, rs, re) -> bool:
     """Evaluate *rel* over l = [ls, le), r = [rs, re) on DuckDB."""
     import duckdb
 
-    row = duckdb.execute(
+    ((value,),) = duckdb.execute(
         f"SELECT ({rel.to_sql()}) FROM (SELECT ?::INT AS ls, ?::INT AS le, "
         "?::INT AS rs, ?::INT AS re)",
         [ls, le, rs, re],
-    ).fetchone()
-    assert row is not None and row[0] is not None  # two-valued
-    return bool(row[0])
+    ).fetchall()  # all of it: an open result blocks the shared connection
+    assert value is not None  # two-valued
+    return bool(value)
 
 
 class TestAllenOrdering:

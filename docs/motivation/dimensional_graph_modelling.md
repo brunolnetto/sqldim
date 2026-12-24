@@ -500,7 +500,9 @@ Precedence under AS_WAS: a stored version key is used as it is and no interval l
 - **No fact on the hop.** A hop that does not start from a fact — an Anchor on a dimension, a dimension-to-dimension bridge — has no event time. Both modes read `version(T, key, τ)`.
 - **Explicit instant.** `TemporalJoin(join, as_of = t)` reads `version(T, key, t)` for its sub-join, whatever the mode.
 - **Other SCD types.** SCD1 has one version, so the modes coincide. SCD3 keeps no dated history: both modes read the current row, and the previous value is available only through its own property. Under SCD6, `versioned_attrs` follow the mode and `overwrite_attrs` are always current.
-- **Missing version.** If the selected version does not exist, `node_resolution` applies: STRICT rejects, LAX drops the tuple.
+- **Missing version.** If the selected version does not exist, `node_resolution` applies: STRICT rejects, LAX drops the tuple. The query states it for the whole query (§5.1) or for one dimension join. Neither is a default. While no version is missing the two give the same answer, so a query that states none is answered; if it reaches a missing version it is rejected, and the error asks for the choice (D60). A missing version is never answered as NULL.
+  - *Reached.* A tuple counts when the Where conditions that do not read the dimension accept it. A condition on the dimension cannot excuse a tuple whose version is missing, because its value is not known.
+  - *No reference.* A fact whose foreign key is NULL refers to no entity, so no version is missing: the tuple is kept with the dimension bound to NULL.
 
 Example — a customer changes region. `SCDType(Customer, SCD2)`; `fact_sale.customer_key` is an `ENTITY_KEY` reference and `event_time(Sale) = occurred_on`.
 
@@ -3939,7 +3941,7 @@ Each phase names the sections it implements, the result that shows it is done, a
 - Schema graph G_S with K_S and Σ; instance graph as a view through the relational mapping M (§2.6).
 - Edge validity windows; reverse access paths I1–I5. Materialised reversed adjacency is optional (D18).
 - *Done when:* the SCD2 and validity examples of §2.6 return the tabulated versions at each `as_of`.
-- *State:* partial — the declared model and its invariants pass; of the version and validity cases, 11 pass and 2 are refused; `Provenance` has no module.
+- *State:* partial — the declared model and its invariants pass; the 13 version and validity cases pass; `Provenance` has no module.
 
 **Phase 2 — Query DSL (1 week)** · §3, §5
 - PathJoin / VerbHop / VerbHop⁻¹ / BridgeHop / Repeat.
@@ -4447,6 +4449,8 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 **D58** — Without a user, `dgm_query` runs every admissible reading of a question within its budget and returns an answer only if all agree; otherwise it asks. A rank never authorises an execution. An `ADDITIVE` measure with no stated function is summed, and the answer says so. Always asking, and running the first reading with a notice, were rejected. Recorded in `docs/adr/0024-readings-are-compared-before-an-answer.md`.
 
 **D59** — An unresolved term of a question is asked and waited for, when a user is there. The meaning replaces the term in the text and the question is read again. Keeping the grounding and patching it was rejected: the explanation would bypass the checks on the user's words (D58). This adds the node `term_clarification` to §11.10.
+
+**D60** — A dimension join states STRICT or LAX for a missing version, and a query that states neither is rejected only when it reaches one. Keeping the fact with NULL attributes, as the planner did, is neither policy and hides the loss. Refusing every query that states none was rejected: the policies agree while no version is missing. Recorded in `docs/adr/0025-a-missing-version-is-never-null.md`.
 
 ### 10.5  References
 

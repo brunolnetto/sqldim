@@ -238,13 +238,9 @@ PARCEL = BridgeHop(
 
 def by_region(mode: str) -> DGMQuery:
     how = {"event_time": "ordered_at"} if mode == "AS_WAS" else {}
+    how["node_resolution"] = "LAX"  # AS_IS leaves out C6, who left
     q = lines().join_dim("dim_customer", "customer_id", "customer_id", mode=mode, **how)
     return q.group_by("d_dim_customer.region").agg(v="SUM(o.revenue)")
-
-
-def by_region_today() -> DGMQuery:
-    """Without the customer who left: no version of them is in force today."""
-    return by_region("AS_IS").where(ScalarPred(PropRef("o", "customer_id"), "<>", "C6"))
 
 
 def rolled_up() -> DGMQuery:
@@ -308,7 +304,7 @@ def _ids(q: DGMQuery, alias: str) -> DGMQuery:
     ("q", "rows"),
     [
         (by_region("AS_WAS"), [("North", 391.00), ("South", 286.40)]),
-        (by_region_today(), [("North", 91.00), ("South", 556.40)]),
+        (by_region("AS_IS"), [("North", 91.00), ("South", 556.40)]),
         (rolled_up(), [("K1", 677.10), ("K2", 587.10), ("K3", 359.60),
                        ("K4", 359.60), ("K5", 90.00)]),
         (split_lines(), [("L1", 269.70, 2), ("L2", 0.30, 1)]),  # L1 counts once

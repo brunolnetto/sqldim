@@ -11,19 +11,23 @@ import pytest
 
 from sqldim.core.query.dgm import (
     ALL,
+    AND,
     K_SHORTEST,
     MIN_WEIGHT,
     SHORTEST,
     BridgeHop,
+    DGMPlanner,
     DGMQuery,
     PathPred,
     PropRef,
     Quantifier,
+    QueryTarget,
     ScalarPred,
     SinceMode,
     VerbHop,
 )
 from sqldim.core.query.dgm._entities import EntityValueConflict, entity_aggregate
+from sqldim.core.query.dgm._missing_version import MissingVersion, _independent
 from sqldim.core.query.dgm.planner import UnsupportedConstruct
 from sqldim.exceptions import SemanticError
 
@@ -234,6 +238,96 @@ def test_as_was_over_entity_key_needs_event_time():
 def test_unknown_mode_rejected():
     with pytest.raises(SemanticError, match="AS_WAS or AS_IS"):
         DGMQuery("fact_sale").join_dim("dim_customer", "ck", mode="LATEST")
+
+
+# ---------------------------------------------------------------------------
+# §2.5 Missing version: STRICT rejects, LAX drops, neither is a default (D60)
+# ---------------------------------------------------------------------------
+
+NORTH = ScalarPred(PropRef("d_dim_customer", "region"), "=", "North")
+NOT_S3 = ScalarPred(PropRef("f", "id"), "<>", "S3")
+
+
+def _left_db() -> duckdb.DuckDBPyConnection:
+    """C9 left in 2024-02 and bought S3 before; S4 has no customer."""
+    con = _scd_db()
+    con.execute(
+        "INSERT INTO dim_customer VALUES "
+        "(301, 'C9', 'North', '2023-01-01', '2024-02-01', FALSE)"
+    )
+    con.execute(
+        "INSERT INTO fact_sale VALUES ('S3', 'C9', 301, '2023-05-01', 30), "
+        "('S4', NULL, NULL, '2023-05-01', 7)"
+    )
+    return con
+
+
+def _today(policy: str | None, *where: object, **join) -> list:
+    join = {"mode": "AS_IS", **join}
+    q = DGMQuery("fact_sale").join_dim(
+        "dim_customer", join.pop("fk", "ck"), "id", node_resolution=policy, **join
+    )
+    if where:
+        q.where(AND(*where) if len(where) > 1 else where[0])
+    q.by("d_dim_customer.region").sum("f.revenue")
+    planner = DGMPlanner(None, None, None, None, QueryTarget.SQL_DUCKDB)  # type: ignore[arg-type]
+    assert planner.plan_query(q).query_text == q.to_sql()
+    return sorted(q.execute(_left_db()), key=str)
+
+
+@pytest.mark.parametrize(
+    "join", [{}, {"fk": "vk", "version_key": "vk"}], ids=["entity-key", "version-key"]
+)
+class TestMissingVersion:
+    def test_lax_leaves_the_fact_out(self, join):
+        """A fact without a customer refers to no version: none is missing."""
+        assert _today("LAX", **join) == [("North", 1000), (None, 7)]
+
+    @pytest.mark.parametrize("policy", ["STRICT", None])
+    def test_otherwise_the_query_is_rejected(self, join, policy):
+        with pytest.raises(MissingVersion) as raised:
+            _today(policy, **join)
+        assert raised.value.alias == "d_dim_customer"
+        assert raised.value.policy == (policy or "UNSTATED")
+
+    @pytest.mark.parametrize("policy", ["STRICT", None])
+    def test_a_condition_on_the_dimension_does_not_hide_it(self, join, policy):
+        """The optimizer would turn the outer join into an inner one."""
+        with pytest.raises(MissingVersion):
+            _today(policy, NORTH, **join)
+        assert _today("LAX", NORTH, **join) == [("North", 1000)]
+
+    @pytest.mark.parametrize("policy", ["STRICT", "LAX", None])
+    def test_a_fact_that_another_condition_excludes_is_not_reached(self, join, policy):
+        assert _today(policy, NOT_S3, **join) == [("North", 1000), (None, 7)]
+        assert _today(policy, NORTH, NOT_S3, **join) == [("North", 1000)]
+
+
+def test_a_dangling_version_key_is_a_missing_version():
+    con = _scd_db()
+    con.execute("INSERT INTO fact_sale VALUES ('S5', 'C42', 999, '2023-05-01', 1)")
+    q = DGMQuery("fact_sale").join_dim("dim_customer", "vk", "id", version_key="vk")
+    with pytest.raises(MissingVersion):
+        q.count().execute(con)
+
+
+def test_the_policy_is_strict_or_lax():
+    with pytest.raises(SemanticError, match="STRICT or LAX"):
+        DGMQuery("s").join_dim("d", "k", mode="AS_IS", node_resolution="KEEP")
+
+
+@pytest.mark.parametrize(
+    ("condition", "independent"),
+    [
+        ("f.id <> 'd.x'", True),
+        ("lower(f.id) = 'a' AND f.revenue IS NOT NULL", True),
+        ("d.region = 'N'", False),
+        ("f.id = 'a' OR region = 'N'", False),  # may be the dimension's
+        ("EXISTS (SELECT 1 FROM r WHERE r.k = f.id)", False),  # not known: checked
+    ],
+)
+def test_what_certainly_does_not_read_the_dimension(condition, independent):
+    assert _independent(condition, frozenset({"d"})) is independent
 
 
 # ---------------------------------------------------------------------------

@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Behaviour change:** `DGMQuery.join_dim` no longer answers a missing SCD
+  version with NULL attributes. The query raises `MissingVersion`, unless it
+  states `node_resolution="LAX"`, which leaves those facts out (D60, ADR 0025).
+  A query that meets no missing version is answered as before.
 - **Behaviour change:** `DGMQuery.path_join` drops a node that has no path
   instance, as the specification says (§5.2.1, ADR 0023). It used to keep the
   node with NULLs, so a query can now return fewer rows. Pass `optional=True`

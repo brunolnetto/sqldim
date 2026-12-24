@@ -276,7 +276,7 @@ The instant is compared as it is, never cast to a date, so a version that
 starts later on the same day is not read.
 
 `join_dim(dim_table, fact_fk, dim_pk="id", *, mode="AS_WAS", event_time=None,
-version_key=None)` joins the anchor fact to a versioned dimension and reads the
+version_key=None, node_resolution=None)` joins the anchor fact to a versioned dimension and reads the
 version that the SCD resolution mode selects (§2.5):
 
 | Fact stores | `mode="AS_WAS"` (default) | `mode="AS_IS"` |
@@ -292,6 +292,14 @@ q = (
     .sum("f.revenue")
 )
 ```
+
+A customer may have no version at that instant, for example after leaving.
+`node_resolution` says what happens to their facts: `"LAX"` leaves them out and
+`"STRICT"` rejects the query. Neither is a default. Without it the query is
+answered while no version is missing, and otherwise raises `MissingVersion` (a
+`SemanticError`) ([ADR 0025](../adr/0025-a-missing-version-is-never-null.md)). A
+fact whose foreign key is NULL has no customer to look up and is kept, with NULL
+attributes.
 
 ```python
 q = (

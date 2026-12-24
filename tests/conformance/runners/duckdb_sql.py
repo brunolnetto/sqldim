@@ -53,6 +53,7 @@ from sqldim.core.query.dgm import (
     VerbHop,
     WinRef,
 )
+from sqldim.core.query.dgm._where import typed_refusal
 from sqldim.core.query.dgm.annotations import BridgeSemantics, BridgeSemanticsKind
 from sqldim.core.query.dgm.model import (
     DGMModel,
@@ -221,14 +222,20 @@ def _run(
     setup: Callable[[Any], None],
     model: DGMModel | None = None,
 ) -> Any:
-    """SQL of *q*, executed; a construction or lowering error is REJECTED."""
+    """SQL of *q*, executed.  A construction or lowering error is REJECTED, and so
+    is a refusal that the SQL raises as one of the typed errors."""
     try:
         sql = eng.sql(q, model)
     except SemanticError:
         return REJECTED
     with eng.session() as con:
         setup(con)
-        return con.execute(sql).fetchall()
+        try:
+            return con.execute(sql).fetchall()
+        except Exception as exc:
+            if typed_refusal(exc) is None:
+                raise
+            return REJECTED
 
 
 # ---------------------------------------------------------------------------
@@ -584,9 +591,8 @@ def _scd(eng: Engine) -> Callable[[Case], Any]:
             ref = {"version_key": "version_key"}
         if "mode" in i:
             ref["mode"] = i["mode"]
+        ref["node_resolution"] = i.get("node_resolution")
         q = DGMQuery().anchor("fact_sale", "f")
-        if i.get("node_resolution"):
-            q.temporal_context(i["tau"], node_resolution=i["node_resolution"])
         q.join_dim("dim_customer", "customer_key", "id", **ref).as_of(i["tau"])
         q.group_by(f"d_dim_customer.{i['attr']}").agg(total="SUM(f.revenue)")
         rows = _run(eng, q, lambda con: setup(con, i))
