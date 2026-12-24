@@ -168,12 +168,14 @@ Those of the DuckDB paths are listed in `dgm-conformance.md`.
   `pyiceberg`, not through DuckDB, and reads with `iceberg_scan` on the metadata
   file that the catalog points to. The catalog writes the table metadata and the
   sink writes the data files, so both need the same directory, under the same
-  path and with the same user. `CATALOG_URI` lets several test processes use the
+  path and with the same user. The catalog
+  also needs a name for that user, hence `/etc/passwd`. `CATALOG_URI` lets several test processes use the
   catalog at once; its default fails with `SQLITE_BUSY`:
 
   ```bash
   W=/tmp/sqldim-iceberg; mkdir -p $W
   docker run -d --rm --user "$(id -u):$(id -g)" -p 8181:8181 -v $W:$W \
+    -v /etc/passwd:/etc/passwd:ro \
     -e CATALOG_WAREHOUSE=file://$W \
     -e "CATALOG_URI=jdbc:sqlite:/dev/shm/catalog.db?journal_mode=WAL&busy_timeout=60000" \
     apache/iceberg-rest-fixture:1.10.1
