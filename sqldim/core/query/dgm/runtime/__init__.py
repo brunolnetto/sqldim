@@ -96,6 +96,7 @@ from sqldim.core.query.dgm.runtime._artifact import (  # noqa: F401
 )
 from sqldim.core.query.dgm.runtime._recommender import (  # noqa: F401
     Grounding,
+    Listing,
     Neighbour,
     Neighbourhood,
     ProposedQuestion,
@@ -114,6 +115,7 @@ from sqldim.core.query.dgm.runtime._registry import (  # noqa: F401
 from sqldim.core.query.dgm.runtime._values import (  # noqa: F401
     GroundedValue,
     InvalidValue,
+    occurs,
     read_value,
 )
 from sqldim.core.query.dgm.runtime._lattice_space import (  # noqa: F401

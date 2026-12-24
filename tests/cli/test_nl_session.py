@@ -315,5 +315,19 @@ def test_long_results_say_how_much_is_hidden(capsys: Any) -> None:
 
 def test_an_option_shows_its_warning(capsys: Any) -> None:
     option = {"candidate_id": "x", "description": "d", "warning": "approximate"}
-    nl_session._show_options({"error": None, "options": [option]})
-    assert "Warning: approximate" in capsys.readouterr().out
+    shown = {"error": None, "options": [option], "total": 1, "complete": True}
+    nl_session._show_options(shown)
+    out = capsys.readouterr().out
+    assert "Warning: approximate" in out and "readings" not in out
+
+
+@pytest.mark.parametrize(
+    ("complete", "text"), [(True, "has 8 readings"), (False, "has at least 8 readings")]
+)
+def test_the_options_say_how_many_there_are(
+    capsys: Any, complete: bool, text: str
+) -> None:
+    option = {"candidate_id": "x", "description": "d", "warning": None}
+    shown = {"error": None, "options": [option], "total": 8, "complete": complete}
+    nl_session._show_options(shown)
+    assert text in capsys.readouterr().out

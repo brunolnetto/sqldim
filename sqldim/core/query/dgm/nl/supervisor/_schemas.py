@@ -139,12 +139,29 @@ class RetrieveRelatedArgs(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+class OtherReadings(BaseModel):
+    """What the question could also mean; none of it was run (§12.2).
+
+    ``descriptions`` are the other options of the page the answer came from,
+    and ``total`` counts every reading, the one taken included.  ``complete``
+    is false when more may exist than were counted.
+    """
+
+    descriptions: list[str]
+    total: int
+    complete: bool
+    ranking_discarded: bool
+
+
 class NLTurnResult(BaseModel):
     """One non-interactive NL turn (§12.2, ``run_ask_from_source``).
 
     ``question`` is the answered question: its ``skeleton`` and ``parameters``
     (§8.15) and what each of its ``columns`` holds; ``None`` when the turn did
-    not build one.
+    not build one.  ``utterance`` is the text that was asked, and
+    ``unstated_values`` the words of its filters that the user did not write:
+    a planner may have put them there.  A tool that does not say leaves these
+    and ``readings`` ``None``.
     """
 
     question_key: str | None
@@ -154,6 +171,9 @@ class NLTurnResult(BaseModel):
     job: dict[str, Any] | None
     explanation: str
     unresolved: list[str] = Field(default_factory=list)
+    utterance: str | None = None
+    readings: OtherReadings | None = None
+    unstated_values: list[str] | None = None
 
     @model_validator(mode="after")
     def _async_has_job_not_rows(self) -> "NLTurnResult":

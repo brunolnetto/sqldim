@@ -13,6 +13,21 @@ The words *reading*, *admissible*, *sufficient*, *material* and the outcomes
 (`ambiguous`, `underspecified`, `uninterpretable` and so on) are those of the
 [benchmark protocol](dgm-benchmark.md#questions-in-words).
 
+## Closed since
+
+The diagnosis below is kept as it was written. Four gaps were closed after it
+(#216), so the text of those findings no longer describes the code. The tests
+they name now show the new behaviour.
+
+| Gap | What happens now |
+|---|---|
+| **G1a** | The result of `dgm_query` has `readings`: the other options of the page, how many readings there are, and whether the ranking was discarded. The first option still runs. |
+| **G4** | A filter value that the user did not write is listed in `unstated_values`. The reply names it, and shows the text that was asked. The query still runs. |
+| **G6** | The options of a clarification are shown to the planner, and to the user unless the question is answered. |
+| **G8** | When routes were left out, the last page and `dgm_query` say that others may exist. |
+
+G1b, G2, G3, G5 and G7 are open. They wait for the contract of #215.
+
 ## Decision
 
 **Reuse the architecture, adapt the existing contracts, and fill eight point
@@ -167,7 +182,7 @@ answers.
   `NLTurnResult` has no field for them, so no later step can act on them.
 - Only the options of the first page are named. Here there are eight; five are
   on the page and three are never mentioned
-  (`TestSeveralReadings::test_the_readings_after_the_first_page_are_not_named`).
+  (`TestSeveralReadings::test_the_readings_after_the_first_page_are_counted`).
 - If the two readings give the same answer, the output is worded the same. It
   never says whether the ambiguity is material
   (`TestSeveralReadings::test_equal_answers_look_the_same_as_different_ones`).
@@ -176,7 +191,7 @@ answers.
   (`TestSeveralReadings::test_no_confidence_stops_an_answer`). If its reply is
   not a permutation, the order of the code is used without notice, and that
   order puts the total first: “average revenue” is answered with a sum
-  (`TestSeveralReadings::test_a_discarded_ranking_is_not_reported`).
+  (`TestSeveralReadings::test_a_discarded_ranking_is_reported`).
 
 This is what §12.2 of the specification declares, so the code is not at fault.
 The specification and the policy of #213 (a rank never authorises an execution)
@@ -227,7 +242,7 @@ ADR 0015 says that a value comes from the user's words. The check is
 Under the supervisor that text is written by the planner. If the planner turns
 “my customers” into “my North customers”, the filter passes and the run is
 `COMPLETE`. The reply shows the filter, but not that the text was changed
-(`TestSupervisor::test_a_value_the_planner_added_passes_as_the_users`).
+(`TestSupervisor::test_a_value_the_planner_added_is_disclosed`).
 
 A planner has a good reason to rewrite: “and for South?” needs the previous
 question. So rewriting cannot simply be forbidden.
@@ -254,7 +269,7 @@ of the options”, without the options
 (`nl/supervisor/_planner.py:_render_previous`), and a new plan discards the
 rejected result. If the planner then gives up, the user
 reads “Outcome: FAILED” and nothing else
-(`TestSupervisor::test_the_options_of_a_clarification_are_lost`). The one case
+(`TestSupervisor::test_the_options_of_a_clarification_are_shown`). The one case
 in which they reach the user is an aborted run, as raw data in the diagnostic
 (`TestSupervisor::test_an_aborted_run_still_holds_the_options`).
 
@@ -321,7 +336,7 @@ The audit also looked for failures it did not find.
 | Rank is kept apart from sufficiency | whole grounding or nothing, `_lattice_space.py:_request` | `tests/query/test_lattice_space.py::TestQuestions::test_every_question_uses_the_whole_grounding` | reusable |
 | No candidate: nothing runs | `runtime/_recommender.py:top_k_candidates` | `TestGrounding::test_nothing_resolved_proposes_nothing` | reusable |
 | Several candidates, with a user | `nl/pipeline/_nodes.py:confirmation_loop` | `TestSeveralReadings::test_the_user_is_asked_in_every_case` | reusable |
-| Several candidates, without a user | `nl/supervisor/_tools_query.py:_take_first` | `TestSeveralReadings::test_the_readings_after_the_first_page_are_not_named` | partial: disclosed in text, first page only |
+| Several candidates, without a user | `nl/supervisor/_tools_query.py:_take_first` | `TestSeveralReadings::test_the_readings_after_the_first_page_are_counted` | partial: disclosed in text, first page only |
 | Ambiguity is detected | several options may exist; nothing names the kind or the difference | `TestSeveralReadings::test_an_open_grain_or_measure_is_not_asked_about` | absent |
 | Material and immaterial ambiguity are told apart | none; only equal plans are merged | `TestSeveralReadings::test_equal_answers_look_the_same_as_different_ones` | absent |
 | A missing parameter is named | `Neighbour.needs`, only in `dgm_explore_from` | `tests/supervisor/test_explore_tool.py::TestSuggestions::test_no_value_is_supplied_for_a_new_filter` | partial: not for a question |
@@ -334,9 +349,9 @@ The audit also looked for failures it did not find.
 | Clarification of cost | `nl/pipeline/_nodes.py:clarification` | `tests/query/test_nl_pipeline.py::TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` | reusable; not offered by the local host |
 | Clarification of meaning | new text replaces the whole question | `tests/query/test_nl_pipeline.py::TestRefinement::test_new_text_restarts_at_entity_resolution` | partial |
 | The conversation is context | the supervisor's planner sees the history; the graph sees one text | `TestQuestionsBack::test_an_unresolved_term_ends_the_turn` | partial |
-| A value comes from the user | `runtime/_values.py:read_value` | `TestSupervisor::test_a_value_the_planner_added_passes_as_the_users` | partial: not under the supervisor |
+| A value comes from the user | `runtime/_values.py:read_value` | `TestSupervisor::test_a_value_the_planner_added_is_disclosed` | partial: not under the supervisor |
 | Supervisor errors are typed | `nl/supervisor/_types.py:ToolErrorKind` | `tests/supervisor/test_query_tool.py::TestRefusals::test_a_term_that_is_not_grounded` | reusable |
-| The supervisor hands on a clarification | the context of the error | `TestSupervisor::test_the_options_of_a_clarification_are_lost` | partial |
+| The supervisor hands on a clarification | the context of the error | `TestSupervisor::test_the_options_of_a_clarification_are_shown` | partial |
 | A question is checked against the model before it is asked | `dgm_map_analytical_space` with an utterance (§12.8) | `tests/supervisor/test_analytical_space.py::TestFailClosed::test_utterance_is_not_implemented_and_opens_nothing` | absent |
 | The explanation agrees with the query | the option taken is described by code; the agent's text is free | `TestWords::test_words_that_no_agent_reports_are_not_noticed` | partial |
 | Good order, good explanations | the ranking and explanation agents | none possible with a scripted model | not verifiable |

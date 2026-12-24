@@ -120,11 +120,10 @@ def _render_previous(view: PlannerView) -> list[str]:
         f"  {s.call_id} = {s.tool_name}({s.arguments}) depends_on={s.depends_on}"
         for s in view.previous.steps
     ]
-    lines += [
-        f"  result {r.call_id}: {r.status.value}"
-        + (f" {r.error.kind.value}: {r.error.message}" if r.error else "")
-        for r in view.results
-    ]
+    for r in view.results:
+        why = f" {r.error.kind.value}: {r.error.message}" if r.error else ""
+        lines.append(f"  result {r.call_id}: {r.status.value}{why}")
+        lines += [f"    option: {text}" for text in r.offered]
     lines.append(f"Remaining budget fraction: {view.remaining_fraction:.4f}")
     return lines
 

@@ -21,9 +21,9 @@ and refinement atoms the host declares; ``LatticeQuestionSpace``
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from sqldim.core.query.dgm.planner._gate import (
     ClarifyDecision,
@@ -71,6 +71,7 @@ __all__ = [
     "ProposedQuestion",
     "Neighbour",
     "Neighbourhood",
+    "Listing",
     "QuestionSpace",
     "QuestionCandidate",
     "RefinementAtom",
@@ -120,6 +121,25 @@ class ProposedQuestion:
     point: Mapping[str, Any] | None = None
 
 
+T = TypeVar("T")
+
+
+class Listing(list[T]):
+    """A list of questions that says what it leaves out.
+
+    ``total`` counts the questions found, which may be more than are listed.
+    ``complete`` is false when the search itself stopped at a limit, so that
+    questions may exist that were never counted.
+    """
+
+    def __init__(
+        self, items: Iterable[T], *, total: int | None = None, complete: bool = True
+    ) -> None:
+        super().__init__(items)
+        self.total = len(self) if total is None else total
+        self.complete = complete
+
+
 @dataclass(frozen=True)
 class Neighbour:
     """A question one structural move (§8.16.6) away from another.
@@ -155,7 +175,8 @@ class QuestionSpace(Protocol):
     def questions(self, grounding: Grounding) -> Sequence[ProposedQuestion]:
         """Questions of ``Q_valid`` that use the grounded aliases and values.
 
-        A question that does not apply one of the values is not returned.
+        A question that does not apply one of the values is not returned.  A
+        space that stops at a limit says so with a :class:`Listing`.
         """
         ...
 
@@ -386,7 +407,7 @@ class RuntimeRecommender:
         compositional: object,
         k: int,
         page: int = 0,
-    ) -> list[QuestionCandidate]:
+    ) -> Listing[QuestionCandidate]:
         """Page *page* of the *k* best feasible questions for the grounding."""
         if isinstance(k, bool) or not isinstance(k, int) or k < 1:
             raise InvalidRuntimeArgument(f"k must be a positive int, got {k!r}")
@@ -397,7 +418,8 @@ class RuntimeRecommender:
         g = _grounding(entity_result, temporal_result, compositional)
         if not g.aliases:
             raise NoCandidates("nothing was resolved; there is no question to propose")
-        ranked = self._ranked(self._space.questions(g))
+        proposed = self._space.questions(g)
+        ranked = self._ranked(proposed)
         items = ranked[page * k : (page + 1) * k]
         if not items:
             raise NoCandidates(
@@ -405,7 +427,8 @@ class RuntimeRecommender:
                 if page == 0
                 else f"no candidates beyond page {page - 1}"
             )
-        return items
+        complete = getattr(proposed, "complete", True)
+        return Listing(items, total=len(ranked), complete=complete)
 
     def _ranked(self, proposals: Sequence[ProposedQuestion]) -> list[QuestionCandidate]:
         bdd = PredicateBDD()

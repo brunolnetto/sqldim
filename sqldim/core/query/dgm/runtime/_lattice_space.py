@@ -58,6 +58,7 @@ from sqldim.core.query.dgm.runtime._errors import (
 )
 from sqldim.core.query.dgm.runtime._recommender import (
     Grounding,
+    Listing,
     Neighbour,
     Neighbourhood,
     ProposedQuestion,
@@ -166,13 +167,18 @@ class LatticeQuestionSpace:
         except (LatticeUnsupported, AnnotationNotDeclared) as exc:
             raise UnsupportedOperation(str(exc)) from exc
 
-    def questions(self, grounding: Grounding) -> list[ProposedQuestion]:
-        """The questions that use the whole *grounding*, best first."""
+    def questions(self, grounding: Grounding) -> Listing[ProposedQuestion]:
+        """The questions that use the whole *grounding*, best first.
+
+        Not ``complete`` when the types are joined by more routes than
+        :data:`MAX_JOINS`, or by more than were looked at.
+        """
         req = self._request(grounding)
         space = self._space(req.types)
         shaped: list[tuple[int, int, ProposedQuestion]] = []
         reasons: list[str] = []
-        for i, join in enumerate(_simple_joins(space)):
+        routes, every = _simple_joins(space)
+        for i, join in enumerate(routes):
             ctx = join_ctx(space, join)
             try:
                 for shape, q in enumerate(self._over(ctx, req)):
@@ -183,7 +189,10 @@ class LatticeQuestionSpace:
             why = "; ".join(dict.fromkeys(reasons)) or "the anchors have no simple path"
             raise NoCandidates(f"no question over {', '.join(req.types)}: {why}")
         ordered = sorted(shaped, key=lambda item: item[:2])
-        return [replace(q, rank=rank) for rank, (_, _, q) in enumerate(ordered)]
+        return Listing(
+            (replace(q, rank=rank) for rank, (_, _, q) in enumerate(ordered)),
+            complete=every,
+        )
 
     def _over(self, ctx: JoinCtx, req: _Request) -> Iterator[ProposedQuestion]:
         """The questions of *req* over one Join; nothing of *req* is left out."""
@@ -400,13 +409,19 @@ def _binds_once(ctx: JoinCtx) -> bool:
     return len(set(types)) == len(types)
 
 
-def _simple_joins(space: Space) -> Iterator[tuple[PathJoin, ...]]:
-    """Joins that bind each node type once, in enumeration order (shortest first)."""
+def _simple_joins(space: Space) -> tuple[list[tuple[PathJoin, ...]], bool]:
+    """Joins that bind each node type once, in enumeration order (shortest
+    first), and whether these are all of them."""
 
     def simple(join: tuple[PathJoin, ...]) -> bool:
         return _binds_once(join_ctx(space, join))
 
-    return islice(filter(simple, islice(joins(space), MAX_JOINS_SCANNED)), MAX_JOINS)
+    source = joins(space)
+    found = list(
+        islice(filter(simple, islice(source, MAX_JOINS_SCANNED)), MAX_JOINS + 1)
+    )
+    every = len(found) <= MAX_JOINS and next(source, None) is None
+    return found[:MAX_JOINS], every
 
 
 def _conjunction(atoms: tuple[Term, ...]) -> Filter:

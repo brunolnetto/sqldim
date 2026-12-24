@@ -129,9 +129,11 @@ async def candidate_ranking(s: NLInterfaceState, c: NodeContext) -> Update:
     prompt = f"Utterance: {s.utterance}\nCandidates: {json.dumps(shown)}"
     out = await run_agent(c.agents.ranking, prompt, c.runtime, c.agent_timeout_s)
     if sorted(out.order) != sorted(by_id):
-        return {}
+        kept = s.options.model_copy(update={"ranking_discarded": True})
+        return {"options": kept}
     items = [by_id[i] for i in out.order]
-    return {"options": _next_options(s, c, s.options.kind, items)}
+    found = {"total": s.options.total, "complete": s.options.complete}
+    return {"options": _next_options(s, c, s.options.kind, items, **found)}
 
 
 def _decomposition(s: NLInterfaceState, c: NodeContext) -> Update:
@@ -182,7 +184,11 @@ async def explanation_rendering(s: NLInterfaceState, c: NodeContext) -> Update:
 
 
 def _next_options(
-    s: NLInterfaceState, c: NodeContext, kind: str, items: list[QueryCandidate]
+    s: NLInterfaceState,
+    c: NodeContext,
+    kind: str,
+    items: list[QueryCandidate],
+    **found: Any,
 ) -> OptionSet:
     return OptionSet.model_validate(
         {
@@ -190,6 +196,7 @@ def _next_options(
             "kind": kind,
             "items": items,
             "schema_version": c.runtime.query_dag.schema_version,
+            **found,
         }
     )
 
@@ -202,6 +209,15 @@ def _check_grounding(s: NLInterfaceState) -> None:
             f"candidate generation needs the three results of utterance version "
             f"{s.utterance_version}"
         )
+
+
+def _no_more(options: OptionSet) -> str:
+    if options.complete:
+        return "There are no more options for this question."
+    return (
+        "There are no more options to show. Only the shortest routes between "
+        "these records were considered, and others may exist."
+    )
 
 
 async def candidate_generation(s: NLInterfaceState, c: NodeContext) -> Update:
@@ -220,11 +236,12 @@ async def candidate_generation(s: NLInterfaceState, c: NodeContext) -> Update:
         return {  # past the last page: the current list is shown again
             "option_page": s.option_page - 1,
             "selection": None,
-            "selection_error": "There are no more options for this question.",
+            "selection_error": _no_more(s.options),
         }
     items = [QueryCandidate.of(q) for q in found]
+    extent = {n: getattr(found, n) for n in ("total", "complete") if hasattr(found, n)}
     return {
-        "options": _next_options(s, c, "candidates", items),
+        "options": _next_options(s, c, "candidates", items, **extent),
         "selection": None,
         "selection_error": None,
     }
@@ -249,6 +266,9 @@ async def confirmation_loop(s: NLInterfaceState, c: NodeContext) -> Update:
             "type": options.kind,
             "option_set_version": options.version,
             "options": [q.model_dump(include=shown) for q in options.items],
+            "total": options.total,
+            "complete": options.complete,
+            "ranking_discarded": options.ranking_discarded,
             "error": s.selection_error,
             "prompt": "Pick one by candidate_id, send new text to refine, "
             "or ask for more.",

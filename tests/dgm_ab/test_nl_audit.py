@@ -337,7 +337,10 @@ class TestSeveralReadings:
         assert taken(_swapped()).endswith("through Customer placed Sale")
         assert _rows(data) == {"North": 20.0, "South": 100.0}
         assert _rows(_swapped()) == {"North": 120.0}
-        # The other readings are words in a text, not data.
+        # The result says so: eight readings, and the four others of the page.
+        readings = data["readings"]
+        assert (readings["total"], readings["complete"]) == (8, True)
+        assert taken(_swapped()) in readings["descriptions"]
         assert "Other readings, not run: " in data["explanation"]
         assert set(data) == {
             "question_key",
@@ -347,6 +350,9 @@ class TestSeveralReadings:
             "job",
             "explanation",
             "unresolved",
+            "utterance",
+            "readings",
+            "unstated_values",
         }
 
     def test_equal_answers_look_the_same_as_different_ones(self) -> None:
@@ -356,7 +362,7 @@ class TestSeveralReadings:
         differ = answered("revenue by region", BY_REGION)
         assert data["explanation"] == differ["explanation"]
 
-    async def test_the_readings_after_the_first_page_are_not_named(self) -> None:
+    async def test_the_readings_after_the_first_page_are_counted(self) -> None:
         with session(Script(entity=BY_REGION)) as s:
             shown = await s.ask("revenue by region")
             page = [o["description"] for o in shown["options"]]
@@ -366,17 +372,25 @@ class TestSeveralReadings:
         data = await asyncio.to_thread(answered, "revenue by region", BY_REGION)
         assert all(d in data["explanation"] for d in page)
         assert not any(d in data["explanation"] for d in rest)
+        assert "; and 3 more." in data["explanation"]
+        assert (shown["total"], more["total"]) == (8, 8)
 
     async def test_routes_beyond_the_limit_are_left_out(self) -> None:
-        """Nine edges join the two types; eight are offered, and then no more."""
-        offered, last = await _all_options([f"key_{i}" for i in range(9)])
+        """Nine edges join the two types; eight are offered, and this is said."""
+        offered, last = await _all_options(KEYS)
         assert len({d.split("; through ")[1] for d in offered}) == 8
-        assert last == "There are no more options for this question."
+        assert "Only the shortest routes" in last and "others may exist" in last
+        data = await asyncio.to_thread(
+            answered, "revenue of customers", REVENUE, Routes(KEYS)
+        )
+        assert data["readings"]["complete"] is False
+        assert "Not every route" in data["explanation"]
 
     async def test_two_routes_with_one_plan_are_one_reading(self) -> None:
         """The only equivalence that is known: the same plan, not the same rows."""
-        offered, _ = await _all_options(["key_0", "key_0"])
+        offered, last = await _all_options(["key_0", "key_0"])
         assert len({d.split("; through ")[1] for d in offered}) == 1
+        assert last == "There are no more options for this question."
 
     async def test_an_open_grain_or_measure_is_not_asked_about(self) -> None:
         """No option groups by region, none sums revenue, and nothing says so."""
@@ -391,12 +405,16 @@ class TestSeveralReadings:
         data = answered("revenue by region", BY_REGION, ranking=reversed_order)
         assert taken(data).startswith("Lowest Sale revenue")
 
-    def test_a_discarded_ranking_is_not_reported(self) -> None:
+    def test_a_discarded_ranking_is_reported(self) -> None:
         """The order of the code stands, and it puts the total first."""
         bad = {"order": ["invented"], "confidence": [1.0]}
         data = answered("average revenue by region", BY_REGION, ranking=bad)
         assert aggregate(data) == ["SUM"]
-        assert "rank" not in data["explanation"].lower()
+        assert data["readings"]["ranking_discarded"]
+        assert "could not be ranked" in data["explanation"]
+        ranked = _swapped()
+        assert not ranked["readings"]["ranking_discarded"]
+        assert "could not be ranked" not in ranked["explanation"]
 
     async def test_the_user_is_asked_in_every_case(self, statements: list[str]) -> None:
         """Interactively nothing is picked, whether the readings agree or not."""
@@ -408,6 +426,9 @@ class TestSeveralReadings:
                 (shown["prompt"], [o["description"] for o in shown["options"]])
             )
         assert asked[0] == asked[1] and statements == []
+
+
+KEYS = [f"key_{i}" for i in range(9)]
 
 
 class Routes(Shop):
@@ -561,6 +582,7 @@ def supervise(
     goal: str,
     tool: ContractQueryTool,
     *plans: Callable[[PlannerView], SupervisorPlan] | SupervisorPlan,
+    history: list[dict[str, str]] | None = None,
 ) -> SupervisorState:
     run = runtime(
         registry(tool),
@@ -569,7 +591,7 @@ def supervise(
         opener=lambda _dataset: Shop(),  # type: ignore[arg-type]
     )
     run = dataclasses.replace(run, budget=make_default_budget())
-    return run_supervisor(goal, run)
+    return run_supervisor(goal, run, history=history)
 
 
 def query(utterance: str) -> SupervisorPlan:
@@ -578,8 +600,8 @@ def query(utterance: str) -> SupervisorPlan:
 
 
 class TestSupervisor:
-    def test_a_value_the_planner_added_passes_as_the_users(self) -> None:
-        """The words are looked for in the text of the plan, not of the user."""
+    def test_a_value_the_planner_added_is_disclosed(self) -> None:
+        """It still runs, because a planner may rewrite; the reply says so."""
         reading = entity("Sale.revenue", values=[region("North")])
         state = supervise(
             "total revenue of my customers",
@@ -589,12 +611,42 @@ class TestSupervisor:
         assert state.outcome is Outcome.COMPLETE
         parameters = state.results["q"].data["question"]["parameters"]
         assert parameters == {"Customer.region =": "North"}
-        # The reply states the filter, but not that the plan changed the words.
+        assert state.results["q"].data["unstated_values"] == ["North"]
         assert state.synthesis is not None
-        assert "Customer region = 'North'" in state.synthesis
-        assert "my North customers" not in state.synthesis
+        assert "Asked as: 'total revenue of my North customers'" in state.synthesis
+        assert "a value that is not in your words: 'North'" in state.synthesis
 
-    def test_the_options_of_a_clarification_are_lost(self) -> None:
+    @pytest.mark.parametrize(
+        ("history", "unstated"),
+        [
+            ([{"role": "user", "content": "revenue in North"}], []),
+            ([{"role": "assistant", "content": "North: 20"}], ["North"]),
+        ],
+        ids=["the-user-said-it-before", "only-the-reply-said-it"],
+    )
+    def test_the_words_may_come_from_an_earlier_question(
+        self, history: list[dict[str, str]], unstated: list[str]
+    ) -> None:
+        reading = entity("Sale.revenue", values=[region("North")])
+        state = supervise(
+            "and the total there?",
+            ContractQueryTool(Script(entity=reading).model),
+            query("total revenue in North"),
+            history=history,
+        )
+        assert state.results["q"].data["unstated_values"] == unstated
+        assert "Asked as: " in str(state.synthesis)
+
+    def test_nothing_is_disclosed_when_the_words_are_the_users(self) -> None:
+        reading = entity("Sale.revenue", values=[region("North")])
+        asked = "total revenue in North"
+        tool = ContractQueryTool(Script(entity=reading).model)
+        state = supervise(asked, tool, query(asked))
+        assert state.results["q"].data["unstated_values"] == []
+        assert "Asked as: " not in str(state.synthesis)
+        assert "not in your words" not in str(state.synthesis)
+
+    def test_the_options_of_a_clarification_are_shown(self) -> None:
         prompts: list[str] = []
 
         def give_up(view: PlannerView) -> SupervisorPlan:
@@ -606,15 +658,16 @@ class TestSupervisor:
         tool = ContractQueryTool(everyone().model, open_session=host())
         state = supervise("customers", tool, query("customers"), give_up)
         assert "pick one of the options" in prompts[0]
-        assert "Only US customers" not in prompts[0]  # the option itself
-        assert state.synthesis == "Outcome: FAILED"
+        assert "    option: Only US customers" in prompts[0]
+        assert state.outcome is Outcome.FAILED and state.synthesis is not None
+        assert "q was too expensive as asked" in state.synthesis
+        assert "  - Only US customers" in state.synthesis
 
     def test_an_aborted_run_still_holds_the_options(self) -> None:
-        """Only as raw data in the diagnostic, when every replan was refused."""
         tool = ContractQueryTool(everyone().model, open_session=host())
         state = supervise("customers", tool, query("customers"))
         assert state.outcome is Outcome.ABORTED and state.synthesis is not None
-        assert "'description': 'Only US customers'" in state.synthesis
+        assert "  - Only US customers" in state.synthesis
 
 
 # ---------------------------------------------------------------------------
