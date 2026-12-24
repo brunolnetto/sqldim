@@ -142,6 +142,7 @@ _REFUSED, _SILENT, _FAILS, _ABSENT = Gap.REFUSED, Gap.SILENT, Gap.FAILS, Gap.ABS
 _IR = "duckdb-plan-ir"
 _IN = "test:tests/dgm_ab/test_runtime_probes.py::TestWithinSupport::test_"
 _OUT = "test:tests/dgm_ab/test_runtime_probes.py::TestOutsideSupport::test_"
+_REJ = "test:tests/dgm_ab/test_runtime_probes.py::TestRejectedByTheModel::test_"
 _REPEAT = "test:tests/query/test_dgm_plan_ir_complete.py::"
 _IDS = "test:tests/query/test_dgm_plan_ir_identities.py::"
 _PLAN = (
@@ -191,21 +192,16 @@ SEMANTIC: tuple[Capability, ...] = (
         "model",
         "A query is checked against the declared model",
         ("2.3", "4.1"),
-        _U,
-        (),
-        (
-            _OUT + "an_edge_the_model_does_not_declare_is_traversed",
-            _OUT + "a_comparison_of_two_types_fails_in_the_backend",
-        ),
-        "the planner reads the model for keys and bridge semantics only: a hop "
-        "over an undeclared edge type is run, and an ill-typed comparison is "
-        "caught by DuckDB, if at all",
+        _P,
+        ("cases:HOP-*@dgm-planner-model", _REJ + "an_edge_the_model_does_not_declare"),
+        (_OUT + "a_comparison_of_two_types_fails_in_the_backend",),
+        "the types of a comparison are not checked: DuckDB catches an ill-typed "
+        "one, if at all",
         (
             _no(
                 "undeclared-edge",
                 "a hop over an edge type that is not in the model",
                 "is admitted only if",
-                _SILENT,
             ),
             _no(
                 "ill-typed",
@@ -275,42 +271,35 @@ SEMANTIC: tuple[Capability, ...] = (
         "aggregation",
         "A sum the additivity rules forbid is rejected",
         ("2.4",),
-        _U,
-        (),
+        _S,
         (
-            _OUT + "sum_of_a_non_additive_measure_is_answered",
-            _OUT + "sum_of_a_period_measure_over_time_is_answered",
-            _OUT + "sum_over_a_forbidden_dimension_is_answered",
-            _OUT + "sum_of_a_dimension_attribute_is_answered",
+            "cases:ADD-*,DIMA-*@dgm-planner-model",
+            _REJ + "sum_of_a_non_additive_measure",
+            _REJ + "sum_of_a_period_measure_over_time",
+            _REJ + "sum_over_a_forbidden_dimension",
+            _REJ + "sum_of_a_dimension_attribute",
         ),
-        "the planner does not read `Additivity` or `Grain`: the forbidden sum is "
-        "computed and returned. Only the question space applies the rules "
-        "(`DIS-ADDITIVITY`)",
-        (
+        needs=(
             _no(
                 "sum-non-additive",
                 "SUM of a unit price",
                 "SUM is rejected at construction",
-                _SILENT,
             ),
             _no(
                 "sum-across-time",
                 "SUM of an inventory level over several days",
                 "Otherwise the SUM is rejected at construction",
-                _SILENT,
             ),
             _no(
                 "sum-across-entity",
                 "SUM of a measure that is semi-additive over a "
                 "dimension, across its members",
                 "Otherwise the SUM is rejected at construction",
-                _SILENT,
             ),
             _no(
                 "sum-dimension-attribute",
                 "SUM of a customer's age",
                 "over it is rejected at construction",
-                _SILENT,
             ),
         ),
     ),
@@ -489,16 +478,17 @@ SEMANTIC: tuple[Capability, ...] = (
         _P,
         (
             f"cases:DA-*@{_IR}",
+            "cases:DA-*@dgm-planner-model",
+            _IN + "two_facts_without_declared_branches_are_drilled_across",
+            _REJ + "a_drill_across_on_a_dimension_that_is_not_conformed",
             _IN + "a_drill_across_over_nothing_gives_no_rows",
         ),
         (
-            _OUT + "an_undeclared_constellation_is_joined_row_to_row",
-            _OUT + "a_dimension_that_is_not_conformed_aligns_a_drill_across",
             _OUT + "band_3_over_a_drill_across_is_refused",
             _OUT + "an_instant_needs_a_validity_window_on_every_hop",
         ),
-        "the caller declares the fact branches. Without the declaration the facts "
-        "are joined row to row; `Conformed` is not read; Band 3 is refused",
+        "Band 3 is refused, and an instant needs a validity window on every "
+        "joined table",
         (
             _ok("aligned", "sales and returns by customer, each on its own fact"),
             _ok(
@@ -528,17 +518,15 @@ SEMANTIC: tuple[Capability, ...] = (
                 "a key that only one fact reaches",
                 "Every GroupBy key is an attribute of a dimension d with Conformed",
             ),
-            _gap(
+            _ok(
                 "undeclared-branches",
                 "the same question without declared branches",
-                _SILENT,
                 "SEM-FANOUT",
             ),
             _no(
                 "not-conformed",
                 "a shared dimension that is not declared conformed",
                 "Every GroupBy key is an attribute of a dimension d with Conformed",
-                _SILENT,
             ),
             _gap(
                 "current-region",

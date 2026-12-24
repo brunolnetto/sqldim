@@ -34,11 +34,13 @@ from sqldim.core.query.dgm import (
     Repeat,
     ScalarPred,
     VerbHop,
+    VerbHopInverse,
     WinRef,
 )
 from sqldim.core.query.dgm.annotations import (
     Additivity,
     AdditivityKind,
+    Conformed,
     Grain,
     GrainKind,
 )
@@ -55,7 +57,7 @@ from sqldim.core.query.dgm.model import (
     Reference,
 )
 from sqldim.core.query.dgm.nl.pipeline import TurnOutcome
-from sqldim.core.query.dgm.planner import UnsupportedConstruct
+from sqldim.core.query.dgm.planner import InvalidQuery, UnsupportedConstruct
 from sqldim.core.query.dgm.temporal import (
     ADDED_NODES,
     BEFORE,
@@ -111,9 +113,11 @@ TABLES = {
 }
 
 
-def _type(name: str, kind: NodeKind, **props: PropType) -> NodeType:
+def _type(
+    name: str, kind: NodeKind, event: str | None = None, /, **props: PropType
+) -> NodeType:
     columns = {"id": STRING, **props}
-    table = NodeTable(name.lower(), ("id",), {c: c for c in columns})
+    table = NodeTable(name.lower(), ("id",), {c: c for c in columns}, event_time=event)
     return NodeType(name, kind, columns, table)
 
 
@@ -147,7 +151,7 @@ MODEL = DGMModel(
         _type("Customer", NodeKind.DIM, region=STRING, age=REAL),
         _type("Sale", NodeKind.FACT, revenue=REAL, unit_price=REAL),
         _type("Refund", NodeKind.FACT, amount=REAL),
-        _type("Balance", NodeKind.FACT, level=REAL, day=STRING, seats=REAL),
+        _type("Balance", NodeKind.FACT, "day", level=REAL, day=STRING, seats=REAL),
         MEMBER,
         _type("Line", NodeKind.FACT, revenue=REAL),
         _type("Parcel", NodeKind.FACT),
@@ -166,10 +170,12 @@ MODEL = DGMModel(
         Grain("Sale", GrainKind.EVENT),
         Grain("Refund", GrainKind.EVENT),
         Grain("Balance", GrainKind.PERIOD),
+        Grain("Line", GrainKind.EVENT),
         Additivity("Sale", "unit_price", AdditivityKind.NON_ADDITIVE),
         Additivity("Balance", "seats", AdditivityKind.SEMI_ADDITIVE, {"Customer"}),
+        Conformed("Customer", {"Sale", "Refund"}),  # and not with Balance
     ),
-    frozenset({"Grain", "Additivity", "Conformed"}),  # nothing is Conformed
+    frozenset({"Grain", "Additivity", "Conformed", "Degenerate", "FactlessFact"}),
 )
 
 
@@ -248,6 +254,11 @@ class TestWithinSupport:
         q.where(ScalarPred(PropRef("c.region"), "=", "nowhere")).group_by("c.region")
         assert run(q.agg(v="SUM(s.revenue)", w="SUM(r.amount)")) == []
 
+    def test_two_facts_without_declared_branches_are_drilled_across(self) -> None:
+        q = sales().path_join(hop("claimed", "refund", "r")).group_by("c.id")
+        q.agg(over="PATHS", v="SUM(s.revenue)")
+        assert run(q) == [("C1", 300)]  # joined row to row it would be 600
+
     def test_rank_over_the_aggregated_rows(self) -> None:
         q = sales().group_by("s.id").agg(v="SUM(s.revenue)")
         q.window(place="RANK() OVER (ORDER BY v DESC)")
@@ -260,7 +271,7 @@ class TestWithinSupport:
         assert run(split_lines(mode="AS_IS")) == [("North", 1000, 3)]
 
     def test_revenue_rolls_up_a_ragged_hierarchy(self) -> None:
-        own = VerbHop(
+        own = VerbHopInverse(
             "l", "classifies", "k", table="category", on="k.id = l.category_id"
         )
         up = BridgeHop("k", "within", "a", table="category", on="a.id = k.parent_id")
@@ -274,40 +285,38 @@ class TestWithinSupport:
         assert [(r[0], r[-1]) for r in sorted(run(q))] == [("S1", None), ("S2", 100)]
 
 
-class TestOutsideSupport:
-    """The runtime answers wrongly, refuses, fails, or has no such construct."""
+class TestRejectedByTheModel:
+    """What the declared model forbids is refused, naming the rule (ADR 0018)."""
 
-    # -- answered, although the specification says otherwise -------------------
+    def _rejects(self, q: DGMQuery, rule: str) -> None:
+        with pytest.raises(InvalidQuery) as caught:
+            plan(q)
+        assert rule in caught.value.rule
 
-    def test_sum_of_a_non_additive_measure_is_answered(self) -> None:
-        q = sales().group_by("c.region").agg(v="SUM(s.unit_price)")
-        assert run(q) == [("N", 20)]  # AD3 rejects it
+    def test_sum_of_a_non_additive_measure(self) -> None:
+        self._rejects(sales().group_by("c.region").agg(v="SUM(s.unit_price)"), "AD3")
 
-    def test_sum_of_a_period_measure_over_time_is_answered(self) -> None:
-        q = balances().group_by("c.region").agg(v="SUM(b.level)")
-        assert run(q) == [("N", 12)]  # AD2 rejects it
+    def test_sum_of_a_period_measure_over_time(self) -> None:
+        self._rejects(balances().group_by("c.region").agg(v="SUM(b.level)"), "AD2")
 
-    def test_sum_over_a_forbidden_dimension_is_answered(self) -> None:
-        q = balances().group_by("b.day").agg(v="SUM(b.seats)")
-        assert sorted(run(q)) == [("2024-01-01", 3), ("2024-01-02", 4)]  # AD2
+    def test_sum_over_a_forbidden_dimension(self) -> None:
+        self._rejects(balances().group_by("b.day").agg(v="SUM(b.seats)"), "AD2")
 
-    def test_sum_of_a_dimension_attribute_is_answered(self) -> None:
-        q = customers().group_by("c.region").agg(v="SUM(c.age)")
-        assert run(q) == [("N", 30)]  # §2.4 rejects it
+    def test_sum_of_a_dimension_attribute(self) -> None:
+        self._rejects(customers().group_by("c.region").agg(v="SUM(c.age)"), "§2.4")
 
-    def test_an_edge_the_model_does_not_declare_is_traversed(self) -> None:
+    def test_an_edge_the_model_does_not_declare(self) -> None:
         q = customers().path_join(hop("invented", "sale", "s"))
-        assert run(q.group_by("c.id").agg(n="COUNT(s.id)")) == [("C1", 2)]
+        self._rejects(q.group_by("c.id").agg(n="COUNT(s.id)"), "§2.1")
 
-    def test_a_dimension_that_is_not_conformed_aligns_a_drill_across(self) -> None:
-        q = sales().path_join(hop("claimed", "refund", "r")).drill_across(["s"], ["r"])
-        q.group_by("c.region").agg(v="SUM(s.revenue)", w="SUM(r.amount)")
-        assert run(q) == [("N", 300, 30)]  # DA2 rejects it
+    def test_a_drill_across_on_a_dimension_that_is_not_conformed(self) -> None:
+        q = sales().path_join(hop("holds", "balance", "b")).drill_across(["s"], ["b"])
+        q.group_by("c.region").agg(v="SUM(s.revenue)", w="MAX(b.level)")
+        self._rejects(q, "§3.2")
 
-    def test_an_undeclared_constellation_is_joined_row_to_row(self) -> None:
-        q = sales().path_join(hop("claimed", "refund", "r")).group_by("c.id")
-        q.agg(over="PATHS", v="SUM(s.revenue)")
-        assert run(q) == [("C1", 600)]  # §5.2.2 gives 300
+
+class TestOutsideSupport:
+    """The runtime refuses, fails, or has no such construct."""
 
     # -- refused with a typed error ------------------------------------------
 
