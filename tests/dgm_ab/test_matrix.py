@@ -6,6 +6,8 @@ from collections import Counter
 
 import pytest
 
+from sqldim.core.query.dgm.nl.supervisor._tools import build_registry
+from tests.conformance import capabilities
 from tests.dgm_ab import evidence, page
 from tests.dgm_ab.capabilities import (
     CAPABILITIES,
@@ -181,7 +183,6 @@ def test_a_closed_track_evaluates_nothing() -> None:
             True,
             "demo",
         ),
-        ("tool:dgm_correlate", True, "unavailable"),
         ("tool:dgm_validate_invariant", False, "available"),
         ("tool:dgm_nope", True, "no such tool"),
         ("docs:capabilities.md", True, "unknown kind"),
@@ -190,6 +191,15 @@ def test_a_closed_track_evaluates_nothing() -> None:
 def test_evidence_that_does_not_hold(cited: str, supports: bool, why: str) -> None:
     problem = evidence.problem(cited, supports)
     assert problem is not None and why in problem
+
+
+def test_a_tool_without_its_components_supports_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bare = {"default": build_registry()}
+    monkeypatch.setattr(capabilities, "registries", lambda: bare)
+    problem = evidence.problem("tool:dgm_correlate", True)
+    assert problem is not None and "unavailable" in problem
 
 
 def test_a_section_contains_its_subsections_only() -> None:

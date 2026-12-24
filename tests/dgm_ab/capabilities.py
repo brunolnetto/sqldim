@@ -1067,9 +1067,13 @@ DISCOVERY: tuple[Capability, ...] = (
             "test:tests/query/test_dgm_recommender.py::TestAnnotationDrivenRules::"
             "test_hierarchy_adds_drill_down",
         ),
-        ("tool:dgm_explore_from",),
+        (
+            _SUP + "test_explore_tool.py::TestSuggestions::"
+            "test_they_are_the_neighbours_of_the_question_in_the_lattice",
+        ),
         "suggestions are lines of text with a kind, not questions that can be run; "
-        "no contract tool returns them",
+        "the contract tool suggests moves (`DIS-EXPLORE`), not what an annotation "
+        "calls for",
         (
             _ok("suppressed", "a period grain withholds SUM and offers an average"),
             _ok("hierarchy", "a hierarchy offers a roll-up"),
@@ -1087,17 +1091,29 @@ DISCOVERY: tuple[Capability, ...] = (
         "recommendation",
         "Questions one move away from a result",
         ("8.16.6", "12.3"),
-        _U,
-        (),
-        ("tool:dgm_explore_from",),
-        "`dgm_explore_from` answers `NOT_IMPLEMENTED`",
+        _P,
         (
+            "tool:dgm_explore_from",
+            _SUP + "test_explore_tool.py::TestSuggestions::"
+            "test_they_are_the_neighbours_of_the_question_in_the_lattice",
+            _SUP + "test_explore_tool.py::TestSuggestions::"
+            "test_a_suggestion_is_a_question_that_can_be_run",
+        ),
+        (
+            _SUP + "test_explore_tool.py::TestNothingToOffer::"
+            "test_neighbours_without_a_plan_are_not_reported_as_none",
+        ),
+        "a valid neighbour that the runtime cannot plan is counted, not listed. The "
+        "source is a `dgm_query` result, so a run needs a language model",
+        (
+            _ok("neighbours", "the neighbours of a question that can be run, no other"),
             _gap(
-                "neighbours",
-                "the valid neighbours of a question, and no other",
-                _REFUSED,
+                "unplanned",
+                "a neighbour that adds a condition on the path",
+                _ABSENT,
             ),
         ),
+        True,
     ),
     Capability(
         "DIS-SWEEP",
@@ -1354,11 +1370,29 @@ LANGUAGE: tuple[Capability, ...] = (
         "agentic",
         "Two answers joined on conformed keys (`dgm_correlate`)",
         ("12.3",),
-        _U,
-        (),
-        ("tool:dgm_correlate",),
-        "`dgm_correlate` answers `NOT_IMPLEMENTED`",
-        (_gap("two-answers", "sales and returns, asked apart and joined", _REFUSED),),
+        _P,
+        (
+            "tool:dgm_correlate",
+            _SUP + "test_correlate_tool.py::TestAligned::"
+            "test_the_worked_example_of_the_specification",
+            _SUP + "test_correlate_tool.py::TestRefused::"
+            "test_a_dimension_not_conformed_for_both_facts",
+        ),
+        (
+            _SUP + "test_correlate_tool.py::TestRefused::"
+            "test_an_answer_that_is_still_a_job",
+        ),
+        f"{_SCRIPTED}. Both answers must have their rows: one that runs as a job "
+        "is refused",
+        (
+            _ok("two-answers", "sales and returns, asked apart and joined"),
+            _no(
+                "not-conformed",
+                "sales and visits joined by a dimension they do not share",
+                "a key not declared `Conformed`",
+            ),
+            _gap("one-is-a-job", "two answers, one of which runs as a job", _REFUSED),
+        ),
         True,
     ),
     Capability(
@@ -1371,9 +1405,15 @@ LANGUAGE: tuple[Capability, ...] = (
             _SUP + "test_graph.py::TestFailuresAndRouting::"
             "test_failed_step_skips_dependents_and_is_partial",
             _SUP + "test_graph.py::TestFailuresAndRouting::test_all_failed_is_failed",
+            _SUP + "test_correlate_tool.py::TestSupervisor::"
+            "test_a_run_aligns_two_earlier_answers",
         ),
-        ("tool:dgm_correlate",),
-        f"{_SCRIPTED}, and no available tool joins two answers",
+        (
+            _SUP + "test_explore_tool.py::TestSupervisor::"
+            "test_a_run_explores_from_an_earlier_answer",
+        ),
+        f"{_SCRIPTED}, and no tool runs a suggested question, so a plan ends with "
+        "the suggestions",
         (
             _ok("available-tools", "a question that the available tools answer"),
             _ok(
@@ -1381,12 +1421,16 @@ LANGUAGE: tuple[Capability, ...] = (
                 "two steps, one of which fails: a partial answer that says so",
                 "NL-QUERY-TOOL",
             ),
-            _gap(
+            _ok(
                 "joined-steps",
                 "two questions whose answers a third step joins",
-                _REFUSED,
                 "NL-QUERY-TOOL",
                 "NL-CORRELATE",
+            ),
+            _gap(
+                "follow-suggestion",
+                "a question, and then the cheapest question suggested from it",
+                _ABSENT,
             ),
         ),
         True,

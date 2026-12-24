@@ -385,9 +385,9 @@ Capabilities by status:
 | Track | supported | partial | unsupported | out of scope | Total |
 |---|---|---|---|---|---|
 | SEM | 7 | 9 | 9 | 6 | 31 |
-| DIS | 2 | 6 | 1 | 2 | 11 |
-| NL | 1 | 4 | 5 | 4 | 14 |
-| **All** | 10 | 19 | 15 | 12 | 56 |
+| DIS | 2 | 7 | 0 | 2 | 11 |
+| NL | 1 | 5 | 4 | 4 | 14 |
+| **All** | 10 | 21 | 13 | 12 | 56 |
 
 Cases by family:
 
@@ -401,15 +401,15 @@ Cases by family:
 | SEM · query structure | 10 | 7 | 0 | 1 | 18 |
 | **SEM** | 76 | 25 | 26 | 5 | 132 |
 | DIS · question space | 14 | 5 | 5 | 0 | 24 |
-| DIS · recommendation | 6 | 1 | 4 | 0 | 11 |
-| **DIS** | 20 | 6 | 9 | 0 | 35 |
+| DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
+| **DIS** | 21 | 6 | 9 | 0 | 36 |
 | NL · reading | 5 | 0 | 4 | 1 | 10 |
 | NL · dialogue | 1 | 0 | 6 | 0 | 7 |
-| NL · agentic | 3 | 0 | 3 | 0 | 6 |
-| **NL** | 9 | 0 | 13 | 1 | 23 |
-| **All** | 105 | 31 | 48 | 6 | 190 |
+| NL · agentic | 5 | 1 | 3 | 0 | 9 |
+| **NL** | 11 | 1 | 13 | 1 | 26 |
+| **All** | 108 | 32 | 48 | 6 | 194 |
 
-Cases by difficulty: 167 of level 1, 20 of level 2, 3 of level 3.
+Cases by difficulty: 171 of level 1, 20 of level 2, 3 of level 3.
 
 <!-- END GENERATED -->
 
@@ -460,7 +460,7 @@ expect a question back.
 
 ### Track DIS: Discovery and recommendation
 
-9 capabilities in scope, 8 evaluated.
+9 capabilities in scope, 9 evaluated.
 
 | Capability | Family | What it is | Specification | Status | Evaluated | Limit, behaviour or reason | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -469,8 +469,8 @@ expect a question back.
 | `DIS-ENUMERATION` | question space | The questions a model can answer, each once | §8.11, §12.3, §2.4 | **partial** | within its limit | bounded by hops, anchors and expression depth. The valid SUM of a semi-additive measure and the AVG of a non-additive one are not listed | tool `dgm_what_can_i_answer`<br>`test_question_lattice.py::TestWhatCanIAnswer::test_succeeds_with_a_true_prefix_and_honest_complete`<br>`test_question_lattice.py::TestEnumeration::test_every_emitted_skeleton_is_a_member`<br>outside: cases `ADD-07,ADD-10` on `dgm-annotations`: 2 refused |
 | `DIS-ADDITIVITY` | question space | Questions that Σ makes meaningless are not offered | §2.4, §8.11 | **supported** | yes | — | cases `ADD-01,ADD-02,ADD-05,ADD-06,ADD-08,ADD-13,ADD-14,ADD-15` on `dgm-annotations`: 8 pass<br>`test_question_lattice.py::TestTyping::test_aggregates_respect_section_4_2_and_factless`<br>`test_question_lattice.py::TestTyping::test_bronze_types_are_not_group_keys`<br>`test_question_lattice.py::TestDrillAcross::test_conformed_dimension_splits_branches` |
 | `DIS-RUN-QUESTION` | question space | An offered question runs and answers what it says | §8.11, §2.6 | **partial** | within its limit | one fact and unversioned dimensions; a versioned dimension, two facts, a path condition or Band 3 is refused | `test_lattice_space.py::TestAnswers::test_measure_by_key_under_the_users_values`<br>`test_lattice_space.py::TestAnswers::test_an_instance_reached_twice_counts_once`<br>`test_lattice_space.py::TestAnswers::test_composite_key_identifies_the_instance`<br>outside: `test_lattice_space.py::TestLoweringRefusals::test_mapping`; `test_lattice_space.py::TestLoweringRefusals::test_points_without_a_lowering`; `test_lattice_space.py::TestLoweringRefusals::test_constellation_needs_drill_across` |
-| `DIS-RULES` | recommendation | Suggestions that the annotations call for | §7.4 | **partial** | within its limit | suggestions are lines of text with a kind, not questions that can be run; no contract tool returns them | `test_dgm_recommender.py::TestAnnotationDrivenRules::test_grain_period_suppresses_sum`<br>`test_dgm_recommender.py::TestAnnotationDrivenRules::test_degenerate_suppresses_nothing_and_suggests_group_by`<br>`test_dgm_recommender.py::TestAnnotationDrivenRules::test_hierarchy_adds_drill_down`<br>outside: tool `dgm_explore_from` |
-| `DIS-EXPLORE` | recommendation | Questions one move away from a result | §8.16.6, §12.3 | **unsupported** | no: listed as a gap | `dgm_explore_from` answers `NOT_IMPLEMENTED` | outside: tool `dgm_explore_from` |
+| `DIS-RULES` | recommendation | Suggestions that the annotations call for | §7.4 | **partial** | within its limit | suggestions are lines of text with a kind, not questions that can be run; the contract tool suggests moves (`DIS-EXPLORE`), not what an annotation calls for | `test_dgm_recommender.py::TestAnnotationDrivenRules::test_grain_period_suppresses_sum`<br>`test_dgm_recommender.py::TestAnnotationDrivenRules::test_degenerate_suppresses_nothing_and_suggests_group_by`<br>`test_dgm_recommender.py::TestAnnotationDrivenRules::test_hierarchy_adds_drill_down`<br>outside: `test_explore_tool.py::TestSuggestions::test_they_are_the_neighbours_of_the_question_in_the_lattice` |
+| `DIS-EXPLORE` | recommendation | Questions one move away from a result | §8.16.6, §12.3 | **partial** | within its limit | a valid neighbour that the runtime cannot plan is counted, not listed. The source is a `dgm_query` result, so a run needs a language model | tool `dgm_explore_from`<br>`test_explore_tool.py::TestSuggestions::test_they_are_the_neighbours_of_the_question_in_the_lattice`<br>`test_explore_tool.py::TestSuggestions::test_a_suggestion_is_a_question_that_can_be_run`<br>outside: `test_explore_tool.py::TestNothingToOffer::test_neighbours_without_a_plan_are_not_reported_as_none` |
 | `DIS-SWEEP` | recommendation | One question over a list of parameter values | §8.15, §12.3 | **partial** | within its limit | only the filters of the source question can vary. The source is a `dgm_query` result, so a run needs a language model | tool `dgm_sensitivity_sweep`<br>`test_sweep_tool.py::TestAnswer::test_every_value_is_answered_in_the_order_given`<br>`test_sweep_tool.py::TestArguments::test_every_value_outside_the_domain_is_named`<br>outside: `test_sweep_tool.py::TestArguments::test_a_name_that_is_no_parameter_of_the_question` |
 | `DIS-RELATED` | recommendation | Stored findings near a question, by number of moves | §12.7, §12.3 | **partial** | within its limit | only with a knowledge base and a move graph; the default configuration has neither | tool `dgm_retrieve_related`<br>`test_knowledge_base.py::TestRetrieveRelated::test_order_d_s_then_d_p_then_recency_then_id`<br>`test_knowledge_base.py::TestRetrieveRelated::test_empty_retrieval_is_a_success`<br>outside: `test_knowledge_base.py::TestAvailability::test_no_kb_configured_means_unavailable` |
 | `DIS-STORE` | outside | Storing a finding (`dgm_store_finding`) | §12.7, §12.3 | **out of scope** | no | a write; it answers nothing. Its own tests cover it (`tests/supervisor/test_knowledge_base.py`) | — |
@@ -490,8 +490,8 @@ expect a question back.
 | `NL-TEMPORAL` | reading | Words about time become a window or a temporal mode | §11.4 | **unsupported** | no: listed as a gap | the lattice space refuses a question with a window or a temporal mode | outside: `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
 | `NL-COMPOSED` | reading | “And also”, “but not”, “compared to” | §11.4 | **unsupported** | no: listed as a gap | the lattice space refuses a composed question; a host can only declare one in advance | outside: `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
 | `NL-QUERY-TOOL` | agentic | One question answered without a user (`dgm_query`) | §12.2, §12.3 | **partial** | not yet: track closed | evidence with scripted agents only. With several readings it answers the first and names the others (§12.2). A question about one node type is refused | tool `dgm_query`<br>`test_query_tool.py::TestAnswer::test_the_result_is_the_exact_answer`<br>outside: `test_query_tool.py::TestAnswer::test_the_top_ranked_option_is_taken_and_the_others_named`; `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
-| `NL-CORRELATE` | agentic | Two answers joined on conformed keys (`dgm_correlate`) | §12.3 | **unsupported** | no: listed as a gap | `dgm_correlate` answers `NOT_IMPLEMENTED` | outside: tool `dgm_correlate` |
-| `NL-PLAN` | agentic | A plan of several steps reports what is missing | §12.4, §12.11 | **partial** | not yet: track closed | evidence with scripted agents only, and no available tool joins two answers | `test_graph.py::TestFailuresAndRouting::test_failed_step_skips_dependents_and_is_partial`<br>`test_graph.py::TestFailuresAndRouting::test_all_failed_is_failed`<br>outside: tool `dgm_correlate` |
+| `NL-CORRELATE` | agentic | Two answers joined on conformed keys (`dgm_correlate`) | §12.3 | **partial** | not yet: track closed | evidence with scripted agents only. Both answers must have their rows: one that runs as a job is refused | tool `dgm_correlate`<br>`test_correlate_tool.py::TestAligned::test_the_worked_example_of_the_specification`<br>`test_correlate_tool.py::TestRefused::test_a_dimension_not_conformed_for_both_facts`<br>outside: `test_correlate_tool.py::TestRefused::test_an_answer_that_is_still_a_job` |
+| `NL-PLAN` | agentic | A plan of several steps reports what is missing | §12.4, §12.11 | **partial** | not yet: track closed | evidence with scripted agents only, and no tool runs a suggested question, so a plan ends with the suggestions | `test_graph.py::TestFailuresAndRouting::test_failed_step_skips_dependents_and_is_partial`<br>`test_graph.py::TestFailuresAndRouting::test_all_failed_is_failed`<br>`test_correlate_tool.py::TestSupervisor::test_a_run_aligns_two_earlier_answers`<br>outside: `test_explore_tool.py::TestSupervisor::test_a_run_explores_from_an_earlier_answer` |
 | `NL-EXPLANATION` | outside | Quality of the explanation in words | §11.2 | **out of scope** | no | free text has no deterministic oracle. #207 defines when a judge may be used; it never replaces the oracle | — |
 | `NL-ACCESS` | outside | Grants and isolation between tenants | §12.10 | **out of scope** | no | access control, not analysis; it has its own tests (`tests/supervisor/test_auth.py`) | — |
 | `NL-GENERAL` | outside | Language understanding outside the analytical domain | §11.1 | **out of scope** | no | the DGM gives the valid queries of one model. It does not claim to solve interpretation in general | — |
@@ -668,7 +668,8 @@ the runtime does today with a declared gap.
 | `DIS-RULES` | `hierarchy` | a hierarchy offers a roll-up | `successful` | — | — |
 | `DIS-RULES` | `degenerate` | an order number is offered as a key | `successful` | — | — |
 | `DIS-RULES` | `runnable` | a suggestion that runs as it is | `successful` | no construct | `DIS-RUN-QUESTION` |
-| `DIS-EXPLORE` | `neighbours` | the valid neighbours of a question, and no other | `successful` | refused with a typed error | — |
+| `DIS-EXPLORE` | `neighbours` | the neighbours of a question that can be run, no other | `successful` | — | — |
+| `DIS-EXPLORE` | `unplanned` | a neighbour that adds a condition on the path | `successful` | no construct | — |
 | `DIS-SWEEP` | `threshold` | a threshold swept over three values | `successful` | — | — |
 | `DIS-SWEEP` | `outside-domain` | a text among the values of a number | `rejected` | — | — |
 | `DIS-SWEEP` | `instants` | one question at three reference instants | `successful` | refused with a typed error | — |
@@ -694,9 +695,12 @@ the runtime does today with a declared gap.
 | `NL-COMPOSED` | `and-also` | customers who bought and also returned | `successful` | refused with a typed error | — |
 | `NL-QUERY-TOOL` | `one-question` | a clear question to the tool | `successful` | — | — |
 | `NL-QUERY-TOOL` | `one-type` | “how many customers are there” | `successful` | refused with a typed error | — |
-| `NL-CORRELATE` | `two-answers` | sales and returns, asked apart and joined | `successful` | refused with a typed error | — |
+| `NL-CORRELATE` | `two-answers` | sales and returns, asked apart and joined | `successful` | — | — |
+| `NL-CORRELATE` | `not-conformed` | sales and visits joined by a dimension they do not share | `rejected` | — | — |
+| `NL-CORRELATE` | `one-is-a-job` | two answers, one of which runs as a job | `successful` | refused with a typed error | — |
 | `NL-PLAN` | `available-tools` | a question that the available tools answer | `successful` | — | — |
 | `NL-PLAN` | `one-step-fails` | two steps, one of which fails: a partial answer that says so | `successful` | — | `NL-QUERY-TOOL` |
-| `NL-PLAN` | `joined-steps` | two questions whose answers a third step joins | `successful` | refused with a typed error | `NL-QUERY-TOOL`, `NL-CORRELATE` |
+| `NL-PLAN` | `joined-steps` | two questions whose answers a third step joins | `successful` | — | `NL-QUERY-TOOL`, `NL-CORRELATE` |
+| `NL-PLAN` | `follow-suggestion` | a question, and then the cheapest question suggested from it | `successful` | no construct | — |
 
 <!-- END GENERATED -->
