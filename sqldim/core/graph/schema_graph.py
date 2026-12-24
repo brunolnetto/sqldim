@@ -28,7 +28,7 @@ def _vertex_info(v: type) -> dict[str, Any]:
         "name": v.__name__,
         "vertex_type": getattr(v, "__vertex_type__", v.__name__.lower()),
         "natural_key": getattr(v, "__natural_key__", []),
-        "columns": list(v.model_fields.keys()),  # type: ignore[attr-defined]
+        "columns": list(v.model_fields.keys()),  # type: ignore[attr-defined, ty:missing-attribute]
     }
 
 
@@ -37,7 +37,8 @@ def _infer_endpoints_from_star(
 ) -> tuple[type | None, type | None]:
     from sqldim.core.kimball.schema_graph import SchemaGraph as _Core
 
-    star = _Core(list(dimensions)).get_star_schema(e)
+    # An edge is read as a fact here: only its columns are looked at.
+    star = _Core(list(dimensions)).get_star_schema(e)  # ty: ignore[invalid-argument-type]
     dim_list = list(star.get("dimensions", {}).values())
     subject_cls = dim_list[0] if len(dim_list) >= 1 else None
     object_cls = dim_list[1] if len(dim_list) >= 2 else None
@@ -69,15 +70,15 @@ def _edge_info(e: type, dimensions: list) -> dict[str, Any]:
         "object": object_cls.__name__ if object_cls else None,
         "directed": directed,
         "self_referential": subject_cls is not None and subject_cls is object_cls,
-        "columns": list(e.model_fields.keys()),  # type: ignore[attr-defined]
-        "valid_from": "valid_from" in e.model_fields,  # type: ignore[attr-defined]
-        "valid_to": "valid_to" in e.model_fields,  # type: ignore[attr-defined]
+        "columns": list(e.model_fields.keys()),  # type: ignore[attr-defined, ty:missing-attribute]
+        "valid_from": "valid_from" in e.model_fields,  # type: ignore[attr-defined, ty:missing-attribute]
+        "valid_to": "valid_to" in e.model_fields,  # type: ignore[attr-defined, ty:missing-attribute]
     }
 
 
 def _has_column(model_cls: type, col: str) -> bool:
     """Return True if *col* is present in model_fields (O(1) dict lookup)."""
-    return col in model_cls.model_fields  # type: ignore[attr-defined]
+    return col in model_cls.model_fields  # type: ignore[attr-defined, ty:missing-attribute]
 
 
 def _verb_adj_entries(
@@ -128,8 +129,8 @@ def _bridge_edge_info(b: type) -> dict[str, Any]:
         "subject": getattr(b, "__subject__", None),
         "object": getattr(b, "__object__", None),
         "directed": getattr(b, "__directed__", False),
-        "columns": list(b.model_fields.keys()),  # type: ignore[attr-defined]
-        "has_weight": "weight" in b.model_fields,  # type: ignore[attr-defined]
+        "columns": list(b.model_fields.keys()),  # type: ignore[attr-defined, ty:missing-attribute]
+        "has_weight": "weight" in b.model_fields,  # type: ignore[attr-defined, ty:missing-attribute]
         "valid_from": _has_column(b, "valid_from"),
         "valid_to": _has_column(b, "valid_to"),
     }
@@ -149,7 +150,7 @@ def _render_graph_model(m: type, lines: list) -> None:
     if hasattr(m, "_rendered_in_mermaid"):
         return
     lines.append(f"    {m.__name__} {{")
-    for col_name in m.model_fields:  # type: ignore[attr-defined]
+    for col_name in m.model_fields:  # type: ignore[attr-defined, ty:missing-attribute]
         annotation = m.__annotations__.get(col_name)
         lines.append(f"        {_annotation_type(annotation)} {col_name}")
     lines.append("    }")
@@ -229,7 +230,7 @@ class GraphSchema:
         from sqldim.core.query.dgm.annotations import annotation_kind
 
         def _ann_to_dict(ann: object) -> dict[str, Any]:
-            kind = annotation_kind(ann)  # type: ignore[arg-type]
+            kind = annotation_kind(ann)  # type: ignore[arg-type, ty:invalid-argument-type]
             d: dict[str, Any] = {"kind": kind}
             for k, v in vars(ann).items():
                 if isinstance(v, (set, frozenset)):

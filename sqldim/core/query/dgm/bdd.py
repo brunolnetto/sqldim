@@ -462,7 +462,7 @@ class DGMPredicateBDD:
         return PathPred(
             pred.anchor,
             pred.path,
-            sub,  # type: ignore[arg-type]
+            sub,  # type: ignore[arg-type, ty:invalid-argument-type]
             quantifier=Quantifier.EXISTS,
             strategy=pred.strategy,
             temporal_mode=mode,

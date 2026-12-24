@@ -87,7 +87,9 @@ _DECLARED = {
 """§2.1 property types and the §4.1 ``Type`` each one is."""
 
 
-def _needed_kinds(schema: DGMSchema, h: int, nodes, edges, props) -> list[type]:
+def _needed_kinds(
+    schema: DGMSchema, h: int, nodes, edges, props
+) -> list[type[SchemaAnnotation]]:
     """Annotation kinds whose declaration decides something in this ``G_𝒜``.
 
     MedallionLayer filters GroupBy keys; FactlessFact restricts aggregates over

@@ -188,9 +188,9 @@ def _k_graph_case(tier: str, n: int, temp_dir: str) -> BenchmarkResult:
         probe = MemoryProbe(temp_dir=temp_dir, label=cid)
         with probe:
             t0 = time.perf_counter()
-            neighbors = engine.neighbors(_BenchEdge, 1, direction="out")  # type: ignore[arg-type]
-            engine.degree(_BenchEdge, 1, direction="out")  # type: ignore[arg-type]
-            engine.aggregate(_BenchEdge, 1, "weight", "sum", direction="out")  # type: ignore[arg-type]
+            neighbors = engine.neighbors(_BenchEdge, 1, direction="out")  # type: ignore[arg-type, ty:invalid-argument-type]
+            engine.degree(_BenchEdge, 1, direction="out")  # type: ignore[arg-type, ty:invalid-argument-type]
+            engine.aggregate(_BenchEdge, 1, "weight", "sum", direction="out")  # type: ignore[arg-type, ty:invalid-argument-type]
             result.wall_s = time.perf_counter() - t0
         m = probe.report
         result.peak_rss_gb = m.peak_rss_gb

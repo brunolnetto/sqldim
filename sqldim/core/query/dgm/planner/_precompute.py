@@ -96,7 +96,7 @@ class DeclaredPrecomputeProvider:
             alternatives=[],
         )
         warning = "; ".join(
-            f"{pc.name}: {pc.approximation.accuracy}"  # type: ignore[union-attr]
+            f"{pc.name}: {pc.approximation.accuracy}"  # type: ignore[union-attr, ty:missing-union-attribute]
             for pc in slow
         )
         return Approximation(plan=approx_plan, warning=warning)

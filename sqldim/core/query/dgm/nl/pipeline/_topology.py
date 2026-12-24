@@ -54,7 +54,7 @@ class Component:
 
     @property
     def name(self) -> str:
-        return self.fn.__name__  # type: ignore[attr-defined]
+        return self.fn.__name__  # type: ignore[attr-defined, ty:missing-attribute]
 
 
 def _agent(

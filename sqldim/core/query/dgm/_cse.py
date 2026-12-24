@@ -126,7 +126,7 @@ def _build_cse_lookup(
         dq = first_cq.query  # DGMQuery — guaranteed non-None by find_shared
         assert dq is not None
         anchor = dq._anchor_table or "unknown"
-        pred_sql = dq._where_pred.to_sql()  # type: ignore[union-attr]
+        pred_sql = dq._where_pred.to_sql()  # type: ignore[union-attr, ty:missing-union-attribute]
         cse_sql[cse_name] = f"SELECT * FROM {anchor} WHERE {pred_sql}"
         for n in names:
             name_to_cse[n] = cse_name

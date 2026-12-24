@@ -180,7 +180,7 @@ class DWSchema:
             records = source if isinstance(source, list) else [source]
             return asyncio_mod.run(handler.process(records))
 
-        loader = model.as_loader(self.sink)  # type: ignore[attr-defined]
+        loader = model.as_loader(self.sink)  # type: ignore[attr-defined, ty:missing-attribute]
         # Route all fact loaders through aload() — unified entry point.
         # Transaction/snapshot loaders pick up _model_cls as the table;
         # model-bound loaders wrap process() via asyncio.to_thread.
@@ -197,5 +197,5 @@ class DWSchema:
             records = source if isinstance(source, list) else [source]
             return await handler.aload(records)
 
-        loader = model.as_loader(self.sink)  # type: ignore[attr-defined]
+        loader = model.as_loader(self.sink)  # type: ignore[attr-defined, ty:missing-attribute]
         return await loader.aload(source, *args, **kwargs)

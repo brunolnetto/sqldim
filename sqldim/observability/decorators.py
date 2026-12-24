@@ -40,7 +40,8 @@ def traced(
     """
 
     def decorator(func: F) -> F:
-        span_name = name or func.__qualname__
+        # Only functions are decorated with this, and they have a name.
+        span_name = name or func.__qualname__  # ty: ignore[missing-attribute]
 
         @functools.wraps(func)
         def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -53,8 +54,8 @@ def traced(
                 return await func(*args, **kwargs)
 
         if inspect.iscoroutinefunction(func):
-            return async_wrapper  # type: ignore[return-value]
-        return sync_wrapper  # type: ignore[return-value]
+            return async_wrapper  # type: ignore[return-value, ty:invalid-explicit-return]
+        return sync_wrapper  # type: ignore[return-value, ty:invalid-explicit-return]
 
     return decorator
 
@@ -86,7 +87,8 @@ def metered(
     """
 
     def decorator(func: F) -> F:
-        metric_name = name or func.__qualname__
+        # Only functions are decorated with this, and they have a name.
+        metric_name = name or func.__qualname__  # ty: ignore[missing-attribute]
         static_labels = labels or {}
 
         @functools.wraps(func)
@@ -102,8 +104,8 @@ def metered(
             return result
 
         if inspect.iscoroutinefunction(func):
-            return async_wrapper  # type: ignore[return-value]
-        return sync_wrapper  # type: ignore[return-value]
+            return async_wrapper  # type: ignore[return-value, ty:invalid-explicit-return]
+        return sync_wrapper  # type: ignore[return-value, ty:invalid-explicit-return]
 
     return decorator
 
@@ -116,7 +118,8 @@ def _record(
     value: float | Callable,
     result: Any,
 ) -> None:
-    actual_value = value(result) if callable(value) else value
+    # ty reads callable(float) as a float that can also be called.
+    actual_value: Any = value(result) if callable(value) else value
     collector.record_metric(
         MetricSample(name=name, value=float(actual_value), kind=kind, labels=labels)
     )

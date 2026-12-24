@@ -99,7 +99,7 @@ class UserPlanUpgradedEvent(DomainEvent):
 
     name = "user_plan_upgraded"
 
-    def apply(  # type: ignore[override]
+    def apply(  # type: ignore[override, ty:incompatible-method-override]
         self,
         state: AggregateState,
         *,
@@ -143,7 +143,7 @@ class UserChurnedEvent(DomainEvent):
 
     name = "user_churned"
 
-    def apply(  # type: ignore[override]
+    def apply(  # type: ignore[override, ty:incompatible-method-override]
         self,
         state: AggregateState,
         *,

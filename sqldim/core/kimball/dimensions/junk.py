@@ -97,7 +97,7 @@ def make_junk_dimension(
         "__natural_key__": list(flags.keys()),
     }
     model_cls = type(name, (DimensionModel,), {**fields, "__tablename__": name.lower()})
-    return model_cls  # type: ignore
+    return model_cls  # type: ignore[return-value]
 
 
 def populate_junk_dimension(
@@ -115,7 +115,7 @@ def populate_junk_dimension(
     for combo in combos:
         row_data = dict(zip(cols, combo))
         # Check if already exists
-        conditions = [model.__table__.c[col] == val for col, val in row_data.items()]  # type: ignore[attr-defined]
+        conditions = [model.__table__.c[col] == val for col, val in row_data.items()]  # type: ignore[attr-defined, ty:missing-attribute]
         existing = session.exec(select(model).where(*conditions)).first()
         if not existing:
             row = model(**row_data)

@@ -176,7 +176,7 @@ class Partitioning:
                 self._bound(p, v)
             return
         lo, hi = self._bound(p, p.lower), self._bound(p, p.upper)
-        if lo is not None and hi is not None and not lo < hi:  # type: ignore[operator]
+        if lo is not None and hi is not None and not lo < hi:  # type: ignore[operator, ty:unsupported-operator]
             raise ValueError(f"partition {p.name!r}: lower must be below upper")
 
     def names(self) -> tuple[str, ...]:
@@ -209,12 +209,12 @@ def _holds(a: object, op: str, b: object) -> bool:
     if op == "=":
         return a == b
     if op == "<":
-        return a < b  # type: ignore[operator]
+        return a < b  # type: ignore[operator, ty:unsupported-operator]
     if op == "<=":
-        return a <= b  # type: ignore[operator]
+        return a <= b  # type: ignore[operator, ty:unsupported-operator]
     if op == ">":
-        return a > b  # type: ignore[operator]
-    return a >= b  # type: ignore[operator]
+        return a > b  # type: ignore[operator, ty:unsupported-operator]
+    return a >= b  # type: ignore[operator, ty:unsupported-operator]
 
 
 class RelationCatalog(Protocol):

@@ -14,8 +14,10 @@ def destructive_operation(fn: Callable) -> Callable:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         allow = os.environ.get("SQLDIM_ALLOW_DESTRUCTIVE", "false").lower() == "true"
         if not allow:
+            # Only functions are decorated with this, and they have a name.
+            name = fn.__name__  # ty: ignore[missing-attribute]
             raise DestructiveMigrationError(
-                f"Operation '{fn.__name__}' is destructive and may cause data loss. "
+                f"Operation '{name}' is destructive and may cause data loss. "
                 "Set SQLDIM_ALLOW_DESTRUCTIVE=true to proceed."
             )
         return fn(*args, **kwargs)

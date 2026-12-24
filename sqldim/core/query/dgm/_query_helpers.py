@@ -40,13 +40,14 @@ if TYPE_CHECKING:
 
 def _collect_fk_matches(to_model: type, from_table_name: str) -> list[str]:
     """Return FK column names on *to_model* that point at *from_table_name*."""
-    if not hasattr(to_model, "__table__"):
+    table = getattr(to_model, "__table__", None)
+    if table is None:
         raise SemanticError(
             f"{to_model.__name__} has no SQLAlchemy table metadata. "
             "Is it a SQLModel class with table=True?"
         )
     matches: list[str] = []
-    for col_name, col in to_model.__table__.columns.items():
+    for col_name, col in table.columns.items():
         for fk in col.foreign_keys:
             if fk.target_fullname.rsplit(".", 1)[0] == from_table_name:
                 matches.append(col_name)

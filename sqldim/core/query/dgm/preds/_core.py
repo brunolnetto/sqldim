@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import enum
+from typing import Any
+
 from sqldim.exceptions import SemanticError
 
 from sqldim.core.query.dgm.refs import (
@@ -104,7 +106,7 @@ class OR:
 class NOT:
     """Negation; NOT(NOT(T)) ≡ T via __new__ double-negation folding."""
 
-    def __new__(cls, pred: _SQLExpr) -> object:  # type: ignore[misc]
+    def __new__(cls, pred: _SQLExpr) -> Any:
         if isinstance(pred, NOT):
             return pred.pred  # double-negation fold
         obj = super().__new__(cls)

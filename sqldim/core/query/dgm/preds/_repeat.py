@@ -58,11 +58,11 @@ def _body_items(path: object) -> list:
 
 
 def _check_bounds(lo: object, hi: object) -> None:
-    if not _is_count(lo) or lo < 0:  # type: ignore[operator]
+    if not _is_count(lo) or lo < 0:  # type: ignore[operator, ty:unsupported-operator]
         raise SemanticError(f"Repeat: min must be a natural number, got {lo!r}")
     if hi is UNBOUNDED:
         return
-    if not _is_count(hi) or hi < 1 or hi < lo:  # type: ignore[operator]
+    if not _is_count(hi) or hi < 1 or hi < lo:  # type: ignore[operator, ty:unsupported-operator]
         raise SemanticError(
             "Repeat: max must be UNBOUNDED or a natural number with max ≥ 1 "
             f"and max ≥ min (R2), got min={lo!r}, max={hi!r}"

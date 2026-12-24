@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqldim.sinks._connection import connection_for
 
 from datetime import datetime, timezone
@@ -46,7 +48,7 @@ class LazyType4Processor:
         mini_dim_table: str,
         mini_dim_fk_col: str,
         mini_dim_id_col: str = "id",
-        sink=None,
+        sink: Any = None,
         batch_size: int = 100_000,
         con=None,
     ):

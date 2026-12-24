@@ -20,6 +20,10 @@ class _MetadataStreamMixin:
         _register_current_hashes: Any
         _con: Any
         _update_local_hashes_after_batch: Any
+        _register_source_from_sql: Any
+        _classify: Any
+        _write_new: Any
+        _write_changed: Any
 
     def _commit_batch(self, i, source, result, batch_result, on_batch) -> None:
         """Commit *batch_result* into *result* and invoke the optional callback."""

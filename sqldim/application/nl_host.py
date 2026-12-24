@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any
@@ -249,7 +249,7 @@ class OpenDataset:
 @contextmanager
 def open_dataset(
     source: Any, *, dataset: str, auth: AuthContext, budget: ExecutionBudget
-) -> Iterator[OpenDataset]:
+) -> Generator[OpenDataset]:
     """Load *source*, which declares a DGM model, and close it at the end."""
     declared = source.dgm_model()
     source.setup()
@@ -334,7 +334,7 @@ def open_session(
     auth: AuthContext,
     model: Any,
     budget: ExecutionBudget,
-) -> Iterator[NLSession]:
+) -> Generator[NLSession]:
     """Load *source*, which declares a DGM model, for one conversation.
 
     *model* is the language model of the five agents; without one this raises

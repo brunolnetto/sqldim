@@ -18,8 +18,8 @@ from sqldim.exceptions import SchemaError, SemanticError
 class _GraphQueryMixin:
     if TYPE_CHECKING:
         _engine: "TraversalEngine"
-        _vertex_models: dict[type, Any]
-        _edge_models: dict[type, Any]
+        _vertex_models: dict[type[VertexModel], str]
+        _edge_models: dict[type[EdgeModel], str]
 
     """SQL inspection and internal helper methods for GraphModel."""
 
@@ -85,9 +85,10 @@ class _GraphQueryMixin:
         factory.  When the column carries no ``additive`` metadata (e.g.
         plain SQLModel fields), the check is skipped (permissive default).
         """
-        if not hasattr(edge_type, "__table__"):
+        table = getattr(edge_type, "__table__", None)
+        if table is None:
             return
-        col = edge_type.__table__.columns.get(measure)
+        col = table.columns.get(measure)
         if col is None or not col.info:
             return
         additive = col.info.get("additive", True)

@@ -19,6 +19,13 @@ class _Type2StreamMixin:
         _register_current_checksums: Any
         _con: Any
         _resolve_dedup_sql: Any
+        _register_source_from_sql: Any
+        _classify: Any
+        _write_new: Any
+        _write_changed: Any
+        _count_unchanged: Any
+        _update_local_fingerprint_after_batch: Any
+        _drop_stream_views: Any
 
     def _run_stream_batch(
         self, i, dedup_sql, table_name, now, on_batch, source, result, _log

@@ -82,7 +82,7 @@ class VerbLabels(Mapping[tuple[str, str], tuple[str, ...]]):
         self._vocab.require_type(dst)
         return self._labels.get((src, dst), ())
 
-    def get(self, pair: tuple[str, str], default: object = None) -> tuple[str, ...]:  # type: ignore[override]
+    def get(self, pair: tuple[str, str], default: object = None) -> tuple[str, ...]:  # type: ignore[override, ty:incompatible-method-override]
         """As ``[]``; *default* is never returned for an unknown type."""
         return self[pair]
 

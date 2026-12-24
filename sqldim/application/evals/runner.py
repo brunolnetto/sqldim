@@ -350,7 +350,7 @@ def _failed_case_lines(results: list[EvalResult]) -> list[str]:
     return lines
 
 
-def _logfire_not_configured_warning() -> type | None:
+def _logfire_not_configured_warning() -> type[Warning] | None:
     try:
         from logfire._internal.config import LogfireNotConfiguredWarning
 

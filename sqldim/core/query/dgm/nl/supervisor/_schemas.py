@@ -53,7 +53,7 @@ INVARIANTS = (
 class QueryArgs(BaseModel):
     dataset: str = Field(min_length=1)
     utterance: str = Field(min_length=1)
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class WhatCanIAnswerArgs(BaseModel):
@@ -61,13 +61,13 @@ class WhatCanIAnswerArgs(BaseModel):
     anchors: list[str] = Field(min_length=1)
     max_hops: int = Field(ge=0, le=DEFAULT_POLICY.max_enum_hops)
     limit: int = Field(ge=1, le=DEFAULT_POLICY.max_enum_questions)
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class MapAnalyticalSpaceArgs(BaseModel):
     dataset: str = Field(min_length=1)
     utterance: str | None = None
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class CorrelateArgs(BaseModel):
@@ -80,13 +80,13 @@ class CorrelateArgs(BaseModel):
             "example 'Customer.region'; its type must be a conformed dimension"
         ),
     )
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class ExploreFromArgs(BaseModel):
     source: str = Field(min_length=1, description="call_id of the source step")
     limit: int = Field(ge=1, le=DEFAULT_POLICY.max_explore)
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class SensitivitySweepArgs(BaseModel):
@@ -103,14 +103,14 @@ class SensitivitySweepArgs(BaseModel):
         max_length=DEFAULT_POLICY.max_sweep_points,
         description="every value to run, in order; dates as 2024-03-01",
     )
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class ValidateInvariantArgs(BaseModel):
     dataset: str = Field(min_length=1)
-    invariant: Literal[INVARIANTS]  # type: ignore[valid-type]
+    invariant: Literal[INVARIANTS]  # type: ignore[valid-type, ty:invalid-type-form]
     max_witnesses: int = Field(ge=0, le=DEFAULT_POLICY.max_witnesses)
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class Finding(BaseModel):
@@ -118,12 +118,12 @@ class Finding(BaseModel):
     parameters: dict[str, Any] = Field(default_factory=dict)
     datasets: list[str] = Field(min_length=1)
     content: str = Field(min_length=1)
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class StoreFindingArgs(BaseModel):
     finding: Finding
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 class RetrieveRelatedArgs(BaseModel):
@@ -131,7 +131,7 @@ class RetrieveRelatedArgs(BaseModel):
     question_key: str = Field(min_length=1)
     parameters: dict[str, Any] = Field(default_factory=dict)
     k: int = Field(default=2, ge=0)
-    model_config = _STRICT  # type: ignore[assignment]
+    model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 
 # ---------------------------------------------------------------------------

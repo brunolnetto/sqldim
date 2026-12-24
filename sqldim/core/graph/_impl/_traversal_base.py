@@ -108,7 +108,7 @@ class TraversalEngine:
         """
         Single-hop neighbor lookup — returns peer vertex IDs.
         """
-        table: str = edge_model.__tablename__  # type: ignore[attr-defined, assignment]
+        table: str = edge_model.__tablename__  # type: ignore[attr-defined, assignment, ty:invalid-assignment]
         directed: bool = getattr(edge_model, "__directed__", True)
         if not directed:
             direction = "both"
@@ -139,7 +139,7 @@ class TraversalEngine:
         - Array syntax (``path || id``) is PostgreSQL / DuckDB compatible.
         - SQLite does not support recursive CTEs with arrays.
         """
-        table: str = edge_model.__tablename__  # type: ignore[attr-defined, assignment]
+        table: str = edge_model.__tablename__  # type: ignore[attr-defined, assignment, ty:invalid-assignment]
         directed: bool = getattr(edge_model, "__directed__", True)
 
         if directed:
@@ -189,7 +189,7 @@ WHERE current_id = {target_id}"""
             semantics (prevents double-counting in multi-valued dimensions).
             ``COUNT(*)`` is never affected by this flag.
         """
-        table: str = edge_model.__tablename__  # type: ignore[attr-defined, assignment]
+        table: str = edge_model.__tablename__  # type: ignore[attr-defined, assignment, ty:invalid-assignment]
         directed: bool = getattr(edge_model, "__directed__", True)
 
         agg_upper = agg.upper()
@@ -267,8 +267,8 @@ WHERE current_id = {target_id}"""
         if as_of is None or scd_type != 2:
             return self.neighbors_sql(edge_model, start_id, direction, filters)
 
-        edge_table: str = edge_model.__tablename__  # type: ignore[attr-defined, assignment]
-        vertex_table: str = vertex_model.__tablename__  # type: ignore[attr-defined, assignment]
+        edge_table: str = edge_model.__tablename__  # type: ignore[attr-defined, assignment, ty:invalid-assignment]
+        vertex_table: str = vertex_model.__tablename__  # type: ignore[attr-defined, assignment, ty:missing-attribute]
         if not getattr(edge_model, "__directed__", True):
             direction = "both"
 

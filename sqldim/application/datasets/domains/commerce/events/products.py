@@ -69,7 +69,7 @@ class ProductStockOutEvent(DomainEvent):
 
     name = "product_stock_out"
 
-    def apply(  # type: ignore[override]
+    def apply(  # type: ignore[override, ty:incompatible-method-override]
         self,
         state: AggregateState,
         *,

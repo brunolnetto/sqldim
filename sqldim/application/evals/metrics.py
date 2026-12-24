@@ -117,7 +117,7 @@ def _compare_rows(
     return True, f"matches expected: {act_count} row(s){alias_note}"
 
 
-def _earned_sum(checks: tuple, w: list[float]) -> float:  # type: ignore[type-arg]
+def _earned_sum(checks: tuple, w: list[float]) -> float:
     """Return the sum of weights for passing checks."""
     return sum(wi for (passed, _), wi in zip(checks, w) if passed)
 

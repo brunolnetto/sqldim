@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import types
+from typing import Any
 
 import duckdb
 
@@ -34,8 +35,9 @@ def _tmp_db() -> str:
     return make_tmp_db()
 
 
-def _make_edge_model(table: str, directed: bool = False) -> type:
-    return types.SimpleNamespace(__tablename__=table, __directed__=directed)  # type: ignore
+def _make_edge_model(table: str, directed: bool = False) -> Any:
+    """What the engine reads of an edge model: its table and its direction."""
+    return types.SimpleNamespace(__tablename__=table, __directed__=directed)
 
 
 def _setup_graph(path: str, src: MoviesSource) -> dict:

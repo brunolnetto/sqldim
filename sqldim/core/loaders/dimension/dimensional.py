@@ -37,7 +37,7 @@ class SKResolver:
             return self._cache[cache_key]
 
         # Query the current version of the dimension row
-        stmt = select(model.id).where(  # type: ignore[attr-defined]
+        stmt = select(model.id).where(  # type: ignore[attr-defined, ty:missing-attribute]
             getattr(model, natural_key_name) == value, getattr(model, "is_current")
         )
         sk = self.session.exec(stmt).first()
@@ -67,7 +67,7 @@ class SKResolver:
         if not uncached:
             return
         nk_col = getattr(model, natural_key_name)
-        stmt = select(model.id, nk_col).where(  # type: ignore[attr-defined]
+        stmt = select(model.id, nk_col).where(  # type: ignore[attr-defined, ty:missing-attribute]
             nk_col.in_(uncached), getattr(model, "is_current")
         )
         for sk, nk_val in self.session.exec(stmt).all():
@@ -127,7 +127,7 @@ class DimensionalLoader:
     def register(
         self,
         model: type,
-        source: list[dict[str, object]],
+        source: list[dict[str, Any]],
         key_map: dict[str, tuple[type[DimensionModel], str]] | None = None,
     ):
         """
@@ -138,18 +138,27 @@ class DimensionalLoader:
 
     def _get_load_order(self) -> list[type]:
         """Return registered models: all dimensions first, then all facts."""
-        dims = [m for m in self._registry.keys() if issubclass(m, DimensionModel)]
-        facts = [m for m in self._registry.keys() if issubclass(m, FactModel)]
+        dims: list[type] = [
+            m for m in self._registry.keys() if issubclass(m, DimensionModel)
+        ]
+        facts: list[type] = [
+            m for m in self._registry.keys() if issubclass(m, FactModel)
+        ]
         return dims + facts
 
     async def _load_dimension(self, model: type, data: list) -> None:
         """Run SCD handler for a dimension model over *data* rows."""
         track_cols = [
             name
-            for name in model.model_fields.keys()  # type: ignore[attr-defined]
+            for name in model.model_fields.keys()  # type: ignore[attr-defined, ty:missing-attribute]
             if name not in ["id", "valid_from", "valid_to", "is_current", "checksum"]
         ]
-        handler: Any = SCDHandler(model, self.session, track_columns=track_cols)
+        # Only the dimensions of the load order come here.
+        handler: Any = SCDHandler(
+            model,  # ty: ignore[invalid-argument-type]
+            self.session,
+            track_columns=track_cols,
+        )
         await handler.process(data)
 
     def _resolve_fks(self, record: dict, key_map: dict) -> dict:
@@ -165,7 +174,8 @@ class DimensionalLoader:
         """Bulk-insert *records* into *model* and commit."""
         from sqlalchemy import insert as _sa_insert
 
-        self.session.execute(_sa_insert(model), records)
+        # The deprecation promotes exec() for SELECT; this is not one.
+        self.session.execute(_sa_insert(model), records)  # ty: ignore[deprecated]
         self.session.commit()
 
     def _emit(self, event: Any) -> None:
@@ -266,7 +276,7 @@ class DimensionalLoader:
             from sqldim.core.loaders.fact.accumulating import AccumulatingLoader
 
             loader = AccumulatingLoader(
-                model,
+                model,  # ty: ignore[invalid-argument-type]  # a fact, by its strategy
                 getattr(model, "__match_column__", "id"),
                 getattr(model, "__milestones__", []),
                 self.session,

@@ -274,7 +274,7 @@ def run_flask_dlt_example() -> None:
         # ── Report ────────────────────────────────────────────────────────
         print("\n  Warehouse dim_customer:")
         wh = duckdb.connect(warehouse_db)
-        total, current, hist = wh.execute(  # type: ignore[misc]
+        total, current, hist = wh.execute(  # type: ignore[misc, ty:not-iterable]
             "SELECT COUNT(*), SUM(is_current::INT), SUM((NOT is_current)::INT) "
             "FROM dim_customer"
         ).fetchone()

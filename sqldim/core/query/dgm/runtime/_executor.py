@@ -29,7 +29,7 @@ through the host's :class:`ArtifactRuntime`; ``run`` refuses an
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
@@ -258,7 +258,7 @@ def _resolve_delivery(
 
 
 @contextmanager
-def _typed_errors() -> Iterator[None]:
+def _typed_errors() -> Generator[None]:
     """Re-raise a refusal that the SQL carries as its typed error (§2.5, §4.2)."""
     from sqldim.core.query.dgm._where import typed_refusal
 

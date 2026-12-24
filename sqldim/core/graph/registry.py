@@ -174,8 +174,8 @@ class GraphModel(_GraphQueryMixin):
         object_cls = edge_model.__object__
         vertex_cls = self._pick_neighbor_class(
             vertex.__class__,
-            subject_cls,  # type: ignore[arg-type]
-            object_cls,  # type: ignore[arg-type]
+            subject_cls,  # type: ignore[arg-type, ty:invalid-argument-type]
+            object_cls,  # type: ignore[arg-type, ty:invalid-argument-type]
             direction,  # type: ignore[arg-type]
         )
 

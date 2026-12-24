@@ -543,7 +543,8 @@ class AnnotationSigma:
 
     def filter(self, ann_type: Type[_AT]) -> list[_AT]:
         """Return all annotations of exactly *ann_type*."""
-        return [a for a in self._anns if type(a) is ann_type]
+        # The exact type is the test, which ty does not use to narrow.
+        return [a for a in self._anns if type(a) is ann_type]  # ty: ignore[invalid-explicit-return]
 
     # -- Typed lookup helpers ------------------------------------------------
 

@@ -85,7 +85,7 @@ class MoviesSource(BaseSource):
     )
 
     @property
-    def OLTP_DDL(self) -> str:  # type: ignore[override]  # noqa: N802
+    def OLTP_DDL(self) -> str:  # type: ignore[override, ty:incompatible-property-override]  # noqa: N802
         return _MOVIES_SPEC.cast.oltp_ddl()
 
     @property
@@ -186,7 +186,9 @@ class MoviesSource(BaseSource):
 
     # ── Target lifecycle ──────────────────────────────────────────────────
 
-    def setup(
+    # This source has two tables, so `table` has another name here. The callers of
+    # the base class pass it by position.
+    def setup(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         con: duckdb.DuckDBPyConnection,
         edge_table: str = "graph_coactor",
@@ -198,7 +200,7 @@ class MoviesSource(BaseSource):
         rows = ", ".join(f"({a['id']}, '{_esc(a['name'])}')" for a in self._actors)
         con.execute(f"INSERT INTO {actors_table} VALUES {rows}")
 
-    def teardown(
+    def teardown(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         con: duckdb.DuckDBPyConnection,
         edge_table: str = "graph_coactor",

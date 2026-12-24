@@ -21,9 +21,10 @@ def _col_dimension(fact_model: Type, name: str) -> Any:
     Returns ``None`` if the column does not exist or carries no ``dimension``
     key in its ``info`` mapping.
     """
-    if not hasattr(fact_model, "__table__"):
+    table = getattr(fact_model, "__table__", None)
+    if table is None:
         return None
-    column = fact_model.__table__.columns.get(name)
+    column = table.columns.get(name)
     if column is not None and column.info:
         return column.info.get("dimension")
     return None
@@ -56,7 +57,8 @@ def _annotation_type(annotation: Any) -> str:
 def _render_mermaid_model(model: Type, lines: list) -> None:
     """Append Mermaid entity lines for *model* to *lines* in place."""
     lines.append(f"    {model.__name__} {{")
-    for col_name in model.model_fields:
+    # Every model of the graph is a pydantic class.
+    for col_name in model.model_fields:  # ty: ignore[missing-attribute]
         col_type = _annotation_type(model.__annotations__.get(col_name))
         lines.append(f"        {col_type} {col_name}")
     lines.append("    }")
@@ -121,9 +123,10 @@ class SchemaGraph:
         multiple times under different logical roles (e.g. departure_date, arrival_date).
         """
         refs: list[RolePlayingRef] = []
-        if not hasattr(fact_model, "__table__"):
+        table = getattr(fact_model, "__table__", None)
+        if table is None:
             return refs
-        for col in fact_model.__table__.columns:
+        for col in table.columns:
             ref = _role_ref_from_col(col)
             if ref is not None:
                 refs.append(ref)
