@@ -2,6 +2,10 @@
 
 import io
 import json
+import subprocess
+import sys
+import textwrap
+from concurrent import futures
 from unittest.mock import MagicMock
 
 import pytest
@@ -160,6 +164,10 @@ class _BrokenStream:
 
 
 class TestOTLPImportGuards:
+    @pytest.fixture(autouse=True)
+    def _without_otel(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "opentelemetry", None)
+
     def test_otlp_span_exporter_raises_without_dep(self):
         """OTLPSpanExporter raises ImportError with install hint when OTel is missing."""
         with pytest.raises(ImportError, match="pip install sqldim\\[otel\\]"):
@@ -177,17 +185,12 @@ class TestOTLPImportGuards:
 
 
 class _FakeOtelSpan:
-    """Real class so __enter__/__exit__ resolve correctly (no MagicMock dunder issues)."""
-
     def __init__(self):
         self.attributes: list[tuple[str, object]] = []
         self.status: tuple | None = None
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
+    def end(self, end_time=None):
+        self.ended = True
 
     def set_attribute(self, key: str, value: object):
         self.attributes.append((key, value))
@@ -217,7 +220,6 @@ class TestOTLPSpanExporterMocked:
         mock_otel.trace = mock_trace
         mock_otel.sdk.trace.TracerProvider = mock_provider_cls
         mock_otel.sdk.trace.export.BatchSpanProcessor = mock_processor_cls
-        mock_otel.sdk.trace.export.OTLPSpanExporter = MagicMock()
         mock_otel.sdk.resources.Resource = mock_resource_cls
 
         modules = {
@@ -225,6 +227,7 @@ class TestOTLPSpanExporterMocked:
             "opentelemetry.sdk": mock_otel.sdk,
             "opentelemetry.sdk.trace": mock_otel.sdk.trace,
             "opentelemetry.sdk.trace.export": mock_otel.sdk.trace.export,
+            "opentelemetry.exporter.otlp.proto.grpc.trace_exporter": MagicMock(),
             "opentelemetry.sdk.resources": mock_otel.sdk.resources,
         }
         mod_ref = importlib.import_module("sqldim.observability.exporters")
@@ -256,9 +259,7 @@ class TestOTLPSpanExporterMocked:
         ctx, mod_ref, mock_otel, mock_trace, _ = self._build_span_mocks()
 
         fake_span = _FakeOtelSpan()
-        mock_trace.get_tracer.return_value.start_as_current_span.return_value = (
-            fake_span
-        )
+        mock_trace.get_tracer.return_value.start_span.return_value = fake_span
 
         with ctx:
             importlib.reload(mod_ref)
@@ -279,9 +280,7 @@ class TestOTLPSpanExporterMocked:
         ctx, mod_ref, mock_otel, mock_trace, _ = self._build_span_mocks()
 
         fake_span = _FakeOtelSpan()
-        mock_trace.get_tracer.return_value.start_as_current_span.return_value = (
-            fake_span
-        )
+        mock_trace.get_tracer.return_value.start_span.return_value = fake_span
 
         with ctx:
             importlib.reload(mod_ref)
@@ -307,7 +306,7 @@ class TestOTLPMetricExporterMocked:
 
     @staticmethod
     def _build_metric_mocks():
-        """Return (patch_dict_cm, mod_ref, mock_meter, counter, histogram, updown)."""
+        """Return (patch_dict_cm, mod_ref, mock_meter, counter, histogram, gauge)."""
         import importlib
         import sys
         from unittest.mock import patch
@@ -323,19 +322,16 @@ class TestOTLPMetricExporterMocked:
         mock_meter = MagicMock(name="meter")
         mock_counter = MagicMock(name="counter")
         mock_histogram = MagicMock(name="histogram")
-        mock_updown = MagicMock(name="updown")
+        mock_gauge = MagicMock(name="gauge")
 
         mock_meter.create_counter.return_value = mock_counter
         mock_meter.create_histogram.return_value = mock_histogram
-        mock_meter.create_up_down_counter.return_value = mock_updown
+        mock_meter.create_gauge.return_value = mock_gauge
         mock_metrics_mod.get_meter.return_value = mock_meter
 
         mock_sdk_metrics.MeterProvider = MagicMock(name="MeterProvider")
         mock_sdk_metrics_export.PeriodicExportingMetricReader = MagicMock(
             name="PeriodicExportingMetricReader"
-        )
-        mock_sdk_metrics_export.OTLPMetricExporter = MagicMock(
-            name="OTLPMetricExporter"
         )
         mock_sdk_resources.Resource = MagicMock(name="Resource")
 
@@ -344,6 +340,7 @@ class TestOTLPMetricExporterMocked:
             "opentelemetry.sdk": mock_sdk,
             "opentelemetry.sdk.metrics": mock_sdk_metrics,
             "opentelemetry.sdk.metrics.export": mock_sdk_metrics_export,
+            "opentelemetry.exporter.otlp.proto.grpc.metric_exporter": MagicMock(),
             "opentelemetry.sdk.resources": mock_sdk_resources,
         }
         # Wire otel.metrics so 'from opentelemetry import metrics' works
@@ -357,7 +354,7 @@ class TestOTLPMetricExporterMocked:
             mock_meter,
             mock_counter,
             mock_histogram,
-            mock_updown,
+            mock_gauge,
         )
 
     def test_init_creates_meter_provider(self):
@@ -387,9 +384,7 @@ class TestOTLPMetricExporterMocked:
             )
 
         mock_meter.create_counter.assert_called_once_with("sqldim.rows_inserted")
-        mock_counter.record.assert_called_once_with(
-            42.0, attributes={"table": "orders"}
-        )
+        mock_counter.add.assert_called_once_with(42.0, attributes={"table": "orders"})
 
     def test_export_histogram_creates_and_records(self):
         import importlib
@@ -409,10 +404,10 @@ class TestOTLPMetricExporterMocked:
         mock_meter.create_histogram.assert_called_once_with("sqldim.duration")
         mock_histogram.record.assert_called_once_with(0.34, attributes={})
 
-    def test_export_gauge_uses_up_down_counter(self):
+    def test_export_gauge_sets_the_value(self):
         import importlib
 
-        ctx, mod_ref, _, mock_meter, _, _, mock_updown = self._build_metric_mocks()
+        ctx, mod_ref, _, mock_meter, _, _, mock_gauge = self._build_metric_mocks()
         with ctx:
             importlib.reload(mod_ref)
             exp = mod_ref.OTLPMetricExporter()
@@ -425,10 +420,8 @@ class TestOTLPMetricExporterMocked:
                 )
             )
 
-        mock_meter.create_up_down_counter.assert_called_once_with("sqldim.backlog")
-        mock_updown.record.assert_called_once_with(
-            1200.0, attributes={"topic": "events"}
-        )
+        mock_meter.create_gauge.assert_called_once_with("sqldim.backlog")
+        mock_gauge.set.assert_called_once_with(1200.0, attributes={"topic": "events"})
 
     def test_export_reuses_instrument_for_same_metric(self):
         """Second export of the same name+kind should reuse the instrument."""
@@ -442,7 +435,85 @@ class TestOTLPMetricExporterMocked:
             exp.export(MetricSample(name="rows", value=2.0, kind=MetricKind.COUNTER))
 
         mock_meter.create_counter.assert_called_once()
-        assert mock_counter.record.call_count == 2
+        assert mock_counter.add.call_count == 2
+
+
+# ---------------------------------------------------------------------------
+# OTLP exporters against a real collector
+# ---------------------------------------------------------------------------
+
+_SENDER = """
+import sys
+from datetime import datetime, timedelta, timezone
+from sqldim.observability import MetricKind, MetricSample, PipelineSpan, SpanStatus
+from sqldim.observability.exporters import OTLPMetricExporter, OTLPSpanExporter
+
+spans, metrics = OTLPSpanExporter(sys.argv[1]), OTLPMetricExporter(sys.argv[1])
+at = datetime(2026, 3, 1, 12, tzinfo=timezone.utc)
+times = dict(start_time=at, end_time=at + timedelta(seconds=90))
+spans.export(PipelineSpan(name="load", attributes={"rows": 5}, **times))
+spans.export(PipelineSpan(name="broken", status=SpanStatus.ERROR, error="no disk"))
+for kind in MetricKind:
+    for value in (2.0, 3.0):
+        metrics.export(MetricSample(kind.value, value, kind=kind, labels={"t": "x"}))
+"""
+
+
+def test_a_real_collector_receives_what_is_exported():
+    """The mocks above accept any import and any method; the SDK does not."""
+    pytest.importorskip("opentelemetry.exporter.otlp.proto.grpc")
+    import grpc
+    from opentelemetry.proto.collector.metrics.v1 import (
+        metrics_service_pb2 as metrics_pb,
+        metrics_service_pb2_grpc as metrics_grpc,
+    )
+    from opentelemetry.proto.collector.trace.v1 import (
+        trace_service_pb2 as trace_pb,
+        trace_service_pb2_grpc as trace_grpc,
+    )
+
+    spans, metrics = {}, {}
+
+    class Traces(trace_grpc.TraceServiceServicer):
+        def Export(self, request, context):
+            for scope in (s for r in request.resource_spans for s in r.scope_spans):
+                spans.update({s.name: s for s in scope.spans})
+            return trace_pb.ExportTraceServiceResponse()
+
+    class Metrics(metrics_grpc.MetricsServiceServicer):
+        def Export(self, request, context):
+            for scope in (s for r in request.resource_metrics for s in r.scope_metrics):
+                metrics.update({m.name: m for m in scope.metrics})
+            return metrics_pb.ExportMetricsServiceResponse()
+
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
+    trace_grpc.add_TraceServiceServicer_to_server(Traces(), server)
+    metrics_grpc.add_MetricsServiceServicer_to_server(Metrics(), server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    try:  # another process: OpenTelemetry sends what is left when it exits
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                textwrap.dedent(_SENDER),
+                f"http://127.0.0.1:{port}",
+            ],
+            check=True,
+            timeout=60,
+        )
+    finally:
+        server.stop(None)
+
+    assert spans["load"].attributes[0].value.int_value == 5
+    load = spans["load"]
+    assert load.start_time_unix_nano == 1_772_366_400_000_000_000
+    assert load.end_time_unix_nano - load.start_time_unix_nano == 90_000_000_000
+    assert spans["broken"].status.message == "no disk"
+    assert metrics["counter"].sum.data_points[0].as_double == 5.0
+    assert metrics["histogram"].histogram.data_points[0].sum == 5.0
+    assert metrics["gauge"].gauge.data_points[0].as_double == 3.0
+    assert metrics["gauge"].gauge.data_points[0].attributes[0].value.string_value == "x"
 
 
 # ---------------------------------------------------------------------------

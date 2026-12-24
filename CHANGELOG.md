@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same question with the answer. It used to end with an error (D59). A host that
   runs the graph itself must handle this new `term` question.
 
+### Fixed
+- `OTLPSpanExporter` and `OTLPMetricExporter` work. They failed to start even with
+  `sqldim[otel]` installed, asking the user to install it. Counters and gauges now
+  use the methods OpenTelemetry has for them, and a span keeps its own start and end.
+
 ## [1.0.0] - 2026-03-17
 
 ### Added

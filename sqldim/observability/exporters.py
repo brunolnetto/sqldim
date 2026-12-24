@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import Protocol, runtime_checkable
+from datetime import datetime, timedelta, timezone
+from typing import Any, Protocol, runtime_checkable
 
 from sqldim.observability.metrics import MetricSample
 from sqldim.observability.span import PipelineSpan
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 # ---------------------------------------------------------------------------
@@ -83,16 +86,16 @@ class OTLPSpanExporter:
         try:
             from opentelemetry import trace  # noqa: F401  # type: ignore[import-not-found]
             from opentelemetry.sdk.trace import TracerProvider  # type: ignore[import-not-found]
-            from opentelemetry.sdk.trace.export import (  # type: ignore[import-not-found, attr-defined]
-                BatchSpanProcessor,
+            from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (  # type: ignore[import-not-found]
                 OTLPSpanExporter as _OTLPSpanExporter,
             )
+            from opentelemetry.sdk.trace.export import BatchSpanProcessor  # type: ignore[import-not-found]
             from opentelemetry.sdk.resources import Resource  # type: ignore[import-not-found]
-        except ImportError:
+        except ImportError as exc:
             raise ImportError(
                 "The [otel] optional dependency group is required for OTLP "
                 "export.  Install it with:  pip install sqldim[otel]"
-            ) from None
+            ) from exc
 
         resource = Resource.create({"service.name": "sqldim"})
         provider = TracerProvider(resource=resource)
@@ -104,11 +107,15 @@ class OTLPSpanExporter:
         self._tracer = trace.get_tracer("sqldim.pipeline")
 
     def export(self, span: PipelineSpan) -> None:
-        with self._tracer.start_as_current_span(span.name) as otel_span:
-            for k, v in span.attributes.items():
-                otel_span.set_attribute(k, v)
-            if span.status.value == "error":
-                otel_span.set_status(self._trace.StatusCode.ERROR, span.error)
+        # The span is over: it is sent with the times it had, not those of now.
+        otel_span = self._tracer.start_span(
+            span.name, start_time=_nanoseconds(span.start_time)
+        )
+        for k, v in span.attributes.items():
+            otel_span.set_attribute(k, v)
+        if span.status.value == "error":
+            otel_span.set_status(self._trace.StatusCode.ERROR, span.error)
+        otel_span.end(end_time=_nanoseconds(span.end_time))
 
 
 class OTLPMetricExporter:
@@ -122,43 +129,51 @@ class OTLPMetricExporter:
         try:
             from opentelemetry import metrics  # noqa: F401  # type: ignore[import-not-found]
             from opentelemetry.sdk.metrics import MeterProvider  # type: ignore[import-not-found]
-            from opentelemetry.sdk.metrics.export import (  # type: ignore[import-not-found, attr-defined]
-                PeriodicExportingMetricReader,
+            from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import (  # type: ignore[import-not-found]
                 OTLPMetricExporter as _OTLPMetricExporter,
             )
+            from opentelemetry.sdk.metrics.export import (  # type: ignore[import-not-found]
+                PeriodicExportingMetricReader,
+            )
             from opentelemetry.sdk.resources import Resource  # type: ignore[import-not-found]
-        except ImportError:
+        except ImportError as exc:
             raise ImportError(
                 "The [otel] optional dependency group is required for OTLP "
                 "metric export.  Install it with:  pip install sqldim[otel]"
-            ) from None
+            ) from exc
 
         resource = Resource.create({"service.name": "sqldim"})
         reader = PeriodicExportingMetricReader(_OTLPMetricExporter(endpoint=endpoint))
         provider = MeterProvider(resource=resource, metric_readers=[reader])
         metrics.set_meter_provider(provider)
         self._meter = metrics.get_meter("sqldim.pipeline")
-        self._instruments: dict[str, object] = {}
+        self._recorders: dict[str, Any] = {}
 
     def export(self, sample: MetricSample) -> None:
         key = f"{sample.name}:{sample.kind.value}"
-        if key not in self._instruments:
-            self._instruments[key] = self._create_instrument(sample)
-        instrument = self._instruments[key]
-        instrument.record(sample.value, attributes=sample.labels)  # type: ignore[attr-defined]
+        if key not in self._recorders:
+            self._recorders[key] = self._create_recorder(sample)
+        self._recorders[key](sample.value, attributes=sample.labels)
 
-    def _create_instrument(self, sample: MetricSample) -> object:
+    def _create_recorder(self, sample: MetricSample) -> Any:
+        """The method that records *sample*: each OTel instrument names it differently."""
         if sample.kind.value == "counter":
-            return self._meter.create_counter(sample.name)
+            return self._meter.create_counter(sample.name).add
         if sample.kind.value == "histogram":
-            return self._meter.create_histogram(sample.name)
-        # gauge — use up-down counter as closest OTel primitive
-        return self._meter.create_up_down_counter(sample.name)
+            return self._meter.create_histogram(sample.name).record
+        return self._meter.create_gauge(sample.name).set
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _nanoseconds(at: datetime | None) -> int | None:
+    """*at* as OpenTelemetry counts time, to the microsecond."""
+    if at is None:
+        return None
+    return (at - _EPOCH) // timedelta(microseconds=1) * 1000
 
 
 def _span_to_dict(span: PipelineSpan) -> dict:
