@@ -616,7 +616,7 @@ The registry decides which tools run. A tool without an implementation is
 registered `available = False` and returns `NOT_IMPLEMENTED` without running.
 The [capability page](../reference/capabilities.md) lists, per deployment
 configuration, which of the nine tools are available. With every component
-configured, these are still unavailable: `dgm_explore_from`.
+configured, all nine are.
 
 `dgm_query` needs a language model and a dataset that declares a DGM model.
 Nobody is there to pick an option, so it runs the top-ranked one and its
@@ -646,6 +646,17 @@ declared `Conformed` for the facts of both. Where one side has no row, its
 count is 0 and its other measures are NULL. The call needs the `CORRELATE`
 grant, which the command-line tools do not give
 ([ADR 0020](../adr/0020-correlate-aligns-delivered-answers.md)).
+
+`dgm_explore_from` lists the valid questions one step from a `dgm_query`: change
+the aggregate function, a grouping key or an edge, or add or remove a filter.
+
+```json
+{"source": "q1", "limit": 10}
+```
+
+The cheapest come first. A suggestion that adds a filter names it in `needs`
+and leaves its value to you. `not_offered` counts valid questions this build
+cannot run ([ADR 0021](../adr/0021-explore-suggests-only-structural-moves.md)).
 
 `sqldim nl ask --dataset` answers a question through the fourteen-node graph of
 §11.10 ([NL pipeline](../reference/nl-pipeline.md)) and runs only the option the
