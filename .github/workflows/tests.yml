@@ -33,6 +33,7 @@ jobs:
       SQLDIM_PG_PORT: "5432"
       SQLDIM_PG_USER: postgres
       SQLDIM_PG_PASSWORD: postgres
+      SQLDIM_ICEBERG_URI: http://localhost:8181
     strategy:
       max-parallel: 4
       fail-fast: false
@@ -56,6 +57,30 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --group dev --extra nl --extra interactive --extra otel
+
+      # Not a service container: the catalog writes the table metadata and the
+      # tests write the data files, so both need the same directory and user.
+      # Its state is a SQLite file: in memory, with WAL and a long busy timeout,
+      # because the default one fails (SQLITE_BUSY) when workers use it at once.
+      # Hadoop needs a name for the user, which the image's /etc/passwd lacks.
+      - name: Start the Iceberg REST catalog
+        env:
+          IMAGE: apache/iceberg-rest-fixture:1.10.1@sha256:f7d679d30ac9c640bdeb2c015dff533cd3c8f1c7d491ebcb5d436f9a42db1d6f
+          WAREHOUSE: /tmp/sqldim-iceberg
+          CATALOG_URI: jdbc:sqlite:/dev/shm/catalog.db?journal_mode=WAL&busy_timeout=60000
+        run: |
+          mkdir -p "$WAREHOUSE"
+          docker run -d --name iceberg-rest --user "$(id -u):$(id -g)" \
+            -p 8181:8181 -v "$WAREHOUSE:$WAREHOUSE" -v /etc/passwd:/etc/passwd:ro \
+            -e "CATALOG_WAREHOUSE=file://$WAREHOUSE" -e CATALOG_URI "$IMAGE"
+          timeout 90 bash -c \
+            "until curl -sf $SQLDIM_ICEBERG_URI/v1/config > /dev/null; do sleep 1; done" \
+            || { docker logs iceberg-rest; exit 1; }
+          # Answering is not enough: a table has to reach the warehouse.
+          post() { curl -sS --fail-with-body -H 'Content-Type: application/json' -d "$2" "$SQLDIM_ICEBERG_URI/v1/namespaces$1"; }
+          post "" '{"namespace":["probe"]}' \
+            && post /probe/tables '{"name":"t","schema":{"type":"struct","fields":[]}}' \
+            || { docker logs iceberg-rest | tail -40; exit 1; }
 
       - name: Run tests with coverage
         run: |

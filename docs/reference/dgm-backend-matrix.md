@@ -25,7 +25,8 @@ was changed to agree with an implementation.
   - `planner-refusals`: each query planned for every target without an
     emitter. A case passes only if all of them raise `UnsupportedCapability`.
   - `dgm-write-plan`: planner Rules 8 and 10 per sink.
-  - `sink-duckdb`, `sink-parquet`, `sink-postgresql`, `sink-delta`: each
+  - `sink-duckdb`, `sink-parquet`, `sink-postgresql`, `sink-delta`,
+    `sink-iceberg`: each
     `SinkAdapter` writes the fixture, closes SCD2 versions and reads the rows
     back from real storage. A sink that refuses an operation with
     `SinkUnsupported` counts as a refusal.
@@ -75,7 +76,7 @@ Regenerate with `PYTHONPATH=. python -m tests.conformance.backend_matrix --write
 | Parquet | `PARQUET` | ParquetSink; Rule 8: COPY TO (FORMAT PARQUET) | DuckDB 2.0.1 | `sink-parquet`, `dgm-write-plan` | yes — temporary directory |
 | MotherDuck | `MOTHERDUCK` | MotherDuckSink; Rule 8: CREATE TABLE AS / INSERT INTO | not verified | `sink-motherduck`, `dgm-write-plan` | captured SQL and write plan only; storage **not executed** (needs `MOTHERDUCK_TOKEN`) |
 | Delta | `DELTA` | DeltaLakeSink; Rule 8 write plan | DuckDB 2.0.1 delta extension | `sink-delta`, `dgm-write-plan` | yes — an empty Delta table created by DuckDB in a temporary directory, appended to through the `delta` extension and read back with `delta_scan` after `DETACH` |
-| Iceberg | `ICEBERG` | IcebergSink (PyIceberg append); Rule 8 write plan | DuckDB 2.0 (documented, §6.2 Iceberg writes) | `dgm-write-plan` | write plan only; storage **not executed**: `IcebergSink` writes through `pyiceberg`, not DuckDB, and needs an Iceberg REST catalog whose warehouse the runner also reaches; no code executes an Iceberg MERGE (see *Reproducing* below) |
+| Iceberg | `ICEBERG` | IcebergSink (PyIceberg append); Rule 8 write plan | PyIceberg 0.12.0 for IcebergSink; DuckDB 2.0 (documented, §6.2) for the write plan | `sink-iceberg`, `dgm-write-plan` | yes, against an `apache/iceberg-rest-fixture` catalog (`SQLDIM_ICEBERG_URI`): `IcebergSink` writes through `pyiceberg` and the rows are read back with `iceberg_scan`; skipped locally without a catalog. No code executes an Iceberg MERGE (see *Reproducing* below) |
 
 ### Query capabilities
 
@@ -102,7 +103,7 @@ Cells: declared support · cases by status (*pass*, **non-conf.** = strict xfail
 | Parquet | supported · 3 pass, 3 stated | partial · 4 pass, 1 stated | partial · *not executed* |
 | MotherDuck | partial · *not executed*, 3 stated | partial · *not executed*, 1 stated | partial · *not executed* |
 | Delta | supported · 3 pass, 4 stated | unsupported · 5 refused | unsupported · 1 stated |
-| Iceberg | partial · *not executed*, 3 stated | partial · *not executed* | partial · *not executed*, 1 stated |
+| Iceberg | partial · 3 pass, 3 stated | partial · 4 pass | partial · *not executed*, 1 stated |
 
 ### Partial and unsupported declarations
 
@@ -127,8 +128,8 @@ Cells: declared support · cases by status (*pass*, **non-conf.** = strict xfail
 | partial | `MOTHERDUCK`: scd2_close | UPDATE in place; not executed on MotherDuck: checked as captured SQL only (#264) |
 | unsupported | `DELTA`: scd2_close | §6.2: the delta extension rejects UPDATE (DuckDB 2.0.1: "Can only update base table"); DeltaLakeSink.close_versions raises SinkUnsupported |
 | unsupported | `DELTA`: merge | §6.2 Delta writes: MERGE is rejected (Rule 10) |
-| partial | `ICEBERG`: append | §6.2: INSERT INTO catalog.schema.table on the attached REST catalog declared with IcebergCatalog; without one Rule 8 rejects the plan; not executed (#265) |
-| partial | `ICEBERG`: scd2_close | partition overwrite via PyIceberg; not executed (#265) |
+| partial | `ICEBERG`: append | IcebergSink appends through PyIceberg, matching columns by name. The statement that Rule 8 plans (INSERT INTO catalog.schema.table on the attached REST catalog) is not executed (#265); without an IcebergCatalog it is rejected |
+| partial | `ICEBERG`: scd2_close | the whole table is read into memory and overwritten in one commit through PyIceberg; refused above max_python_rows |
 | partial | `ICEBERG`: merge | §6.2: Rule 10 plans it only for a merge-on-read table on a documented engine version (DuckDB 2.0, 2.0.1); not executed: no code runs an Iceberg MERGE (#265) |
 
 ### Divergences found by the matrix (strict xfail)
@@ -163,14 +164,25 @@ Those of the DuckDB paths are listed in `dgm-conformance.md`.
   that matches the alias, run before the table exists, creates a DuckDB
   in-memory table, not a Delta table: its effects look like Delta writes
   inside the session and leave nothing on disk.
-- **Iceberg** (not executed). `IcebergSink` writes and closes versions
-  through `pyiceberg` (`Table.append`, a partition overwrite), not through
-  DuckDB, and reads with `iceberg_scan`. A CI run needs `pyiceberg` as a test
-  dependency, an Iceberg REST catalog service (for example the
-  `apache/iceberg-rest-fixture` image) and a warehouse both the catalog
-  container and the runner reach (a shared volume, or an S3 service such as
-  MinIO with credentials). The §6.2 MERGE is planned by Rule 10, but sqldim
-  has no code that executes it (`MERGE INTO` on a catalog attached with
-  `ATTACH … (TYPE iceberg)`), so CI would have no MERGE to run. Until both
-  exist `IcebergSink` is evidenced only by its write plan; moving to
-  DuckDB 2.0.1 (#193) changes neither.
+- **Iceberg** (run in CI). `IcebergSink` writes and closes versions through
+  `pyiceberg`, not through DuckDB, and reads with `iceberg_scan` on the metadata
+  file that the catalog points to. The catalog writes the table metadata and the
+  sink writes the data files, so both need the same directory, under the same
+  path and with the same user. The catalog
+  also needs a name for that user, hence `/etc/passwd`. `CATALOG_URI` lets several test processes use the
+  catalog at once; its default fails with `SQLITE_BUSY`:
+
+  ```bash
+  W=/tmp/sqldim-iceberg; mkdir -p $W
+  docker run -d --rm --user "$(id -u):$(id -g)" -p 8181:8181 -v $W:$W \
+    -v /etc/passwd:/etc/passwd:ro \
+    -e CATALOG_WAREHOUSE=file://$W \
+    -e "CATALOG_URI=jdbc:sqlite:/dev/shm/catalog.db?journal_mode=WAL&busy_timeout=60000" \
+    apache/iceberg-rest-fixture:1.10.1
+  SQLDIM_ICEBERG_URI=http://localhost:8181 PYTHONPATH=. \
+    pytest tests/conformance tests/sinks -k iceberg
+  ```
+
+  The §6.2 MERGE is planned by Rule 10, but sqldim has no code that executes
+  it (`MERGE INTO` on a catalog attached with `ATTACH … (TYPE iceberg)`), so it
+  stays *not executed* (#265).

@@ -97,6 +97,8 @@ dev = [
     "pip-audit>=2.6.1",
     "pytest-postgresql>=8.0.0",
     "pyarrow>=23.0.1",
+    # IcebergSink runs against a real REST catalog in CI (#265)
+    "pyiceberg>=0.12.0",
     "pydantic-ai-slim[mistral]>=1.71.0",
     "logfire>=4.30.0",
 ]

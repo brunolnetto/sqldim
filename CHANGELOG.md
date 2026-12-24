@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
+- `IcebergSink` works against a real catalog, and CI runs it on one (#265).
+  `current_state_sql()` can read the table that the sink wrote, `close_versions()`
+  works on a `DATE` or `TIMESTAMP` column and on a composite key, and `write()`
+  matches columns by name. `update_attributes()` and `rotate_attributes()` no
+  longer change versions that are already closed.
 - `OTLPSpanExporter` and `OTLPMetricExporter` work. They failed to start even with
   `sqldim[otel]` installed, asking the user to install it. Counters and gauges now
   use the methods OpenTelemetry has for them, and a span keeps its own start and end.

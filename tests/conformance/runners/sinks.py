@@ -16,10 +16,12 @@ A sink that refuses the operation with :class:`SinkUnsupported` (#178) is
 
 Executed against storage: DuckDB (a temporary file), Parquet (a temporary
 directory), Delta (an empty Delta table created by DuckDB in a temporary
-directory, DuckDB 2.0.1) and PostgreSQL (a fresh schema of the server
-of :mod:`tests.conformance.runners.postgres`).  MotherDuck and Iceberg are
+directory, DuckDB 2.0.1), PostgreSQL (a fresh schema of the server
+of :mod:`tests.conformance.runners.postgres`) and Iceberg (a fresh namespace of
+the REST catalog of :mod:`tests.conformance.runners.iceberg`).  MotherDuck is
 not executed against storage; ``docs/reference/dgm-backend-matrix.md`` gives
-the reason for each.
+the reason.  ``IcebergSink`` writes through ``pyiceberg`` and sends no SQL, so it
+has no ``sink_sql`` cases.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ from tests.conformance.cases import Case
 from tests.conformance.cases.export import TYPES
 from tests.conformance.oracle.export import rows_of
 from tests.conformance.runners import REJECTED, Backend
-from tests.conformance.runners import postgres
+from tests.conformance.runners import iceberg, postgres
 from tests.conformance.runners.duckdb_sql import insert_rows
 
 TABLE = "dim"
@@ -116,6 +118,14 @@ def _postgresql(columns: Sequence[str]) -> Iterator[Opened]:
             yield sink, con, TABLE
         finally:
             postgres.drop_schema(con, "sqldim_pg", schema)
+
+
+@contextmanager
+def _iceberg(columns: Sequence[str]) -> Iterator[Opened]:
+    with iceberg.sink() as sink:
+        con = sink.connection
+        iceberg.create_table(sink, TABLE, _ddl(columns))
+        yield sink, con, TABLE
 
 
 def _read(sink: Any, con: duckdb.DuckDBPyConnection, table: str, cols) -> list:
@@ -219,14 +229,17 @@ def _sink_backend(
     *,
     requires: Callable[[], str | None] | None = None,
 ) -> Backend:
-    runners: dict[str, Callable[[Case], Any]] = {"sink_sql": _sql(_SQL_SINKS[sink])}
+    runners: dict[str, Callable[[Case], Any]] = {}
+    if sink in _SQL_SINKS:
+        runners["sink_sql"] = _sql(_SQL_SINKS[sink])
     if harness is not None:
         runners["sink_roundtrip"] = _roundtrip(harness)
         runners["sink_close"] = _close(harness)
-    stored = "write and read back on real storage; " if harness else ""
+    how = ["write and read back on real storage"] if harness else []
+    how += ["captured SQL parsed by DuckDB"] if sink in _SQL_SINKS else []
     return Backend(
         f"sink-{sink.lower()}",
-        f"{sink} SinkAdapter: {stored}captured SQL parsed by DuckDB",
+        f"{sink} SinkAdapter: {'; '.join(how)}",
         frozenset(runners),
         lambda case: runners[case.area](case),
         requires=requires,
@@ -238,3 +251,4 @@ PARQUET = _sink_backend("PARQUET", _parquet)
 POSTGRESQL = _sink_backend("POSTGRESQL", _postgresql, requires=postgres.unavailable)
 MOTHERDUCK = _sink_backend("MOTHERDUCK", None)
 DELTA = _sink_backend("DELTA", _delta)
+ICEBERG = _sink_backend("ICEBERG", _iceberg, requires=iceberg.unavailable)

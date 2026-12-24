@@ -44,8 +44,8 @@ both BI star schemas and network traversal queries.
   See [guides/vectorized_etl.md](./guides/vectorized_etl.md).
 - **Semantic Layer** — fluent query builder with automatic point-in-time resolution.
   See [guides/semantic_layer.md](./guides/semantic_layer.md).
-- **Open Table Formats** — Apache Iceberg and Delta Lake sinks and sources. Their writes are not
-  executed against real storage in CI ([backend matrix](./reference/dgm-backend-matrix.md)).
+- **Open Table Formats** — Apache Iceberg and Delta Lake sinks and sources. Their writes are
+  executed against real storage in CI, and neither has a merge ([backend matrix](./reference/dgm-backend-matrix.md)).
   See [guides/big_data.md](./guides/big_data.md).
 
 ---
