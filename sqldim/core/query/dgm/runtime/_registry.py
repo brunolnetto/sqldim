@@ -25,6 +25,7 @@ from sqldim.core.query.dgm.runtime._errors import (
     InvalidRuntimeArgument,
     UnknownIdentifier,
 )
+from sqldim.core.query.dgm.runtime._functions import AGG_TERMS
 
 __all__ = ["SchemaVocabulary", "VerbLabels", "GroundedEntityRegistry"]
 
@@ -99,11 +100,13 @@ class GroundedEntityRegistry(EntityRegistry):
     """An :class:`EntityRegistry` whose aliases are bound to declared types.
 
     ``alias_types`` maps each alias to a node type of the schema and is fixed
-    at construction; ``node_terms`` may only name a bound alias.
+    at construction; ``node_terms`` may only name a bound alias.  ``agg_terms``
+    starts with the words of :data:`AGG_TERMS`.
     """
 
     def __init__(self, vocab: SchemaVocabulary, aliases: Mapping[str, str]) -> None:
         super().__init__()
+        self.agg_terms.update(AGG_TERMS)
         bound: dict[str, str] = {}
         for alias, node_type in aliases.items():
             check_identifier(alias, "alias")

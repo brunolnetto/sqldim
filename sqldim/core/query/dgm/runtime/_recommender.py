@@ -21,6 +21,7 @@ and refinement atoms the host declares; ``LatticeQuestionSpace``
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol, TypeVar
@@ -57,6 +58,7 @@ from sqldim.core.query.dgm.runtime._errors import (
     NotConfigured,
     UnsupportedOperation,
 )
+from sqldim.core.query.dgm.runtime._functions import GroundedFunction
 from sqldim.core.query.dgm.runtime._spec import (
     band_coverage,
     decode_pred,
@@ -96,6 +98,8 @@ class Grounding:
     temporal: Any = None
     compositional: Any = None
     values: tuple[GroundedValue, ...] = ()  # what the user stated (ADR 0015)
+    functions: tuple[GroundedFunction, ...] = ()  # stated, never replaced
+    use_defaults: bool = False  # sum an additive measure with no function (D58)
 
     @property
     def aliases(self) -> frozenset[str]:
@@ -103,6 +107,7 @@ class Grounding:
             frozenset(a for a, _ in self.resolved)
             | frozenset(self.node_aliases.values())
             | frozenset(v.alias for v in self.values)
+            | frozenset(f.alias for f in self.functions)
         )
 
 
@@ -112,13 +117,15 @@ class ProposedQuestion:
 
     *point* is the question's ``(q, π)`` (§8.15) as JSON data, for a space that
     has one: ``skeleton``, ``parameters`` (the value of each slot by name) and
-    ``columns`` (the key or aggregate each result column holds).
+    ``columns`` (the key or aggregate each result column holds).  *assumed*
+    names what a default filled in, because the user did not state it.
     """
 
     spec: Mapping[str, object]
     description: str
     rank: int = 0
     point: Mapping[str, Any] | None = None
+    assumed: tuple[str, ...] = ()
 
 
 T = TypeVar("T")
@@ -208,6 +215,7 @@ class QuestionCandidate:
     substitution: str | None = None
     warning: str | None = None
     point: dict | None = None
+    assumed: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -220,6 +228,7 @@ class QuestionCandidate:
             "substitution": self.substitution,
             "warning": self.warning,
             "point": self.point,
+            "assumed": list(self.assumed),
         }
 
 
@@ -256,7 +265,26 @@ def _value(mention: object) -> GroundedValue:
     )
 
 
-def _grounding(entity: object, temporal: object, compositional: object) -> Grounding:
+def _function(mention: object) -> GroundedFunction:
+    prop = _field(mention, "prop")
+    return GroundedFunction(
+        str(_field(mention, "alias")),
+        None if prop is None else str(prop),
+        str(_field(mention, "fn")),
+        str(_field(mention, "words")),
+    )
+
+
+def _functions(entity: object) -> tuple[GroundedFunction, ...]:
+    """The stated functions; a result without the field states none."""
+    get = entity.get if isinstance(entity, Mapping) else None
+    stated = get("functions") if get else getattr(entity, "functions", None)
+    return tuple(_function(m) for m in stated or ())
+
+
+def _grounding(
+    entity: object, temporal: object, compositional: object, use_defaults: bool
+) -> Grounding:
     if entity is None or temporal is None or compositional is None:
         raise InvalidRuntimeArgument(
             "candidate generation needs the entity, temporal and compositional results"
@@ -281,7 +309,16 @@ def _grounding(entity: object, temporal: object, compositional: object) -> Groun
     )
     aliases = dict(_field(entity, "node_aliases"))
     values = tuple(_value(v) for v in _field(entity, "values"))
-    return Grounding(versions.pop(), resolved, aliases, temporal, compositional, values)
+    return Grounding(
+        versions.pop(),
+        resolved,
+        aliases,
+        temporal,
+        compositional,
+        values,
+        _functions(entity),
+        use_defaults,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -395,6 +432,7 @@ class RuntimeRecommender:
             band_coverage(qs.ir),
             cost_total(plan.cost_estimate),
             point=None if p.point is None else dict(p.point),
+            assumed=p.assumed,
         )
 
     # -- top_k_candidates ----------------------------------------------------
@@ -407,15 +445,20 @@ class RuntimeRecommender:
         compositional: object,
         k: int,
         page: int = 0,
+        use_defaults: bool = False,
     ) -> Listing[QuestionCandidate]:
-        """Page *page* of the *k* best feasible questions for the grounding."""
+        """Page *page* of the *k* best feasible questions for the grounding.
+
+        *use_defaults* fills a part the user did not state with its authorised
+        default (D58); each question says so in ``assumed``.
+        """
         if isinstance(k, bool) or not isinstance(k, int) or k < 1:
             raise InvalidRuntimeArgument(f"k must be a positive int, got {k!r}")
         if isinstance(page, bool) or not isinstance(page, int) or page < 0:
             raise InvalidRuntimeArgument(
                 f"page must be a non-negative int, got {page!r}"
             )
-        g = _grounding(entity_result, temporal_result, compositional)
+        g = _grounding(entity_result, temporal_result, compositional, use_defaults)
         if not g.aliases:
             raise NoCandidates("nothing was resolved; there is no question to propose")
         proposed = self._space.questions(g)
@@ -573,6 +616,26 @@ def _aliases(ir: PlanIR) -> frozenset[str]:
     return frozenset(out)
 
 
+def _computed(sql: str, f: GroundedFunction) -> bool:
+    """*sql* is the aggregate *f* states, written over ``alias.prop``."""
+    if f.prop is not None:
+        return sql == f"{f.fn}({f.alias}.{f.prop})"
+    return re.fullmatch(rf"COUNT\((DISTINCT )?{f.alias}\.\w+\)", sql) is not None
+
+
+def _computes(
+    spec: Mapping[str, object], functions: Sequence[GroundedFunction]
+) -> bool:
+    """Every stated function is an aggregate of the question."""
+    if not functions:
+        return True
+    root = decode_spec(spec).ir.root
+    if not isinstance(root, BandQuery):
+        return False
+    have = [fragment.sql for _, fragment in root.aggregates]
+    return all(any(_computed(sql, f) for sql in have) for f in functions)
+
+
 def _applies(spec: Mapping[str, object], values: Sequence[GroundedValue]) -> bool:
     """Every value is a conjunct of the question's B1 filter."""
     if not values:
@@ -599,7 +662,8 @@ class DeclaredQuestionSpace:
 
     A value the user stated is applied when the declared question has it as a
     conjunct of its B1 filter, written as ``alias.prop``; a question without
-    it is not returned.
+    it is not returned.  Nor is one that does not compute a function the user
+    stated, written as ``FN(alias.prop)``.
     """
 
     questions_declared: Sequence[DeclaredQuestion] = ()
@@ -619,7 +683,9 @@ class DeclaredQuestionSpace:
         return [
             ProposedQuestion(q.spec, q.description, i)
             for i, (q, bound) in enumerate(self._decoded)
-            if need <= bound and _applies(q.spec, grounding.values)
+            if need <= bound
+            and _applies(q.spec, grounding.values)
+            and _computes(q.spec, grounding.functions)
         ]
 
     def with_parameter(

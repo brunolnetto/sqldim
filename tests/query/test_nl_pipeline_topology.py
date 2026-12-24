@@ -171,4 +171,4 @@ class TestTables:
         for c in COMPONENTS.values():
             assert {*c.needs, *c.writes} <= fields, c.name
         written = {f for c in COMPONENTS.values() for f in c.writes}
-        assert written | {"error"} == fields
+        assert written | {"error", "use_defaults"} == fields  # one is the caller's

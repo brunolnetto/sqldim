@@ -174,6 +174,8 @@ class NLTurnResult(BaseModel):
     utterance: str | None = None
     readings: OtherReadings | None = None
     unstated_values: list[str] | None = None
+    assumed: list[str] | None = None
+    unused_words: list[str] | None = None
 
     @model_validator(mode="after")
     def _async_has_job_not_rows(self) -> "NLTurnResult":

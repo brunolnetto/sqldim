@@ -178,6 +178,14 @@ REVENUE = entity("Sale.revenue", customers="t_customer")
 BY_REGION = entity("Sale.revenue", "Customer.region")
 
 
+def mention(fn: str, words: str, prop: str | None = "revenue") -> dict[str, Any]:
+    """A function that the entity agent says the words state."""
+    return {"fn": fn, "alias": "t_sale", "prop": prop, "words": words}
+
+
+TOTAL = {"functions": [mention("SUM", "total")]}
+
+
 def reversed_order(prompt: str) -> dict[str, Any]:
     ids = _ids(prompt)[::-1]
     return {"order": ids, "confidence": [0.0] * len(ids)}
@@ -220,7 +228,7 @@ def aggregate(data: dict[str, Any]) -> list[str]:
 
 def taken(data: dict[str, Any]) -> str:
     text: str = data["explanation"].split("Question taken: ")[1]
-    return text.split(". Other readings")[0]
+    return re.split(r"\. (?:Assumed|These words|Other readings)", text)[0]
 
 
 @contextmanager
@@ -337,9 +345,9 @@ class TestSeveralReadings:
         assert taken(_swapped()).endswith("through Customer placed Sale")
         assert _rows(data) == {"North": 20.0, "South": 100.0}
         assert _rows(_swapped()) == {"North": 120.0}
-        # The result says so: eight readings, and the four others of the page.
+        # The result says so: there are two readings, and which the other is.
         readings = data["readings"]
-        assert (readings["total"], readings["complete"]) == (8, True)
+        assert (readings["total"], readings["complete"]) == (2, True)
         assert taken(_swapped()) in readings["descriptions"]
         assert "Other readings, not run: " in data["explanation"]
         assert set(data) == {
@@ -353,6 +361,8 @@ class TestSeveralReadings:
             "utterance",
             "readings",
             "unstated_values",
+            "assumed",
+            "unused_words",
         }
 
     def test_equal_answers_look_the_same_as_different_ones(self) -> None:
@@ -365,15 +375,16 @@ class TestSeveralReadings:
     async def test_the_readings_after_the_first_page_are_counted(self) -> None:
         with session(Script(entity=BY_REGION)) as s:
             shown = await s.ask("revenue by region")
-            page = [o["description"] for o in shown["options"]]
             more = await s.answer(action="more")
-        rest = [o["description"] for o in more["options"]]
-        assert (len(page), len(rest)) == (5, 3)
-        data = await asyncio.to_thread(answered, "revenue by region", BY_REGION)
-        assert all(d in data["explanation"] for d in page)
-        assert not any(d in data["explanation"] for d in rest)
-        assert "; and 3 more." in data["explanation"]
+        assert (len(shown["options"]), len(more["options"])) == (5, 3)
         assert (shown["total"], more["total"]) == (8, 8)
+        data = await asyncio.to_thread(
+            answered, "revenue of customers", REVENUE, Routes(KEYS)
+        )
+        assert data["readings"]["total"] == 8
+        assert len(data["readings"]["descriptions"]) == 4
+        assert all(d in data["explanation"] for d in data["readings"]["descriptions"])
+        assert "; and 3 more." in data["explanation"]
 
     async def test_routes_beyond_the_limit_are_left_out(self) -> None:
         """Nine edges join the two types; eight are offered, and this is said."""
@@ -403,13 +414,13 @@ class TestSeveralReadings:
 
     def test_no_confidence_stops_an_answer(self) -> None:
         data = answered("revenue by region", BY_REGION, ranking=reversed_order)
-        assert taken(data).startswith("Lowest Sale revenue")
+        assert taken(data).endswith("through Customer placed Sale")  # the last one
 
     def test_a_discarded_ranking_is_reported(self) -> None:
-        """The order of the code stands, and it puts the total first."""
+        """The order of the code stands."""
         bad = {"order": ["invented"], "confidence": [1.0]}
-        data = answered("average revenue by region", BY_REGION, ranking=bad)
-        assert aggregate(data) == ["SUM"]
+        data = answered("revenue by region", BY_REGION, ranking=bad)
+        assert taken(data).endswith("through Customer paid for Sale")
         assert data["readings"]["ranking_discarded"]
         assert "could not be ranked" in data["explanation"]
         ranked = _swapped()
@@ -465,12 +476,18 @@ def _rows(data: dict[str, Any]) -> dict[str, float]:
 # ---------------------------------------------------------------------------
 
 
+PRICE_SUMMED = entity("Sale.unit_price", "Customer.region") | {
+    "functions": [mention("SUM", "total", "unit_price")]
+}
+
+
 class TestWords:
-    def test_words_that_no_agent_reports_are_not_noticed(self) -> None:
+    def test_words_that_no_agent_reports_are_disclosed(self) -> None:
         said = {"explanation": "Average for 2024.", "follow_up_suggestions": []}
-        question = "average revenue by region in 2024, top 1 only"
+        question = "revenue by region in 2024, top 1 only"
         data = answered(question, BY_REGION, explanation=said)
-        assert data["unresolved"] == [] and aggregate(data) == ["SUM"]
+        assert data["unresolved"] == []
+        assert data["unused_words"] == ["2024", "top", "1", "only"]
         assert _rows(data) == {"North": 20.0, "South": 100.0}  # 2023 is in it
         assert "no filter" in taken(data)
         # The text of the agent is not compared with the query either.
@@ -478,7 +495,7 @@ class TestWords:
 
     def test_a_term_that_is_not_in_the_question_is_accepted(self) -> None:
         reading = entity("Sale.revenue", wholesalers="t_customer")
-        assert answered("total revenue", reading)["rows"]
+        assert answered("revenue", reading)["rows"]
 
     def test_the_comparison_is_the_agents_word(self) -> None:
         reading = entity("Sale.revenue", values=[region("North")])
@@ -491,20 +508,17 @@ class TestWords:
         assert data["rows"] == [{"sum_revenue": None}]
         assert "Warning" not in data["explanation"]
 
-    def test_an_invalid_reading_is_replaced_by_valid_ones(self) -> None:
-        """A price cannot be summed: another aggregate answers, without a word."""
-        reading = entity("Sale.unit_price", "Customer.region")
-        data = answered("total unit price by region", reading)
-        assert aggregate(data) == ["MIN"]
-        assert "Total" not in data["explanation"]
+    def test_an_invalid_reading_is_refused(self) -> None:
+        """A price cannot be summed, and no other aggregate answers instead."""
+        result = answer("total unit price by region", PRICE_SUMMED)
+        assert result.error is not None and result.data is None
+        assert "NON_ADDITIVE" in result.error.message
 
-    async def test_the_user_is_not_told_that_a_reading_was_invalid(self) -> None:
-        reading = entity("Sale.unit_price", "Customer.region")
-        with session(Script(entity=reading)) as s:
-            shown = await s.ask("total unit price by region")
-        assert not any(o["description"][:5] == "Total" for o in shown["options"])
-        assert shown["error"] is None
-        assert not any(o["warning"] for o in shown["options"])
+    async def test_the_user_is_told_that_a_reading_was_invalid(self) -> None:
+        with session(Script(entity=PRICE_SUMMED)) as s:
+            end = await s.ask("total unit price by region")
+        assert end.outcome is TurnOutcome.FAILED
+        assert "SUM of Sale.unit_price breaks a rule" in end.error.message
 
     def test_a_time_pattern_is_refused_at_any_confidence(self) -> None:
         window = {"window_type": "YTD", "confidence": 0.0}
@@ -602,7 +616,7 @@ def query(utterance: str) -> SupervisorPlan:
 class TestSupervisor:
     def test_a_value_the_planner_added_is_disclosed(self) -> None:
         """It still runs, because a planner may rewrite; the reply says so."""
-        reading = entity("Sale.revenue", values=[region("North")])
+        reading = entity("Sale.revenue", values=[region("North")]) | TOTAL
         state = supervise(
             "total revenue of my customers",
             ContractQueryTool(Script(entity=reading).model),
@@ -627,7 +641,7 @@ class TestSupervisor:
     def test_the_words_may_come_from_an_earlier_question(
         self, history: list[dict[str, str]], unstated: list[str]
     ) -> None:
-        reading = entity("Sale.revenue", values=[region("North")])
+        reading = entity("Sale.revenue", values=[region("North")]) | TOTAL
         state = supervise(
             "and the total there?",
             ContractQueryTool(Script(entity=reading).model),
@@ -638,7 +652,7 @@ class TestSupervisor:
         assert "Asked as: " in str(state.synthesis)
 
     def test_nothing_is_disclosed_when_the_words_are_the_users(self) -> None:
-        reading = entity("Sale.revenue", values=[region("North")])
+        reading = entity("Sale.revenue", values=[region("North")]) | TOTAL
         asked = "total revenue in North"
         tool = ContractQueryTool(Script(entity=reading).model)
         state = supervise(asked, tool, query(asked))

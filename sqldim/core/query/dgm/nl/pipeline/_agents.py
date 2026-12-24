@@ -32,6 +32,7 @@ from sqldim.core.query.dgm.runtime import (
     InvalidValue,
     NotConfigured,
     UnknownIdentifier,
+    function_problems,
     read_value,
 )
 
@@ -105,15 +106,47 @@ def _read_values(ctx: Ctx, mentions: list[ValueMention]) -> list[ValueMention]:
     return read
 
 
+def _check_functions(ctx: Ctx, out: EntityResolutionResult) -> None:
+    """Send back a function the words do not state, or one that was left out.
+
+    With an unresolved term no question is built, so there is nothing to check.
+    """
+    if out.unresolved:
+        return
+    values = (v.words for v in out.values)
+    quoted = (*out.prop_terms, *out.node_aliases, *values)
+    stated = [(f.fn, f.words) for f in out.functions]
+    terms = ctx.deps.entity_registry.agg_terms
+    problems = function_problems(str(ctx.prompt or ""), stated, quoted, terms)
+    if problems:
+        raise ModelRetry(
+            f"{'; '.join(problems)}. State it in functions, or quote it in the "
+            "term it belongs to, or list it as unresolved"
+        )
+
+
+def _named_refs(out: EntityResolutionResult) -> list[PropRefModel]:
+    """Every property the result names, wherever it does."""
+    terms = (term.partition(".") for term in out.prop_terms.values())
+    return [
+        *out.resolved,
+        *(m.ref for m in out.values),
+        *(PropRefModel(alias=f.alias, prop=f.prop) for f in out.functions if f.prop),
+        *(PropRefModel(alias=alias, prop=prop) for alias, _, prop in terms),
+    ]
+
+
 def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutionResult:
     reg = ctx.deps.entity_registry
-    unknown = _undeclared(reg, [*out.resolved, *(m.ref for m in out.values)])
+    unknown = _undeclared(reg, _named_refs(out))
+    unknown += sorted({f.alias for f in out.functions} - set(reg.alias_types))
     unknown += sorted(set(out.node_aliases.values()) - set(reg.alias_types))
     if unknown:
         raise ModelRetry(
             f"{unknown} are not declared; use only values the tools return and "
             "list the terms they stand for as unresolved"
         )
+    _check_functions(ctx, out)
     return out.model_copy(update={"values": _read_values(ctx, out.values)})
 
 
@@ -174,6 +207,13 @@ _ENTITY = (
     "Never supply a value the user did not state. "
     "List a property in resolved only if it is measured or grouped by, not "
     "because it is filtered. "
+    "Give the user's words for each property in prop_terms. "
+    "Put a function the user states in functions: SUM, AVG, MIN or MAX with the "
+    "property it is computed over, or COUNT with the alias of the records "
+    "counted, and the user's exact words for the function alone. "
+    "Never supply a function the user did not state. "
+    "A word such as 'highest' that ranks the results is not a function: list it "
+    "as unresolved. "
     "Mark anything not found as unresolved — do not guess."
 )
 _TEMPORAL = (

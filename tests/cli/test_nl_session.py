@@ -37,6 +37,9 @@ def _entity(prompt: str) -> dict[str, Any]:
     return {
         "resolved": [{"alias": "t_order", "prop": "quantity"}],
         "values": [{"ref": country, "op": "=", "words": words, "value": words}],
+        "functions": [
+            {"fn": "SUM", "alias": "t_order", "prop": "quantity", "words": "total"}
+        ],
         "unresolved": [],
         "node_aliases": {},
     }
@@ -316,7 +319,7 @@ def test_long_results_say_how_much_is_hidden(capsys: Any) -> None:
 def test_an_option_shows_its_warning(capsys: Any) -> None:
     option = {"candidate_id": "x", "description": "d", "warning": "approximate"}
     shown = {"error": None, "options": [option], "total": 1, "complete": True}
-    nl_session._show_options(shown)
+    nl_session._show_options(shown | {"unused_words": []})
     out = capsys.readouterr().out
     assert "Warning: approximate" in out and "readings" not in out
 
@@ -329,5 +332,7 @@ def test_the_options_say_how_many_there_are(
 ) -> None:
     option = {"candidate_id": "x", "description": "d", "warning": None}
     shown = {"error": None, "options": [option], "total": 8, "complete": complete}
-    nl_session._show_options(shown)
-    assert text in capsys.readouterr().out
+    nl_session._show_options(shown | {"unused_words": ["top", "3"]})
+    out = capsys.readouterr().out
+    assert text in out
+    assert "These words changed nothing in the options: 'top', '3'." in out

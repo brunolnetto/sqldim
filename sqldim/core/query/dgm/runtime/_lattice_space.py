@@ -9,6 +9,9 @@
 * **Where** — exactly the user's values, one parameter slot each.
 * **GroupBy and aggregates** — every other grounded property is a measure or
   a key; without a measure, the instances of each fact and anchor are counted.
+  A function the user stated is computed and no other: one that the measure
+  does not admit is refused with its rule.  A measure with no stated function
+  has one question per function, or its total if defaults apply (D58).
 
 Every skeleton is checked to be a vertex of the lattice and then lowered to a
 plan.  A grounding is used whole: a question that would leave out a property,
@@ -20,7 +23,7 @@ no refinements either: a further Where atom would need one from the user.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import islice
 from typing import Any
@@ -31,8 +34,8 @@ from sqldim.core.query.dgm.lattice import (
     Question,
     QuestionLattice,
     Skeleton,
+    _bdd,
 )
-from sqldim.core.query.dgm.lattice import _bdd
 from sqldim.core.query.dgm.lattice._context import (
     JoinCtx,
     PathJoin,
@@ -56,6 +59,7 @@ from sqldim.core.query.dgm.runtime._errors import (
     UnknownIdentifier,
     UnsupportedOperation,
 )
+from sqldim.core.query.dgm.runtime._functions import is_additive, refuse_function
 from sqldim.core.query.dgm.runtime._recommender import (
     Grounding,
     Listing,
@@ -94,6 +98,26 @@ class _Request:
     types: tuple[str, ...]
     free: tuple[Ref, ...]  # grounded, not fixed to one value: a measure or key
     values: tuple[tuple[Ref, str, Scalar], ...]  # (ref, §4.1 operator, value)
+    stated: Mapping[Ref, tuple[str, ...]]  # the functions the user stated
+    counted: tuple[str, ...]  # the types whose records are to be counted
+    use_defaults: bool
+
+
+@dataclass(frozen=True)
+class _Choice:
+    """Which functions the aggregates of one Join may use."""
+
+    stated: Mapping[Term, tuple[str, ...]]
+    summed: frozenset[Term]  # with no stated function: the total, by default
+    counted: tuple[Term, ...]
+
+    def fns(self, ref: Term, fn: str, admitted: Sequence[str]) -> tuple[str, ...]:
+        """The functions of *ref* in the set of *fn*; its first if not admitted."""
+        if ref in self.stated:
+            return self.stated[ref]
+        if ref in self.summed:
+            return ("SUM",)
+        return (fn if fn in admitted else admitted[0],)
 
 
 class LatticeQuestionSpace:
@@ -140,6 +164,23 @@ class LatticeQuestionSpace:
                 )
         return slots
 
+    def _stated(self, g: Grounding) -> dict[Ref, tuple[str, ...]]:
+        """The functions the user stated for each measure."""
+        stated: dict[Ref, tuple[str, ...]] = {}
+        for f in g.functions:
+            if f.prop is not None:
+                ref = self._ref(f.alias, f.prop)
+                stated[ref] = tuple(dict.fromkeys((*stated.get(ref, ()), f.fn)))
+        return stated
+
+    def _free(
+        self, g: Grounding, slots: Iterable[tuple[Ref, str]], stated: Iterable[Ref]
+    ) -> tuple[Ref, ...]:
+        """The measures and keys: a ref fixed to one value is not a key."""
+        fixed = {ref for ref, op in slots if op == "="} - set(stated)
+        refs = dict.fromkeys((*(self._ref(a, p) for a, p in g.resolved), *stated))
+        return tuple(r for r in refs if r not in fixed)
+
     def _request(self, g: Grounding) -> _Request:
         _refuse_intents(g)
         types = [self._type(a) for a in sorted(g.aliases)]
@@ -149,12 +190,15 @@ class LatticeQuestionSpace:
                 "which role each one plays was not stated (AS2)"
             )
         slots = self._slots(g)
-        fixed = {ref for ref, op in slots if op == "="}  # one value: not a key
-        refs = dict.fromkeys(self._ref(a, p) for a, p in g.resolved)
+        stated = self._stated(g)
+        counted = [self._type(f.alias) for f in g.functions if f.prop is None]
         return _Request(
             tuple(types),
-            tuple(r for r in refs if r not in fixed),
+            self._free(g, slots, stated),
             tuple((ref, op, value) for (ref, op), value in slots.items()),
+            stated,
+            tuple(dict.fromkeys(counted)),
+            g.use_defaults,
         )
 
     # -- request → questions ----------------------------------------------------
@@ -175,6 +219,7 @@ class LatticeQuestionSpace:
         """
         req = self._request(grounding)
         space = self._space(req.types)
+        _refuse_functions(space, req)
         shaped: list[tuple[int, int, ProposedQuestion]] = []
         reasons: list[str] = []
         routes, every = _simple_joins(space)
@@ -203,13 +248,15 @@ class LatticeQuestionSpace:
             bindings[("cmp", ref, op, ("param", ctx.type_of(ref)))] = value
         where = _conjunction(tuple(bindings))
         free = [("prop", alias[t], p) for t, p in req.free]
-        for keys, aggs in _bands(ctx, free):
+        choice = _choice(ctx, req, free)
+        for keys, aggs in _bands(ctx, free, choice):
             sk = Skeleton(
                 ctx.space.anchor_names, ctx.join, where, (keys, aggs, TRUE_FILTER)
             )
             if not self._lattice.contains(sk):
                 raise NoCandidates("Σ or the typing rules reject the question")
-            yield _proposal(ctx, sk, bindings)
+            assumed = [_aggregate(ctx, a) for a in aggs if a[2] in choice.summed]
+            yield replace(_proposal(ctx, sk, bindings), assumed=tuple(assumed))
 
     def _skeleton(self, point: Mapping[str, Any]) -> Skeleton:
         sk = Skeleton.from_json(json.dumps(point["skeleton"]))
@@ -438,15 +485,44 @@ def _measure_fns(ctx: JoinCtx, ref: Term) -> list[str]:
     return [fn for fn in _MEASURE_FNS if ctx.agg_ok(("agg", fn, ref))]
 
 
+def _refuse_functions(space: Space, req: _Request) -> None:
+    for (type_, prop), fns in req.stated.items():
+        for fn in fns:
+            refuse_function(space, type_, prop, fn)
+
+
+def _summed(ctx: JoinCtx, refs: Iterable[Term]) -> frozenset[Term]:
+    """Those of *refs* that are ADDITIVE: with no stated function, the total."""
+    kinds = ((r, ctx.alias_type[r[1]]) for r in refs)
+    return frozenset(r for r, t in kinds if is_additive(ctx.space, t, r[2]))
+
+
+def _require_valid(ctx: JoinCtx, aggs: Iterable[Term]) -> None:
+    for term in aggs:
+        if not ctx.agg_ok(term):
+            raise NoCandidates(f"the {_aggregate(ctx, term)} is not valid here")
+
+
+def _choice(ctx: JoinCtx, req: _Request, free: Sequence[Term]) -> _Choice:
+    alias = {t: a for a, t in ctx.aliases}
+    stated = {("prop", alias[t], p): fns for (t, p), fns in req.stated.items()}
+    counted = tuple(("agg", "COUNT", ("node", alias[t])) for t in req.counted)
+    _require_valid(ctx, (("agg", fn, r) for r, fns in stated.items() for fn in fns))
+    _require_valid(ctx, counted)
+    summed = _summed(ctx, set(free) - set(stated) if req.use_defaults else ())
+    return _Choice(stated, summed, counted)
+
+
 def _bands(
-    ctx: JoinCtx, free: Sequence[Term]
+    ctx: JoinCtx, free: Sequence[Term], choice: _Choice
 ) -> Iterator[tuple[tuple[Term, ...], tuple[Term, ...]]]:
     """``(GroupBy, aggregates)`` pairs that use every ref of *free* once."""
     fns = {ref: _measure_fns(ctx, ref) for ref in free}
     for measures in _readings(ctx, [r for r in free if fns[r]]):
-        keys = sort_terms(r for r in free if r not in measures)
-        aggs = _aggregates(fns, measures) if measures else ((c,) for c in _counts(ctx))
-        yield from ((keys, chosen) for chosen in aggs)
+        if choice.stated.keys() <= set(measures):  # a stated measure is no key
+            keys = sort_terms(r for r in free if r not in measures)
+            for chosen in _aggregates(ctx, fns, measures, choice):
+                yield keys, chosen
 
 
 def _readings(ctx: JoinCtx, numeric: list[Term]) -> list[list[Term]]:
@@ -456,11 +532,20 @@ def _readings(ctx: JoinCtx, numeric: list[Term]) -> list[list[Term]]:
 
 
 def _aggregates(
-    fns: dict[Term, list[str]], measures: Sequence[Term]
+    ctx: JoinCtx,
+    fns: dict[Term, list[str]],
+    measures: Sequence[Term],
+    choice: _Choice,
 ) -> Iterator[tuple[Term, ...]]:
-    """One set per function; a measure that does not admit it keeps its first."""
+    """One set per function, each with the counts that were asked for."""
+    if not measures and not choice.counted:
+        yield from ((c,) for c in _counts(ctx))
+        return
     sets = (
-        sort_terms(("agg", fn if fn in fns[r] else fns[r][0], r) for r in measures)
+        sort_terms(
+            [("agg", f, r) for r in measures for f in choice.fns(r, fn, fns[r])]
+            + list(choice.counted)
+        )
         for fn in _MEASURE_FNS
     )
     yield from dict.fromkeys(sets)

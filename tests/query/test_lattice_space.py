@@ -781,6 +781,7 @@ def entity(value: Any, words: str) -> dict[str, Any]:
     return {
         "resolved": [{"alias": "o", "prop": "revenue"}],
         "values": [{"ref": region, "op": "=", "words": words, "value": value}],
+        "functions": [{"fn": "SUM", "alias": "o", "prop": "revenue", "words": "total"}],
         "unresolved": [],
         "node_aliases": {},
     }

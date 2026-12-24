@@ -15,18 +15,20 @@ The words *reading*, *admissible*, *sufficient*, *material* and the outcomes
 
 ## Closed since
 
-The diagnosis below is kept as it was written. Four gaps were closed after it
+The diagnosis below is kept as it was written. Six gaps were closed after it
 (#216), so the text of those findings no longer describes the code. The tests
 they name now show the new behaviour.
 
 | Gap | What happens now |
 |---|---|
 | **G1a** | The result of `dgm_query` has `readings`: the other options of the page, how many readings there are, and whether the ranking was discarded. The first option still runs. |
+| **G2** | The entity agent quotes the words of a function, and code checks them: “average” gives an average or no answer. Without a user, an additive measure with no stated function is summed, and `assumed` says so. The words that changed nothing are listed in `unused_words`, and shown to a user with the options. |
+| **G3** | A function that the measure does not admit is refused with its rule. No other function answers in its place. |
 | **G4** | A filter value that the user did not write is listed in `unstated_values`. The reply names it, and shows the text that was asked. The query still runs. |
 | **G6** | The options of a clarification are shown to the planner, and to the user unless the question is answered. |
 | **G8** | When routes were left out, the last page and `dgm_query` say that others may exist. |
 
-G1b, G2, G3, G5 and G7 are open. The
+G1b, G5 and G7 are open. The
 [interpretation contract](nl-interpretation-contract.md) says what each must do.
 
 ## Decision
@@ -203,7 +205,7 @@ disagree. #215 has to settle it.
 The agent must list the terms it cannot resolve, but no code checks that it
 did. “Average revenue by region in 2024, top 1 only” is answered with the total
 of all years for all regions. `unresolved` is empty
-(`TestWords::test_words_that_no_agent_reports_are_not_noticed`).
+(`TestWords::test_words_that_no_agent_reports_are_disclosed`).
 
 The contract also has no place for some words.
 `nl/pipeline/_schemas.py:EntityResolutionResult` holds properties and values,
@@ -230,8 +232,8 @@ Related, and less serious:
 A unit price cannot be summed. “Total unit price by region” is answered by
 `dgm_query` with the *lowest* unit price. Neither the result nor the options
 shown to a user say that a sum was asked for and is invalid
-(`TestWords::test_an_invalid_reading_is_replaced_by_valid_ones`,
-`TestWords::test_the_user_is_not_told_that_a_reading_was_invalid`). The protocol
+(`TestWords::test_an_invalid_reading_is_refused`,
+`TestWords::test_the_user_is_told_that_a_reading_was_invalid`). The protocol
 expects `rejected`, with the rule. The cause is
 `runtime/_lattice_space.py:_measure_fns`, which drops the functions that Σ
 forbids and keeps no reason.
@@ -331,7 +333,7 @@ The audit also looked for failures it did not find.
 | The right name is chosen for a word | the entity agent | none possible with a scripted model | not verifiable |
 | A candidate is a valid query | `runtime/_lattice_space.py:LatticeQuestionSpace` | `TestGrounding::test_a_candidate_is_a_question_of_the_model` | reusable |
 | A candidate points to the words behind it | `ValueMention.words` for values; `node_aliases`, unchecked; nothing for properties | `TestWords::test_a_term_that_is_not_in_the_question_is_accepted` | partial |
-| Every word of the question is accounted for | none | `TestWords::test_words_that_no_agent_reports_are_not_noticed` | absent |
+| Every word of the question is accounted for | none | `TestWords::test_words_that_no_agent_reports_are_disclosed` | absent |
 | Rank is kept apart from validity | the agent only reorders valid options | `tests/query/test_nl_pipeline.py::TestConfirmation::test_ranking_cannot_add_or_drop_a_candidate` | reusable |
 | Rank is kept apart from intent | the user picks; `dgm_query` picks the first | `TestSeveralReadings::test_different_answers_are_still_a_success` | partial: only with a user |
 | Rank is kept apart from sufficiency | whole grounding or nothing, `_lattice_space.py:_request` | `tests/query/test_lattice_space.py::TestQuestions::test_every_question_uses_the_whole_grounding` | reusable |
@@ -343,7 +345,7 @@ The audit also looked for failures it did not find.
 | A missing parameter is named | `Neighbour.needs`, only in `dgm_explore_from` | `tests/supervisor/test_explore_tool.py::TestSuggestions::test_no_value_is_supplied_for_a_new_filter` | partial: not for a question |
 | Defaults are authorised and disclosed | budget substitutions only; “no filter” is stated | `TestWords::test_the_default_budget_allows_no_substitution` | partial: no defaults for a parameter |
 | Numbers that are missing are filled in | the demo's keyword rules | `TestDemo::test_missing_numbers_are_filled_in_silence` | demo-only, and not wanted |
-| `rejected` names the rule | the message text, if no other reading is left | `TestWords::test_an_invalid_reading_is_replaced_by_valid_ones` | partial |
+| `rejected` names the rule | the message text, if no other reading is left | `TestWords::test_an_invalid_reading_is_refused` | partial |
 | `unsupported` is stated | code `UNSUPPORTED` for time and composition; `NO_CANDIDATES` for the rest | `TestQuestionsBack::test_five_different_causes_have_one_code` | partial |
 | `ambiguous`, `underspecified` | no outcome | `tests/dgm_ab/test_runtime_probes.py::TestOutsideSupport::test_a_turn_cannot_end_as_ambiguous_or_underspecified` | absent |
 | `uninterpretable` names the terms | `EntityResolutionResult.unresolved` | `TestGrounding::test_one_unresolved_term_stops_the_question` | partial: only if the agent lists them |
@@ -354,7 +356,7 @@ The audit also looked for failures it did not find.
 | Supervisor errors are typed | `nl/supervisor/_types.py:ToolErrorKind` | `tests/supervisor/test_query_tool.py::TestRefusals::test_a_term_that_is_not_grounded` | reusable |
 | The supervisor hands on a clarification | the context of the error | `TestSupervisor::test_the_options_of_a_clarification_are_shown` | partial |
 | A question is checked against the model before it is asked | `dgm_map_analytical_space` with an utterance (§12.8) | `tests/supervisor/test_analytical_space.py::TestFailClosed::test_utterance_is_not_implemented_and_opens_nothing` | absent |
-| The explanation agrees with the query | the option taken is described by code; the agent's text is free | `TestWords::test_words_that_no_agent_reports_are_not_noticed` | partial |
+| The explanation agrees with the query | the option taken is described by code; the agent's text is free | `TestWords::test_words_that_no_agent_reports_are_disclosed` | partial |
 | Good order, good explanations | the ranking and explanation agents | none possible with a scripted model | not verifiable |
 
 ## Types

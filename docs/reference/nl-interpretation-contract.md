@@ -106,7 +106,7 @@ user how to ask for it.
 | Default | State |
 |---|---|
 | no filter, when no value is stated | in use. The description says “no filter” |
-| the total, when no function is stated and the measure can be summed (`ADDITIVE`) | authorised (D58), not implemented |
+| the total, when no function is stated and the measure can be summed (`ADDITIVE`) | in use without a user (D58). A user picks the function from the options |
 
 Without the second one, “revenue by region” would be ambiguous: the total and the
 average differ on almost any data, so the system would ask each time. It does not
@@ -177,13 +177,13 @@ uses it. The gaps G1 to G8 are those of the audit.
 | the context | `ToolContext.user_text` | partial | the graph itself sees one text only (G7) |
 | `query` | `QueryCandidate.spec`, `QueryCandidate.point` | reuse |  |
 | `words` for a value | `ValueMention.words` | reuse |  |
-| `words` for a function | — | contract gap | a mention of the aggregate function, with its words (G2) |
-| `words` for a type or property | `EntityResolutionResult.node_aliases`, `EntityResolutionResult.resolved` | partial | a property has no words, and those of a type are not checked (G2) |
-| `unused` | `EntityResolutionResult.unresolved` | contract gap | it holds what the model admits it cannot place; code must add the rest (G2) |
+| `words` for a function | `FunctionMention.words` | reuse |  |
+| `words` for a type or property | `EntityResolutionResult.node_aliases`, `EntityResolutionResult.prop_terms` | partial | the words are not checked: one that is not in the question is accepted |
+| `unused` | `NLTurnResult.unused_words` | reuse |  |
 | `parameters` | `QueryCandidate.point` | reuse |  |
 | `missing` | `Neighbour.needs` | implementation gap | the type exists for a move; a question needs the same field (G7) |
-| `assumed` | `NLTurnResult.unstated_values` | partial | values only; the default for a function needs its own entry (G2) |
-| `violates` | `NoCandidates` | contract gap | a cause and the rule, as data and not as text (G3, G5) |
+| `assumed` | `QueryCandidate.assumed`, `NLTurnResult.unstated_values` | reuse |  |
+| `violates` | `NoCandidates` | contract gap | a cause and the rule, as data and not as text (G5) |
 | the other readings | `OtherReadings.descriptions`, `OtherReadings.total`, `OtherReadings.complete` | reuse |  |
 | the order | `CandidateRankingResult.order` | reuse |  |
 | the user's choice | `Selection.candidate_id` | reuse |  |
@@ -197,16 +197,17 @@ uses it. The gaps G1 to G8 are those of the audit.
 | Outcome | Today |
 |---|---|
 | `uninterpretable` | `NO_CANDIDATES`, with the words that the language model listed |
-| `rejected` | `NO_CANDIDATES`, or a valid reading runs in its place (G3) |
+| `rejected` | `NO_CANDIDATES`; the message names the rule when a function is stated (G5) |
 | `unsupported` | `UNSUPPORTED` for time and composition, `NO_CANDIDATES` for the rest (G5) |
 | `underspecified`, `ambiguous` | no outcome. Without a user the first reading runs (G1b) |
 | `inconclusive` | a typed error: `TIMEOUT` or `TOOL_FAILURE` |
 
 ### New types
 
-The contract needs three additions. Nothing else is justified:
+The contract needs three additions. Nothing else is justified. The first exists
+now as `FunctionMention`:
 
-| Addition | Why the present types are not enough |
+| Addition | Why the types before it were not enough |
 |---|---|
 | a mention of the aggregate function | `ValueMention` ties words to a value of a property, and a function is neither |
 | a cause in `NoCandidates` | five causes share one code, and only the text tells them apart |
@@ -216,9 +217,10 @@ A type for “reading” is not needed: `QueryCandidate` gains the fields that i
 
 ## Order of work
 
-1. **G2**: the function, and the words that nothing used. Until this exists every
-   question about a measure has about four readings.
-2. **G3 and G5**: the cause and the rule of a refusal.
+1. **G2 and G3**, done: the function, the words that nothing used, and the refusal
+   of an invalid function. Before this, every question about a measure had about
+   four readings.
+2. **G5**: the cause of a refusal, as data.
 3. **G1b**: the comparison, and the question back.
 4. **G7**: the answer to a question back continues the same question.
 

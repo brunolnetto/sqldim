@@ -67,7 +67,11 @@ def turn_state(snapshot: Any) -> NLInterfaceState:
     state = NLInterfaceState.model_validate(snapshot.values)
     if ENTRY in _unfinished(snapshot) and state.holds_a_turn:
         version = state.utterance_version + 1
-        return NLInterfaceState(utterance=state.utterance, utterance_version=version)
+        return NLInterfaceState(
+            utterance=state.utterance,
+            utterance_version=version,
+            use_defaults=state.use_defaults,
+        )
     return state
 
 
