@@ -16,6 +16,7 @@ The policy of #213 says that a rank never authorises an execution. The two could
 - **The admissible readings are all run, within the budget of the call, and compared.**
 - **If the answers are equal, the answer is returned**, and it says that there were other readings.
 - **If they differ, or if one of them cannot be compared, the call is `REJECTED` with `NEEDS_CLARIFICATION`** and carries the readings. A reading cannot be compared if it lacks a parameter, if the runtime cannot run it, or if it does not fit the budget exactly and at once.
+- **The total is the default for an `ADDITIVE` measure when the words state no function.** The answer says so. It does not apply to `SEMI_ADDITIVE` or `NON_ADDITIVE` measures. The only other default is "no filter", when the words state no value.
 - **With a user present nothing changes**: the user picks, and nothing runs before.
 
 The details are in `docs/reference/nl-interpretation-contract.md`.
@@ -24,6 +25,7 @@ The details are in `docs/reference/nl-interpretation-contract.md`.
 
 - **Always ask when there is more than one reading.** It is simpler and costs less, but it asks also when every reading gives the same answer.
 - **Keep running the first reading, and disclose the others.** A program that reads the result sees a success. #213 would have to change.
+- **No default for the function.** Every question such as "revenue by region" would be asked back, because the total and the average almost always differ.
 
 ## Consequences
 

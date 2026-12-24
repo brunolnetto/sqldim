@@ -4444,7 +4444,7 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 
 **D57** — A PathJoin drops a tuple with no path instance; `optional: true` keeps it with the end alias bound to NULL. The planner and `dgm_query` used to differ on this. Recorded in `docs/adr/0023-a-path-join-keeps-no-node-without-a-path.md`.
 
-**D58** — Without a user, `dgm_query` runs every admissible reading of a question within its budget and returns an answer only if all agree; otherwise it asks. A rank never authorises an execution. Always asking, and running the first reading with a notice, were rejected. Recorded in `docs/adr/0024-readings-are-compared-before-an-answer.md`.
+**D58** — Without a user, `dgm_query` runs every admissible reading of a question within its budget and returns an answer only if all agree; otherwise it asks. A rank never authorises an execution. An `ADDITIVE` measure with no stated function is summed, and the answer says so. Always asking, and running the first reading with a notice, were rejected. Recorded in `docs/adr/0024-readings-are-compared-before-an-answer.md`.
 
 ### 10.5  References
 

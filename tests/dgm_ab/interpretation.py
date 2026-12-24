@@ -43,7 +43,6 @@ class Example:
     readings: tuple[Reading, ...]
     ask: str = ""
     context: str = ""
-    default: str = ""
 
     @property
     def outcome(self) -> str:
@@ -65,6 +64,9 @@ def _reading(id: str, query: str, because: str, **state: Any) -> Reading:
 _R = _reading
 _TOTAL, _MEAN = "total revenue by region", "average revenue by region"
 
+SUM_DEFAULT = "the total, for an ADDITIVE measure with no stated function"
+"""The one default that fills an unstated part (D58)."""
+
 EXAMPLES = (
     Example(
         "measure",
@@ -77,10 +79,23 @@ EXAMPLES = (
         "revenue by region",
         "Customer OrderLine placed",
         (
-            _R("total", _TOTAL, "no function is stated", result=1),
-            _R("average", _MEAN, "no function is stated", result=2),
+            _R("total", _TOTAL, "no function is stated, and revenue is ADDITIVE",
+               assumptions=(SUM_DEFAULT,), result=1),
         ),
-        ask="The total or the average revenue?",
+    ),
+    Example(
+        "measure",
+        "unit price by product",
+        "Product OrderLine ordered_in",
+        (
+            _R("average", "average unit price by product",
+               "no function is stated, and a price has no default", result=1),
+            _R("lowest", "lowest unit price by product",
+               "no function is stated, and a price has no default", result=3),
+            _R("highest", "highest unit price by product",
+               "no function is stated, and a price has no default", result=2),
+        ),
+        ask="The average, the lowest or the highest price?",
     ),
     Example(
         "measure",
@@ -231,6 +246,8 @@ def examples() -> list[str]:
 def _state(r: Reading) -> str:
     if r.violates:
         return f" (breaks {r.violates})"
+    if r.assumptions:
+        return " (by default)"
     return f" (lacks: {', '.join(r.missing)})" if r.missing else ""
 
 
@@ -263,7 +280,7 @@ FIELDS: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
     ("`missing`", (_RUN + "_recommender:Neighbour.needs",), "implementation gap",
      "the type exists for a move; a question needs the same field (G7)"),
     ("`assumed`", (_SUP + "NLTurnResult.unstated_values",), "partial",
-     "values only; an authorised default needs its own entry (G1b)"),
+     "values only; the default for a function needs its own entry (G2)"),
     ("`violates`", (_RUN + "_errors:NoCandidates",), "contract gap",
      "a cause and the rule, as data and not as text (G3, G5)"),
     ("the other readings", (_SUP + "OtherReadings.descriptions",

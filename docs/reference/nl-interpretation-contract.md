@@ -99,16 +99,19 @@ the same.
 ## Defaults
 
 A default fills a part that the user did not state. It can be used only if it is
-on this list, and the answer always names it.
+on this list, and the answer always names it. A part that a default fills has one
+reading: what the default leaves out is not compared, and the notice tells the
+user how to ask for it.
 
 | Default | State |
 |---|---|
 | no filter, when no value is stated | in use. The description says “no filter” |
-| the total, when no function is stated and the measure can be summed (`ADDITIVE`) | **proposed**, not authorised |
+| the total, when no function is stated and the measure can be summed (`ADDITIVE`) | authorised (D58), not implemented |
 
-Without the second one, “revenue by region” is ambiguous: the total and the
-average differ on almost any data, so the system would ask each time. It would
-not apply to a price or to a stock level, where the words must say what is meant.
+Without the second one, “revenue by region” would be ambiguous: the total and the
+average differ on almost any data, so the system would ask each time. It does not
+apply to a price or to a stock level, where the words must say what is meant. The
+risk is that someone who wanted the average does not read the notice.
 
 These are never defaults: a period, a value, a relation between two types, a
 number of rows, and the meaning of “last” or “recent”.
@@ -134,8 +137,7 @@ the table above.
 
 The questions are about the [reference model](dgm-benchmark-model.md). The outcome
 is computed from the readings, by the schema of the benchmark. They show what the
-contract asks for, not what the system does today. “Revenue by region” is shown
-without the proposed default. The answers are invented: only whether two of them
+contract asks for, not what the system does today. The answers are invented: only whether two of them
 are equal matters here.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/interpretation.py examples -->
@@ -143,7 +145,8 @@ are equal matters here.
 | About | Question | Readings | Outcome | What to ask |
 |---|---|---|---|---|
 | measure | “average revenue by region” | average revenue by region | `successful` |  |
-| measure | “revenue by region” | total revenue by region<br>average revenue by region | `ambiguous` | The total or the average revenue? |
+| measure | “revenue by region” | total revenue by region (by default) | `successful` |  |
+| measure | “unit price by product” | average unit price by product<br>lowest unit price by product<br>highest unit price by product | `ambiguous` | The average, the lowest or the highest price? |
 | measure | “total unit price by product” | SUM(unit_price) by product (breaks AD3) | `rejected` |  |
 | grain | “average order value” | average revenue of a line<br>average of the total of each `order_number` | `ambiguous` | The average for each order, or for each line? |
 | path | “total parcels by warehouse in Brazil” | total parcels of each warehouse, country = Brazil | `successful` |  |
@@ -179,7 +182,7 @@ uses it. The gaps G1 to G8 are those of the audit.
 | `unused` | `EntityResolutionResult.unresolved` | contract gap | it holds what the model admits it cannot place; code must add the rest (G2) |
 | `parameters` | `QueryCandidate.point` | reuse |  |
 | `missing` | `Neighbour.needs` | implementation gap | the type exists for a move; a question needs the same field (G7) |
-| `assumed` | `NLTurnResult.unstated_values` | partial | values only; an authorised default needs its own entry (G1b) |
+| `assumed` | `NLTurnResult.unstated_values` | partial | values only; the default for a function needs its own entry (G2) |
 | `violates` | `NoCandidates` | contract gap | a cause and the rule, as data and not as text (G3, G5) |
 | the other readings | `OtherReadings.descriptions`, `OtherReadings.total`, `OtherReadings.complete` | reuse |  |
 | the order | `CandidateRankingResult.order` | reuse |  |

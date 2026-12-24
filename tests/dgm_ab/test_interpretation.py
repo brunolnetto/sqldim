@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 from tests.dgm_ab import interpretation, model
-from tests.dgm_ab.interpretation import EXAMPLES, FIELDS, Example
+from tests.dgm_ab.interpretation import EXAMPLES, FIELDS, SUM_DEFAULT, Example
+from tests.dgm_ab.schema import QuestionInput
 
 
 def test_the_page_is_current() -> None:
@@ -23,6 +24,16 @@ def test_a_question_is_asked_exactly_when_the_outcome_needs_one() -> None:
     asks = {"ambiguous", "underspecified", "uninterpretable"}
     for e in EXAMPLES:
         assert bool(e.ask) == (e.outcome in asks), e.words
+
+
+def test_an_example_assumes_only_the_authorised_default() -> None:
+    for e in EXAMPLES:
+        QuestionInput(
+            utterance=e.words, authorised_defaults=(SUM_DEFAULT,), readings=e.readings
+        )
+    assert [e.words for e in EXAMPLES if any(r.assumptions for r in e.readings)] == [
+        "revenue by region"
+    ]
 
 
 def test_every_outcome_and_every_subject_has_an_example() -> None:
