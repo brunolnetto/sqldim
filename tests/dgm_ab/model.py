@@ -7,8 +7,8 @@ The model is data, in three parts that a test compares with each other:
 * :data:`WHY` and :data:`EXERCISES`: the reason for each type, and the rows of
   the capability matrix that need it.  A type no row needs is not in the model.
 
-It holds no rows.  The contract of the data is AB-03 (#203) and the data is
-AB-04 (#204).
+It holds no rows.  ``contract.py`` says what the rows must satisfy and
+``edge_data.py`` has a small shop (AB-03, #203); the dataset is AB-04 (#204).
 """
 
 from __future__ import annotations

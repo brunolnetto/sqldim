@@ -43,7 +43,7 @@ from sqldim.core.query.dgm.model import (
 )
 from sqldim.core.query.dgm.nl.supervisor._tools_invariants import evaluate_invariant
 from sqldim.core.query.dgm.planner import InvalidQuery
-from tests.dgm_ab import model, model_page
+from tests.dgm_ab import edge_data, model, model_page
 from tests.dgm_ab.capabilities import CAPABILITIES, Status
 
 MODEL = model.build_model()
@@ -205,49 +205,10 @@ def test_variants_name_situations_of_the_matrix() -> None:
 # Against the runtime
 # --------------------------------------------------------------------------
 
-#: Enough rows to give every declared type a value and each question below an
-#: answer that can be worked out by hand.  The dataset itself is #204.
-ROWS = {
-    "dim_customer": "(1, 'C1', 'Ana', 'N', 'home', 1990, '2024-01-01', '2024-06-01', "
-    "FALSE), (2, 'C1', 'Ana', 'S', 'home', 1990, '2024-06-01', NULL, TRUE)",
-    "dim_category": "('K1', 'All', NULL), ('K2', 'Shoes', 'K1'), ('K3', 'Boots', 'K2')",
-    "dim_product": "('P1', 'Boot', 'Acme', 'K3')",
-    "dim_supplier": "('F1', 'One'), ('F2', 'Two')",
-    "bridge_product_supplier": "('P1', 'F1', '2024-01-01', '2024-06-01'), "
-    "('P1', 'F2', '2024-06-01', NULL)",
-    "dim_date": "('2024-05-01', '2024-05', '2024-Q2', 2024), "
-    "('2024-07-01', '2024-07', '2024-Q3', 2024)",
-    "dim_carrier": "('T1', 'Fast')",
-    "dim_campaign": "('G1', 'Winter', 'mail'), ('G2', 'Shoes', 'web')",
-    "dim_warehouse": "('W1', 'Main', 'BR', 'W2'), ('W2', 'Port', 'BR', 'W1')",
-    "bridge_warehouse_route": "('W1', 'W2', 4.5)",
-    "fact_order_line": "('L1', 'O1', 'C1', 'P1', '2024-05-01', '2024-07-01', "
-    "'2024-05-01 10:00', 2, 10.10, 20.20), "
-    "('L2', 'O2', 'C1', 'P1', '2024-07-01', NULL, '2024-07-01 10:00', 1, 10.10, 10.10)",
-    "bridge_order_campaign": "('L1', 'G1', 0.25), ('L1', 'G2', 0.75)",
-    "fact_shipment_line": "('S1', 'L1', 'W1', 'T1', '2024-05-01', '2024-05-01 12:00', "
-    "'2024-05-03', NULL, 1, 3.50), ('S2', 'L1', 'W2', 'T1', '2024-05-01', "
-    "'2024-05-01 13:00', '2024-05-03', '2024-05-02', 1, 3.50)",
-    "fact_delivery_event": "('E1', 'S1', 'E2', 'T1', 'PICKED_UP', TRUE, "
-    "'2024-05-01 12:00', '2024-05-02'), ('E2', 'S1', NULL, 'T1', 'EXCEPTION', FALSE, "
-    "'2024-05-02', '2024-05-09'), ('E3', 'S2', NULL, 'T1', 'DELIVERED', TRUE, "
-    "'2024-05-02', '2024-05-02')",
-    "bridge_event_cause": "('E1', 'E2')",
-    "fact_return_line": "('R1', 'L1', 1, 'P1', '2024-07-01', '2024-07-01 09:00', 1, "
-    "10.10, NULL)",
-    "fact_inventory_snapshot": "('2024-05-01', 'W1', 'P1', 5, 40), "
-    "('2024-05-01', 'W2', 'P1', 7, 40)",
-}
-
 
 @pytest.fixture(scope="module")
 def con() -> Iterator[duckdb.DuckDBPyConnection]:
-    assert set(ROWS) == set(model.TABLES)
-    with duckdb.connect() as c:
-        for statement in model.ddl():
-            c.execute(statement)
-        for table, rows in ROWS.items():
-            c.execute(f"INSERT INTO {table} VALUES {rows}")
+    with edge_data.shop() as c:
         yield c
 
 
@@ -279,6 +240,11 @@ def by_region(mode: str) -> DGMQuery:
     how = {"event_time": "ordered_at"} if mode == "AS_WAS" else {}
     q = lines().join_dim("dim_customer", "customer_id", "customer_id", mode=mode, **how)
     return q.group_by("d_dim_customer.region").agg(v="SUM(o.revenue)")
+
+
+def by_region_today() -> DGMQuery:
+    """Without the customer who left: no version of them is in force today."""
+    return by_region("AS_IS").where(ScalarPred(PropRef("o", "customer_id"), "<>", "C6"))
 
 
 def rolled_up() -> DGMQuery:
@@ -341,15 +307,17 @@ def _ids(q: DGMQuery, alias: str) -> DGMQuery:
 @pytest.mark.parametrize(
     ("q", "rows"),
     [
-        (by_region("AS_WAS"), [("N", 20.20), ("S", 10.10)]),
-        (by_region("AS_IS"), [("S", 30.30)]),
-        (rolled_up(), [("K1", 30.30), ("K2", 30.30), ("K3", 30.30)]),
-        (split_lines(), [("L1", 20.20, 2)]),  # two parcels, counted once
+        (by_region("AS_WAS"), [("North", 391.00), ("South", 286.40)]),
+        (by_region_today(), [("North", 91.00), ("South", 556.40)]),
+        (rolled_up(), [("K1", 677.10), ("K2", 587.10), ("K3", 359.60),
+                       ("K4", 359.60), ("K5", 90.00)]),
+        (split_lines(), [("L1", 269.70, 2), ("L2", 0.30, 1)]),  # L1 counts once
         (backups(), [("W1", 1), ("W2", 1)]),  # W1 ⇄ W2 ends before a revisit
-        (suppliers_at("2024-06-01"), [("F2", 1)]),  # valid_to is exclusive
-        (first_parcel_from("W1"), [("L1", 1)]),  # S1 precedes S2 on a tie
-        (first_parcel_from("W2"), []),
-        (reaches_an_exception(), [("E1", 1), ("E2", 1)]),
+        (suppliers_at("2024-04-01"), [("F1", 1), ("F2", 1)]),  # P1 leaves F1
+        (first_parcel_from("W1"), [(i, 1) for i in ("L1", "L2", "L3", "L6", "L8")]),
+        (first_parcel_from("W2"), [("L7", 1)]),  # not L1: S1 precedes S2 on a tie
+        (reaches_an_exception(),
+         [(i, 1) for i in ("E10", "E11", "E17", "E18", "E4", "E5")]),
     ],
     ids=["as-was", "as-is", "roll-up", "fan-out", "cycle", "dated-edge",
          "shortest-tie", "shortest-only", "trace"],

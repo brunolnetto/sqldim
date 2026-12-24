@@ -67,6 +67,7 @@ from sqldim.core.query.dgm.temporal import (
     DeltaQuery,
     TemporalAgg,
 )
+from tests.dgm_ab import edge_data, model
 
 REAL, STRING = PropType("Real"), PropType("String")
 
@@ -315,8 +316,26 @@ class TestRejectedByTheModel:
         self._rejects(q, "§3.2")
 
 
+def _shop_plan(q: DGMQuery) -> str:
+    planner = DGMPlanner(None, None, None, None, QueryTarget.SQL_DUCKDB,
+                         model=model.build_model())  # type: ignore[arg-type]  # fmt: skip
+    return planner.plan_query(q).query_text
+
+
 class TestOutsideSupport:
     """The runtime refuses, fails, or has no such construct."""
+
+    # -- answered wrongly, without a warning ----------------------------------
+
+    def test_a_missing_version_is_answered_under_null(self) -> None:
+        """No customer has a version in 2022.  Neither policy gives this answer:
+        STRICT rejects the question and LAX drops every line."""
+        q = DGMQuery().anchor("fact_order_line", "o").as_of("2022-12-31")
+        q.join_dim("dim_customer", "customer_id", "customer_id", mode="AS_IS")
+        q.group_by("d_dim_customer.region").agg(n="COUNT(o.order_line_id)")
+        with edge_data.shop() as con:
+            sql = _shop_plan(q)
+            assert con.execute(sql).fetchall() == [(None, 8)]
 
     # -- refused with a typed error ------------------------------------------
 
