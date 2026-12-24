@@ -31,6 +31,10 @@ def _show_options(shown: dict[str, Any]) -> None:
         print(f"  {i}. {option['description']}")
         if option["warning"]:
             print(f"     Warning: {option['warning']}")
+    total = shown["total"]
+    if total is not None and total > len(shown["options"]):
+        at_least = "" if shown["complete"] else "at least "
+        print(f"{PREFIX} The question has {at_least}{total} readings.")
 
 
 def _selection(shown: dict[str, Any], read: Read) -> dict[str, Any] | None:

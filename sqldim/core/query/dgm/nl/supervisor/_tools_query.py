@@ -4,7 +4,9 @@
 runs, on the dataset ``ctx.data`` opens, under the call's child budget.  There
 is no user to show the options to, so (§12.2):
 
-* the top-ranked candidate is taken, and the explanation names the others;
+* the top-ranked candidate is taken, and ``readings`` says what else the
+  question could mean;
+* a filter value that the user did not write is disclosed (``unstated_values``);
 * a ``CLARIFY`` is not answered: the call is REJECTED with
   ``NEEDS_CLARIFICATION`` and carries the options.
 
@@ -35,7 +37,7 @@ from langchain_core.runnables.config import var_child_runnable_config
 
 from sqldim.core.query.dgm.nl.pipeline import NLInterfaceState, TurnOutcome
 from sqldim.core.query.dgm.nl.supervisor._declared_model import declared_model
-from sqldim.core.query.dgm.nl.supervisor._schemas import NLTurnResult
+from sqldim.core.query.dgm.nl.supervisor._schemas import NLTurnResult, OtherReadings
 from sqldim.core.query.dgm.nl.supervisor._tool_call import (
     ERROR_KINDS,
     CallFailed,
@@ -60,7 +62,7 @@ from sqldim.core.query.dgm.nl.supervisor._types import (
 )
 from sqldim.core.query.dgm.planner._gate import BudgetDecisionKind
 from sqldim.core.query.dgm.planner._targets import CostEstimate
-from sqldim.core.query.dgm.runtime import NotConfigured
+from sqldim.core.query.dgm.runtime import NotConfigured, occurs
 
 __all__ = ["ContractQueryTool"]
 
@@ -81,18 +83,26 @@ def _local_session(*args: Any, **kwargs: Any) -> AbstractContextManager[Any]:
 # ---------------------------------------------------------------------------
 
 
-async def _take_first(session: Any, utterance: str) -> tuple[Any, list[str]]:
+_NONE = OtherReadings(descriptions=[], total=1, complete=True, ranking_discarded=False)
+
+
+async def _take_first(session: Any, utterance: str) -> tuple[Any, OtherReadings]:
     """The turn with its first option picked: how it stands, the other options."""
     shown = await session.ask(utterance)
     if isinstance(shown, NLInterfaceState):
-        return shown, []
+        return shown, _NONE
     first, *others = shown["options"]
     end = await session.answer(
         action="select",
         option_set_version=shown["option_set_version"],
         candidate_id=first["candidate_id"],
     )
-    return end, [o["description"] for o in others]
+    return end, OtherReadings(
+        descriptions=[o["description"] for o in others],
+        total=shown["total"] or len(shown["options"]),
+        complete=shown["complete"],
+        ranking_discarded=shown["ranking_discarded"],
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -100,28 +110,68 @@ async def _take_first(session: Any, utterance: str) -> tuple[Any, list[str]]:
 # ---------------------------------------------------------------------------
 
 
-def _explanation(s: NLInterfaceState, others: list[str]) -> str:
+def _said(r: OtherReadings) -> list[str]:
+    """The other readings in words, with what is not named."""
+    parts = []
+    if r.descriptions:
+        unnamed = r.total - 1 - len(r.descriptions)
+        more = f"; and {unnamed} more" if unnamed > 0 else ""
+        parts.append(f"Other readings, not run: {'; '.join(r.descriptions)}{more}.")
+    if not r.complete:
+        parts.append("Not every route between these records was considered.")
+    if r.ranking_discarded:
+        parts.append("The readings could not be ranked; the first one was taken.")
+    return parts
+
+
+def _unstated(s: NLInterfaceState, user_text: tuple[str, ...]) -> list[str]:
+    """The value words of the question that the user wrote nowhere."""
+    if not user_text or s.entity_result is None:
+        return []
+    words = dict.fromkeys(v.words for v in s.entity_result.values)
+    return [w for w in words if not any(occurs(w, text) for text in user_text)]
+
+
+def _asked(
+    utterance: str, unstated: list[str], user_text: tuple[str, ...]
+) -> list[str]:
+    """That the text asked is not the user's, and what it adds."""
+    parts = []
+    if user_text and utterance.strip() != user_text[-1].strip():
+        parts.append(f"Asked as: {utterance!r}.")
+    if unstated:
+        named = ", ".join(repr(w) for w in unstated)
+        parts.append(f"Filtered by a value that is not in your words: {named}.")
+    return parts
+
+
+def _explanation(s: NLInterfaceState, readings: OtherReadings, asked: list[str]) -> str:
     """The agent's text, then what this mode must say whatever the agent wrote."""
     assert s.selected is not None
-    parts = [s.explanation or "The result could not be put into words."]
+    parts = [s.explanation or "The result could not be put into words.", *asked]
     parts.append(f"Question taken: {s.selected.description}.")
-    if others:
-        parts.append(f"Other readings, not run: {'; '.join(others)}.")
+    parts += _said(readings)
     if s.final_result is not None and s.final_result.warning:
         parts.append(f"Warning: {s.final_result.warning}")
     return " ".join(parts)
 
 
-def _answer(s: NLInterfaceState, others: list[str]) -> NLTurnResult:
+def _answer(
+    s: NLInterfaceState, readings: OtherReadings, user_text: tuple[str, ...]
+) -> NLTurnResult:
     assert s.plan is not None and s.budget_decision is not None
+    unstated = _unstated(s, user_text)
     return NLTurnResult(
+        utterance=s.utterance,
         question_key=s.plan.question_key,
         decision=s.budget_decision.type.value,
         question=s.selected.point if s.selected else None,
         rows=row_dicts(s.final_result) if s.final_result else None,
         job=s.job.model_dump() if s.job else None,
-        explanation=_explanation(s, others),
+        explanation=_explanation(s, readings, _asked(s.utterance, unstated, user_text)),
         unresolved=s.entity_result.unresolved if s.entity_result else [],
+        readings=readings,
+        unstated_values=unstated,
     )
 
 
@@ -154,7 +204,9 @@ def _turn_failure(s: NLInterfaceState) -> CallFailed:
     return CallFailed(kind, s.error.message, decision=d.type if d else None, **context)
 
 
-def _contract(end: Any, others: list[str]) -> NLTurnResult:
+def _contract(
+    end: Any, readings: OtherReadings, user_text: tuple[str, ...]
+) -> NLTurnResult:
     """The :class:`NLTurnResult` of a turn, or :class:`CallFailed`."""
     if not isinstance(end, NLInterfaceState):
         raise CallFailed(
@@ -165,7 +217,7 @@ def _contract(end: Any, others: list[str]) -> NLTurnResult:
             options=end["options"],
         )
     if end.outcome in (TurnOutcome.ANSWERED, TurnOutcome.EMPTY, TurnOutcome.QUEUED):
-        return _answer(end, others)
+        return _answer(end, readings, user_text)
     raise _turn_failure(end)
 
 
@@ -212,12 +264,12 @@ class ContractQueryTool(BaseTool):
     async def _answer(
         self, args: dict[str, Any], ctx: ToolContext, progress: Progress
     ) -> tuple[NLTurnResult, BudgetDecisionKind]:
-        data = _contract(*await self._turn(args, ctx, progress))
+        data = _contract(*await self._turn(args, ctx, progress), ctx.user_text)
         return data, BudgetDecisionKind(data.decision)
 
     async def _turn(
         self, args: dict[str, Any], ctx: ToolContext, progress: Progress
-    ) -> tuple[Any, list[str]]:
+    ) -> tuple[Any, OtherReadings]:
         # The supervisor is itself a LangGraph run.  Without this the turn
         # would join it as a subgraph and use its checkpointer.
         var_child_runnable_config.set(None)

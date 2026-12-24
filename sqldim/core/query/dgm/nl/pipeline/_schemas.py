@@ -207,12 +207,21 @@ class QueryCandidate(_Contract):
 
 
 class OptionSet(_Contract):
-    """The one collection shown to the user and read back."""
+    """The one collection shown to the user and read back.
+
+    ``items`` is one page of ``total`` questions, when the recommender counts
+    them.  ``complete`` is false when it stopped looking at a limit.
+    ``ranking_discarded`` says that the ranking agent's order was not usable,
+    so the order is the recommender's.
+    """
 
     version: int = Field(ge=1)
     kind: Literal["candidates", "clarifications"]
     items: list[QueryCandidate] = Field(min_length=1)
     schema_version: str = Field(min_length=1)  # the schema the items are drawn from
+    total: int | None = Field(default=None, ge=1)
+    complete: bool = True
+    ranking_discarded: bool = False
 
     @model_validator(mode="after")
     def _distinct(self) -> OptionSet:

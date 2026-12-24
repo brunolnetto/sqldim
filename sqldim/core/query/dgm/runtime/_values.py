@@ -65,7 +65,7 @@ def _squash(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def _occurs(words: str, utterance: str) -> bool:
+def occurs(words: str, utterance: str) -> bool:
     """*words* stand on their own in *utterance*, ignoring case and spacing."""
     w = _squash(words)
     if not w:
@@ -190,7 +190,7 @@ def read_value(
     *utterance* is the text the words must occur in; without it only the
     reading is checked (the utterance was checked when the words were taken).
     """
-    if utterance is not None and not _occurs(words, utterance):
+    if utterance is not None and not occurs(words, utterance):
         raise InvalidValue(f"{words!r} does not occur in the utterance")
     type_ = parse_type(declared)
     assert type_ is not None  # every PropType is a base type or an Enum

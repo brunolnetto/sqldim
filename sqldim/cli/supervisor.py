@@ -1,8 +1,8 @@
 """Supervisor entry point over every bundled dataset.
 
 Not registered as a subcommand; the CLI route is ``sqldim nl ask --mode
-supervisor``.  ``dgm_query`` runs only in the explicit demo mode (``--demo``,
-D47).
+supervisor``.  ``dgm_query`` needs a language model; without one it is
+unavailable, unless the demo mode is selected (``--demo``, D47).
 """
 
 from __future__ import annotations

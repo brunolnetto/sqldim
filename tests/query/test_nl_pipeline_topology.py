@@ -19,6 +19,7 @@ from langgraph.graph import END
 from langgraph.types import Command
 from pydantic_ai.models.test import TestModel as FixedModel
 
+from sqldim.core.query.dgm.runtime import Listing
 from sqldim.core.query.dgm.nl.pipeline import (
     BRANCHES,
     COMPONENTS,
@@ -117,7 +118,9 @@ class TestAgainstTheSpecification:
                 plan_for=lambda ref: "plan",
                 decompose_by_key=lambda key: {},
             ),
-            recommender=SimpleNamespace(top_k_candidates=lambda **kw: [candidate]),
+            recommender=SimpleNamespace(
+                top_k_candidates=lambda **kw: Listing([candidate])
+            ),
             gate=lambda plan, budget: SimpleNamespace(type="PROCEED"),
             executor=SimpleNamespace(
                 run=lambda plan, mode: {"rows": [1], "mode": mode}

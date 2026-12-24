@@ -126,7 +126,7 @@ class SupervisorRuntime:
         if demo_tools and not self.demo:
             raise ValueError(f"demo tools {demo_tools} run only in demo mode (D47)")
 
-    def tool_context(self) -> ToolContext:
+    def tool_context(self, user_text: tuple[str, ...] = ()) -> ToolContext:
         return ToolContext(
             auth=self.auth,
             budget=self.budget,
@@ -135,6 +135,7 @@ class SupervisorRuntime:
             data=self.data,
             kb=tenant_handle(self.kb, self.auth.tenant_id),
             demo=self.demo,
+            user_text=user_text,
         )
 
     def available_tools(self) -> tuple[Any, ...]:
@@ -444,6 +445,13 @@ def _route_after_select(state: SupervisorState) -> str:
     return "run" if pending else "done"
 
 
+def _user_text(state: SupervisorState) -> tuple[str, ...]:
+    """What the user wrote, the question last; not what the supervisor replied."""
+    turns = state.conversation_history
+    said = [m.get("content", "") for m in turns if m.get("role") == "user"]
+    return (*said, state.utterance)
+
+
 def _execute_node(
     runtime: SupervisorRuntime,
 ) -> Callable[[SupervisorState], dict[str, Any]]:
@@ -452,7 +460,7 @@ def _execute_node(
         scheduler = Scheduler(
             plan=state.plan,
             registry=runtime.registry,
-            ctx=runtime.tool_context(),
+            ctx=runtime.tool_context(_user_text(state)),
             policy=runtime.policy,
             statuses=dict(state.statuses),
             results=dict(state.results),
@@ -471,6 +479,9 @@ def _execute_node(
         }
         if event.route == "replan":
             update["rejection"] = event.rejection
+            if event.rejection is not None and event.rejection.offered:
+                offered = {event.rejection.call_id: event.rejection.offered}
+                update["clarifications"] = {**state.clarifications, **offered}
         if event.route == "abort":
             update["outcome"] = event.outcome
             update["abort_diagnostic"] = event.diagnostic
@@ -498,6 +509,17 @@ def _missing_entry(state: SupervisorState, s: ToolCallRequest) -> dict[str, Any]
         "error": error.kind.value if error else None,
         "message": error.message if error else None,
     }
+
+
+def _clarification_lines(state: SupervisorState, outcome: Outcome) -> list[str]:
+    """The cheaper forms the gate offered, unless the question was answered."""
+    if outcome is Outcome.COMPLETE:
+        return []
+    lines = []
+    for call_id, options in state.clarifications.items():
+        lines.append(f"{call_id} was too expensive as asked. You can ask instead:")
+        lines += [f"  - {text}" for text in options]
+    return lines
 
 
 def _synthesize_node(state: SupervisorState) -> dict[str, Any]:
@@ -604,6 +626,7 @@ def _respond_node(state: SupervisorState) -> dict[str, Any]:
         _header_lines(state, outcome)
         + _result_lines(state, outcome)
         + _missing_lines(state)
+        + _clarification_lines(state, outcome)
     )
     response = "\n".join(lines)
     history = list(state.conversation_history)

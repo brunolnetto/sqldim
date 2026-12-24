@@ -5079,6 +5079,9 @@ class OptionSet(BaseModel):                 # the one collection shown to the us
     kind:    str                            # "candidates" | "clarifications"
     items:   list[QueryCandidate]           # in display order
     schema_version: str                     # the schema the items were drawn from
+    total:    int | None = None             # questions found, of which items is one page
+    complete: bool = True                   # false: the search stopped at a limit
+    ranking_discarded: bool = False         # the ranking agent's order was not usable
 
     def get(self, candidate_id: str) -> QueryCandidate | None:
         return next((c for c in self.items if c.candidate_id == candidate_id), None)
@@ -5253,10 +5256,11 @@ async def candidate_ranking_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     shown  = {c.candidate_id: c.description for c in s.options.items}
     out    = await run_agent(ranking_agent, f"Utterance: {s.utterance}\nCandidates: {shown}", runtime.context)
     by_id  = {c.candidate_id: c for c in s.options.items}
-    if sorted(out.order) != sorted(by_id):                 # not a permutation: keep the recommender's order
-        return {}
+    if sorted(out.order) != sorted(by_id):                 # not a permutation: keep the recommender's order, and say so
+        return {"options": s.options.model_copy(update={"ranking_discarded": True})}
     return {"options": OptionSet(version=s.options.version + 1, kind=s.options.kind, schema_version=s.options.schema_version,
-                                 items=[by_id[i] for i in out.order])}
+                                 items=[by_id[i] for i in out.order],
+                                 total=s.options.total, complete=s.options.complete)}
 
 async def explanation_rendering_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     facts = {
@@ -5276,11 +5280,13 @@ async def candidate_generation_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     v = s.utterance_version                                 # refuse results of an older utterance
     assert s.entity_result.utterance_version == v
     assert s.temporal_result.utterance_version == v and s.compositional.utterance_version == v
+    # a page of the questions found; it knows their total and whether the search was complete
     items = runtime.context.recommender.top_k_candidates(
         entity_result=s.entity_result, temporal_result=s.temporal_result,
         compositional=s.compositional, k=5, page=s.option_page)
     version = (s.options.version + 1) if s.options else 1
     return {"options": OptionSet(version=version, kind="candidates", items=items,
+                                 total=items.total, complete=items.complete,
                                  schema_version=runtime.context.query_dag.schema_version),
             "selection": None, "selection_error": None}
 
@@ -5290,6 +5296,8 @@ async def confirmation_loop_node(s: NLInterfaceState, runtime: Ctx) -> dict:
         "option_set_version": s.options.version,
         "options": [{"candidate_id": c.candidate_id, "description": c.description,
                      "cost_estimate": c.cost_estimate} for c in s.options.items],
+        "total": s.options.total, "complete": s.options.complete,
+        "ranking_discarded": s.options.ranking_discarded,
         "error": s.selection_error,
         "prompt": "Pick one by candidate_id, send new text to refine, or ask for more.",
     })
@@ -5645,6 +5653,7 @@ class ToolContext:                           # runtime context; never checkpoint
     kb:       KnowledgeBaseHandle            # scoped to auth.tenant_id (§12.10)
     data:     DataAccess                     # opens only the datasets of the current request
     results:  Mapping[CallId, ToolCallResult]  # of the steps in depends_on, and of no other step
+    user_text: tuple[str, ...]               # what the user wrote, the question last; no reply of the system
 ```
 
 **Registry.**
@@ -5664,6 +5673,7 @@ TOOL_REGISTRY : Mapping[ToolName, BaseTool]
 run_ask_from_source(source: DatasetId, utterance: str, ctx: ToolContext) → NLTurnResult
 
 NLTurnResult(
+  utterance:    str,                         -- the text that was asked
   question_key: QuestionKey | None,          -- §8.14
   decision:     BudgetDecisionKind,
   question:     {skeleton, parameters, columns} | None,
@@ -5672,10 +5682,15 @@ NLTurnResult(
   rows:         list[dict] | None,
   job:          JobTicket | None,            -- ASYNC only (§11.10)
   explanation:  str,
-  unresolved:   list[str])
+  unresolved:   list[str],
+  readings:     {descriptions, total, complete, ranking_discarded},
+                                             -- what else the question could mean
+  unstated_values: list[str])                -- filter words the user did not write
 ```
 
-Where the interactive interface would ask the user to confirm a candidate, the non-interactive turn takes the top-ranked candidate and records the others in `explanation`; this is the declared contract of the non-interactive mode, which the supervisor selects explicitly. Everything else follows the interactive graph: `run_ask_from_source` uses the full graph of §11.10, and if the NL interface is not available (§11.10, *Fail closed*) `dgm_query` is registered with `available = false`.
+Where the interactive interface would ask the user to confirm a candidate, the non-interactive turn takes the top-ranked candidate and records the others in `readings` and `explanation`; this is the declared contract of the non-interactive mode, which the supervisor selects explicitly. Everything else follows the interactive graph: `run_ask_from_source` uses the full graph of §11.10, and if the NL interface is not available (§11.10, *Fail closed*) `dgm_query` is registered with `available = false`.
+
+*What the turn discloses.* `readings.total` counts every reading of the question, the one taken included; `readings.descriptions` names the others of the first page. `complete = false` says that the search stopped at a limit, so that more readings may exist. Under the supervisor the text asked is written by the planner, so a value that occurs in it need not be the user's (§11.3). Each value whose words occur neither in the user's question nor in their earlier questions is listed in `unstated_values` and named in `explanation`; when the text asked is not the user's, `explanation` shows it. This discloses and does not refuse, because a planner may have to complete a question that depends on an earlier one.
 
 ### 12.3  Nine core tools
 

@@ -149,7 +149,7 @@ closing the connection. A cancelled or failed job leaves no rows.
 
 The supervisor's `dgm_query` (`nl/supervisor/_tools_query.py`) runs the same
 graph with nobody to show the options to. It takes the top-ranked one, and its
-explanation names the others (§12.2).
+result says what the others are and how many there are (§12.2).
 
 | The turn ends with | `dgm_query` returns |
 |---|---|

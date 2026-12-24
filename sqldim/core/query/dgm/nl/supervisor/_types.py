@@ -205,6 +205,16 @@ class ToolCallResult(BaseModel):
         return self
 
     @property
+    def offered(self) -> list[str]:
+        """The options of a CLARIFY, in words (§12.2); empty for any other end."""
+        if (
+            self.error is None
+            or self.error.kind is not ToolErrorKind.NEEDS_CLARIFICATION
+        ):
+            return []
+        return [str(o["description"]) for o in self.error.context.get("options", [])]
+
+    @property
     def is_contract_success(self) -> bool:
         """SUCCEEDED and not produced by demo mode (D47)."""
         return self.status is CallStatus.SUCCEEDED and not self.demo
@@ -325,6 +335,8 @@ class ToolContext:
     are then registered unavailable.  ``demo`` is true only when the caller
     selected demo mode for this run (D47).  ``results`` holds the results of
     the steps this call depends on, by ``call_id``, and of no other step.
+    ``user_text`` is what the user wrote in this conversation, the question
+    last; it is empty when nobody but the caller wrote the arguments.
     """
 
     auth: AuthContext
@@ -335,6 +347,7 @@ class ToolContext:
     kb: Any = None
     demo: bool = False
     results: Mapping[str, ToolCallResult] = field(default_factory=dict)
+    user_text: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +373,7 @@ class SupervisorState(BaseModel):
     spent: int = 0
     route: str | None = None
     rejection: ToolCallResult | None = None
+    clarifications: dict[str, list[str]] = Field(default_factory=dict)
     abort_diagnostic: dict[str, Any] | None = None
     planning_error: ToolError | None = None
     outcome: Outcome | None = None
