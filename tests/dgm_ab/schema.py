@@ -254,9 +254,20 @@ class Error(_Model):
     """The run broke.  Never expected, and never a form of refusal."""
 
     kind: Literal["error"] = "error"
-    stage: Literal["construction", "planning", "execution", "harness"]
+    stage: Literal[
+        "grounding",
+        "interpretation",
+        "construction",
+        "planning",
+        "execution",
+        "answer",
+        "harness",
+    ]
     error_type: Text
     message: str = ""
+    inconclusive: bool = False
+    """The step was not carried out, for example because the language model could
+    not be reached.  It says nothing about the system, but is still an error."""
 
 
 Answer = Annotated[Successful | Empty, Field(discriminator="kind")]
@@ -381,12 +392,35 @@ def expected_kind(readings: Sequence[Reading]) -> str:
     return "ambiguous" if len(results) > 1 else complete[0].result.kind  # type: ignore[union-attr]
 
 
+class Intent(_Model):
+    """What the person who asks has in mind, as an annotator wrote it down."""
+
+    reading: Slug
+    reply: Text
+    """What the person answers when asked back.  The harness invents nothing."""
+    result: Answer
+    """The answer of that reading, with the reply taken into account."""
+
+
 class QuestionInput(_Model):
     kind: Literal["question"] = "question"
     utterance: Text
     context: tuple[Text, ...] = ()
     authorised_defaults: tuple[Text, ...] = ()
     readings: tuple[Reading, ...] = ()
+    intent: Intent | None = None
+
+    @model_validator(mode="after")
+    def _the_intent_is_an_admissible_reading(self) -> Self:
+        if self.intent is None:
+            return self
+        meant = [r for r in _admissible(self.readings) if r.id == self.intent.reading]
+        if not meant:
+            raise ValueError(f"{self.intent.reading} is no admissible reading")
+        result = meant[0].result
+        if result and _canonical(result) != _canonical(self.intent.result):
+            raise ValueError("the intent has another result than its reading")
+        return self
 
     @model_validator(mode="after")
     def _assumptions_are_authorised(self) -> Self:
@@ -536,6 +570,30 @@ class Manifest(_Model):
     language_model: Language | None = None
 
 
+class Heard(_Model):
+    """What a system said about the question, besides how it ended (NL only)."""
+
+    readings: tuple[Slug, ...] = ()
+    """The readings of the case that the system took or listed."""
+    others: tuple[Text, ...] = ()
+    """What it took or listed and is none of the readings of the case."""
+    agree: bool | None = None
+    """Whether it said that its readings give one answer."""
+    assumed: tuple[Text, ...] = ()
+    """The defaults it disclosed."""
+    questions: Annotated[int, Field(ge=0)] = 0
+    """How many times it asked back before it ended."""
+    settled: Observed | None = None
+    """How the dialogue ended after the replies of the case."""
+
+    @model_validator(mode="after")
+    def _only_a_question_is_settled(self) -> Self:
+        _unique("readings", self.readings)
+        if self.settled is not None and not self.questions:
+            raise ValueError("nothing was asked, so nothing was settled")
+        return self
+
+
 class CaseResult(_Model):
     """What one run of one case returned, next to what the case expects."""
 
@@ -557,6 +615,17 @@ class CaseResult(_Model):
     matched: bool | None
     """Whether two outcomes of the same kind are equal; ``None`` otherwise."""
     verdict: Verdict
+    heard: Heard | None = None
+
+    @model_validator(mode="after")
+    def _what_was_heard_fits_the_outcome(self) -> Self:
+        if self.heard is None:
+            return self
+        if not self.case_id.startswith("AB-NL-"):
+            raise ValueError("only a question in words has readings")
+        if self.observed.kind in QUESTIONS and not self.heard.questions:
+            raise ValueError(f"{self.observed.kind} is a question back: count it")
+        return self
 
     @model_validator(mode="after")
     def _verdict_follows(self) -> Self:

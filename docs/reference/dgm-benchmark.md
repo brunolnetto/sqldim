@@ -318,6 +318,61 @@ If a question has both a sufficient reading and one that lacks a parameter, the
 outcome is `ambiguous`: the second reading has no answer to compare, so the
 system asks (D58).
 
+### Metrics of interpretation
+
+The rates over verdicts say whether the answer is right. These say whether the
+question was read as people read it. They exist only in the NL track, are shown in
+a table of their own, and are never merged with the others or into one number.
+
+They need three things from the corpus, all written by people: the readings of the
+question, what the person who asks means, and what that person replies when asked
+back. They also need the system to say which readings it took or listed. A reading
+that the annotators did not foresee counts against the precision, so it has to be
+looked at before the number is believed.
+
+<!-- BEGIN GENERATED: tests/dgm_ab/page.py intent -->
+
+| Metric | Counts | Of |
+|---|---|---|
+| `reading_precision` | admissible readings that the system took or listed | everything it took or listed |
+| `reading_recall` | admissible readings that the system took or listed | admissible readings of the questions |
+| `ambiguity_detected` | `ambiguous` | questions that are `ambiguous` |
+| `silent_choice` | an answer | questions that are `ambiguous` |
+| `false_ambiguity` | `ambiguous` | questions that are not `ambiguous` |
+| `agreement_detected` | the right answer, saying that the readings agree | questions with several readings and one answer |
+| `needed_question` | questions back that were due | questions back |
+| `settled` | dialogues that end in the answer meant | questions back that were due and have an annotated reply |
+| `settled_at_once` | those that needed one question | dialogues that end in the answer meant |
+| `default_disclosed` | defaults that the answer names | defaults that a right answer rests on |
+| `intent_alignment` | the answer meant, at once or after the replies | questions whose intent is annotated |
+
+<!-- END GENERATED -->
+
+`silent_choice` is the one to look at first: it is the worst thing that a system can
+do with an ambiguous question. `ambiguity_detected` and `false_ambiguity` go
+together, because a system that always asks detects every ambiguity.
+
+Two more numbers go with them. One is how many cases have the same verdict in every
+trial. The other is how many trials were not carried out, for example because the
+model could not be reached. Those trials are errors and stay in every total: a run
+with many of them should be repeated, not corrected.
+
+### When a language model may judge
+
+No metric on this page uses one, and none may decide whether a query is valid, a
+reading admissible or an answer right. A judge may be used only for a quality that
+has no exact test, such as whether an explanation is clear, and only if the report
+states:
+
+- the rubric, the model and its parameters;
+- its agreement with at least two people on the same examples, next to the
+  agreement of those people with each other;
+- how often it gives the same mark when it judges the same text 5 times;
+- how often it could not decide. Those cases are counted, never dropped.
+
+Its marks have a table of their own, and a report without one of these four points
+has no such table.
+
 ## Running and reporting
 
 ### Independence
@@ -338,8 +393,11 @@ system asks (D58).
    fallback can take place.
 3. A case runs against a fresh connection on its fixture: `base`, or a
    `negative/…` variant that holds one deliberate defect.
-4. SEM and DIS are deterministic and run once. NL cases run several times; each
-   run is a `trial` and all are reported. #207 sets the number.
+4. SEM and DIS are deterministic and run once. Every NL case runs **5 times**; each
+   run is a `trial` and all are reported. A report with another number is refused.
+   A fault that shows in half of the runs is then missed in 3 cases of 100, and one
+   that shows in a fifth of them in 33 of 100. More trials would see more, and cost
+   more.
 5. One case cannot influence another. The harness goes on after an error.
 
 ### Baselines
@@ -361,6 +419,7 @@ corpus is therefore data that needs neither Python nor `sqldim`.
 | `spec`, `model_elements`, `rationale` | the sections, the elements of the model, and why the answer is what it is |
 | `fixture`, `reference_instant`, `parameters` | the data, τ, and bound values |
 | `input` | a formal query in the notation of §5.1, a request to a tool of §12.3, or a question with its readings |
+| `input.intent` | NL, optional: the reading the person means, the reply they give when asked, and its answer |
 | `supported` | what the matrix claims, kept apart from what is expected |
 | `expected`, `expected_from` | the outcome, and whether the specification or the oracle gives it |
 
@@ -370,7 +429,8 @@ Decimals, reals, dates and instants are strings, so that JSON loses nothing.
 ### Report format
 
 A report is a `Report` of the same module. It holds one track, one system, a
-manifest, a result per case and trial, the cases not run, and the rates. Verdicts
+manifest, a result per case and trial (in NL also what the system said about the
+readings), the cases not run, and the rates. Verdicts
 and rates are recomputed when it is read. `report_problems` compares it with the
 matrix.
 

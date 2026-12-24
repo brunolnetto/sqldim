@@ -26,6 +26,7 @@ from tests.dgm_ab.capabilities import (
     coverage,
     in_track,
 )
+from tests.dgm_ab.intent import INTENT_RULES
 from tests.dgm_ab.schema import RATE_RULES, OutcomeKind, Rates, difficulty, verdict
 
 DOC = evidence.ROOT / "docs" / "reference" / "dgm-benchmark.md"
@@ -93,6 +94,11 @@ def rates() -> list[str]:
         counts = ", ".join(f"`{v}`" for v in rule.verdicts)
         rows.append((f"`{name}`", counts, rule.of, told))
     return _table(head, rows)
+
+
+def intent() -> list[str]:
+    head = ("Metric", "Counts", "Of")
+    return _table(head, ((f"`{n}`", r.counts, r.of) for n, r in INTENT_RULES.items()))
 
 
 # --------------------------------------------------------------------------
@@ -228,6 +234,7 @@ def cases() -> list[str]:
 BLOCKS: dict[str, Callable[[], list[str]]] = {
     "verdicts": verdicts,
     "rates": rates,
+    "intent": intent,
     "totals": totals,
     "matrix": matrix,
     "cases": cases,

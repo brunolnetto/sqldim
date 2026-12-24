@@ -14,12 +14,15 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
 from tests.dgm_ab.capabilities import CAPABILITIES
+from tests.dgm_ab.intent import asked, inconclusive, intent_rates, stability
 from tests.dgm_ab.matching import Difference, difference, matches
 from tests.dgm_ab.page import _table
 from tests.dgm_ab.schema import (
     RATE_RULES,
     Case,
     CaseResult,
+    Heard,
+    QuestionInput,
     Rate,
     Report,
     Successful,
@@ -29,7 +32,13 @@ from tests.dgm_ab.schema import (
 _FAMILY = {c.id: c.family for c in CAPABILITIES}
 
 
-def judge(case: Case, observed: Any, trial: int = 1) -> CaseResult:
+#: Runs of each case.  Only a language model can answer differently each time.
+TRIALS = {"SEM": 1, "DIS": 1, "NL": 5}
+
+
+def judge(
+    case: Case, observed: Any, trial: int = 1, heard: Heard | None = None
+) -> CaseResult:
     """The result of one run of *case*; nobody assigns a verdict by hand."""
     matched = matches(case.expected, observed)
     kind = case.expected.kind
@@ -43,6 +52,7 @@ def judge(case: Case, observed: Any, trial: int = 1) -> CaseResult:
         observed=observed,
         matched=matched,
         verdict=verdict(kind, case.supported, observed.kind, matched),
+        heard=heard,
     )
 
 
@@ -51,13 +61,28 @@ def judge(case: Case, observed: Any, trial: int = 1) -> CaseResult:
 # --------------------------------------------------------------------------
 
 
+def _heard_problem(case: Case, r: CaseResult) -> str | None:
+    if not isinstance(case.input, QuestionInput) or r.observed.kind == "error":
+        return None
+    if r.heard is None:
+        return f"{case.id}, trial {r.trial}, does not say which readings it had"
+    unknown = set(r.heard.readings) - {x.id for x in case.input.readings}
+    return f"{case.id} has no readings {sorted(unknown)}" if unknown else None
+
+
 def _result_problem(cases: Mapping[str, Case], r: CaseResult) -> str | None:
     case = cases.get(r.case_id)
     if case is None:
         return f"{r.case_id} is not in the corpus"
-    if judge(case, r.observed, r.trial) != r:
+    if judge(case, r.observed, r.trial, r.heard) != r:
         return f"{r.case_id}, trial {r.trial}, does not follow from its case"
-    return None
+    return _heard_problem(case, r)
+
+
+def _trial_problems(report: Report) -> list[str]:
+    due = TRIALS[report.track]
+    ran = Counter(r.case_id for r in report.results)
+    return [f"{i} ran {n} times, not {due}" for i, n in ran.items() if n != due]
 
 
 def corpus_problems(report: Report, corpus: Sequence[Case]) -> list[str]:
@@ -67,7 +92,7 @@ def corpus_problems(report: Report, corpus: Sequence[Case]) -> list[str]:
     due = {c.id for c in corpus if c.track == report.track}
     found = [_result_problem(cases, r) for r in report.results]
     silent = [f"{i} is neither run nor listed as not run" for i in sorted(due - told)]
-    return [p for p in found if p] + silent
+    return [p for p in found if p] + _trial_problems(report) + silent
 
 
 # --------------------------------------------------------------------------
@@ -175,6 +200,15 @@ def _distance_row(s: Scored, d: Difference | None) -> tuple[object, ...]:
     return (s.case.id, s.result.trial, rows, d.wrong_cells, nulls, *errors)
 
 
+def _interpretation(results: Sequence[Scored]) -> list[str]:
+    seen = [s.result for s in results]
+    found = {f"`{n}`": r for n, r in intent_rates(asked(results)).items()}
+    found["cases with one verdict in every trial"] = stability(seen)
+    found["trials that were not carried out"] = inconclusive(seen)
+    rows = [(name, _shown(rate)) for name, rate in found.items()]
+    return ["## Interpretation", "", *_table(("Metric", "Value"), rows), ""]
+
+
 def render(report: Report, corpus: Sequence[Case]) -> str:
     """The report as Markdown: every rate, whole and by part, and no score."""
     results = scored(report, corpus)
@@ -196,6 +230,8 @@ def render(report: Report, corpus: Sequence[Case]) -> str:
                 "Largest absolute error", "Largest relative error")  # fmt: skip
         rows = [_distance_row(s, d) for s, d in wrong]
         lines += ["## Wrong answers", "", *_table(head, rows), ""]
+    if report.track == "NL":
+        lines += _interpretation(results)
     if report.not_run:
         rows = [(n.case_id, n.reason) for n in report.not_run]
         lines += ["## Not run", "", *_table(("Case", "Reason"), rows), ""]
