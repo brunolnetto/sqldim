@@ -75,6 +75,7 @@ from sqldim.core.query.dgm.planner._canon import (  # noqa: F401
 from sqldim.core.query.dgm.planner._ir import (  # noqa: F401
     PlanIR,
     PlanIRError,
+    InvalidQuery,
     UnsupportedConstruct,
     UnsafeFragment,
     UnknownRelation,

@@ -150,6 +150,7 @@ class NodeIdentities:
 class _Ctx:
     ids: NodeIdentities | None = None
     relations: Mapping[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
 
 _CTX: ContextVar[_Ctx] = ContextVar("dgm_lowering", default=_Ctx())
@@ -471,7 +472,9 @@ def _opt_pred(p: object, scope: frozenset[str]) -> Pred | None:
 
 
 def lower_query(
-    q: "DGMQuery", model: "DGMModel | None" = None
+    q: "DGMQuery",
+    model: "DGMModel | None" = None,
+    warnings: list[str] | None = None,
 ) -> BandQuery | DrillAcross:
     """Lower one three-band query to a :class:`BandQuery`, or a declared
     constellation (``drill_across``) to a :class:`DrillAcross`.
@@ -479,10 +482,12 @@ def lower_query(
     *model* is the declared model of the data; it supplies the node
     identities that SIMPLE and TRAIL repetition, the traces of a temporal
     mode over a Repeat and the order ≺ of a strategy need (§2.6, §3.2, §3.3).
-    Without it those constructs are refused.
+    Without it those constructs are refused.  With it the query is checked
+    against the model (:mod:`._validity`); what the check accepts with a
+    warning is appended to *warnings*.
     """
     ids = None if model is None else NodeIdentities(model)
-    with _context(ids=ids):
+    with _context(ids=ids, warnings=[] if warnings is None else warnings):
         return _lower_query(q)
 
 
@@ -495,9 +500,15 @@ def _lower_query(q: "DGMQuery") -> BandQuery | DrillAcross:
             "TemporalContext is not lowered by this IR version; DGMQuery.to_sql() "
             "ignores it, so no plan is produced rather than one that drops it"
         )
-    if q._branches:
-        return _lower_drill(q)
-    return _lower_band(q)
+    lowered = _lower_drill(q) if q._branches else _lower_band(q)
+    ctx = _CTX.get()
+    if ctx.ids is None:
+        return lowered
+    from sqldim.core.query.dgm.planner._validity import check_query
+
+    checked, warnings = check_query(q, ctx.ids.model)
+    ctx.warnings.extend(warnings)
+    return lowered if checked is q else _lower_drill(checked)
 
 
 def _lower_band(q: "DGMQuery") -> BandQuery:
@@ -623,13 +634,14 @@ def lower_algebra(
     final: str,
     pre_compute: tuple = (),
     model: "DGMModel | None" = None,
+    warnings: list[str] | None = None,
 ) -> PlanIR:
     """Lower the CTEs *final* depends on; unreferenced CTEs are not emitted.
 
-    *model* is as for :func:`lower_query`.
+    *model* and *warnings* are as for :func:`lower_query`.
     """
     lowering = _AlgebraLowering(alg)
     ids = None if model is None else NodeIdentities(model)
-    with _context(ids=ids):
+    with _context(ids=ids, warnings=[] if warnings is None else warnings):
         root = lowering.node(final)
     return PlanIR(root=root, ctes=tuple(lowering.order), pre_compute=pre_compute)

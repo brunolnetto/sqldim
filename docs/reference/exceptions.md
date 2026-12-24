@@ -193,6 +193,19 @@ Base for semantic query errors. Raised when a query violates dimensional semanti
 from sqldim.exceptions import SemanticError
 ```
 
+### `InvalidQuery`
+
+Raised by `DGMPlanner.plan_query` when the declared model makes the query one the DGM specification rejects. `rule` names the rule.
+
+```python
+from sqldim.core.query.dgm.planner import InvalidQuery
+
+try:
+    planner.plan_query(query)
+except InvalidQuery as e:
+    print(e.rule)  # "AD3" for a SUM over a NON_ADDITIVE measure
+```
+
 ### `InvalidJoinError`
 
 Raised when no foreign-key path exists between a fact table and a requested dimension in a query.

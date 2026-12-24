@@ -59,6 +59,17 @@ def additivity(case_input: Mapping[str, Any]) -> str:
     raise Undefined(f"unknown additivity kind {kind!r}")
 
 
+def dimension_attribute(case_input: Mapping[str, Any]) -> str:
+    """§2.4 *Numeric dimension attributes*: one aggregate over a dimension's
+    numeric property, which is not a measure."""
+    fn = case_input["fn"]
+    if fn in ("MIN", "MAX", "AVG", "COUNT"):
+        return VALID
+    if fn in ("SUM", "PROD"):
+        return REJECTED
+    raise Undefined(fn)
+
+
 def temporal_agg(case_input: Mapping[str, Any]) -> list[tuple[Any, float]]:
     """``TemporalAgg(SUM, arg, ts, LATEST|EARLIEST)`` per group (§4.2).
 

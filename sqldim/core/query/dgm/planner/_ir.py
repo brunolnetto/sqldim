@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 __all__ = [
     "PlanIRError",
     "UnsupportedConstruct",
+    "InvalidQuery",
     "NotTimeOrdered",
     "UnsafeFragment",
     "UnknownRelation",
@@ -83,6 +84,18 @@ class PlanIRError(SemanticError):
 
 class UnsupportedConstruct(PlanIRError):
     """The query uses a construct the IR cannot represent with a known read set."""
+
+
+class InvalidQuery(PlanIRError):
+    """The declared model makes the query one the specification rejects.
+
+    *rule* names the rule, e.g. ``"AD3"``.  A query whose validity the model
+    cannot decide raises :class:`UnsupportedConstruct` instead.
+    """
+
+    def __init__(self, rule: str, message: str) -> None:
+        self.rule = rule
+        super().__init__(f"{rule}: {message}")
 
 
 class NotTimeOrdered(PlanIRError):
