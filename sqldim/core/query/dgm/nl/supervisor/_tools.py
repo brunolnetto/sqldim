@@ -6,8 +6,9 @@ returns ``NOT_IMPLEMENTED`` without running anything (D42, ADR 0012).  The
 knowledge-base tools (``_tools_kb``) are available only when the deployment
 configures a knowledge base (and, for retrieval, a move graph).
 ``dgm_query`` (``_tools_query``) needs the language model of the NL interface, and
-``dgm_sensitivity_sweep`` (``_tools_sweep``) and ``dgm_correlate``
-(``_tools_correlate``) its results to start from.
+``dgm_sensitivity_sweep`` (``_tools_sweep``), ``dgm_correlate``
+(``_tools_correlate``) and ``dgm_explore_from`` (``_tools_explore``) its results to
+start from.
 ``dgm_validate_invariant`` is implemented in ``_tools_invariants``.
 ``dgm_map_analytical_space`` is a contract tool (``_tools_space``), and so is
 ``dgm_what_can_i_answer`` (``_tools_lattice``).
@@ -60,7 +61,9 @@ _MISSING: dict[str, str] = {
         "two questions to align: dgm_query needs a language model and none is "
         "configured"
     ),
-    "dgm_explore_from": "structural moves from a question key (§8.16.6)",
+    "dgm_explore_from": (
+        "a source question: dgm_query needs a language model and none is configured"
+    ),
     "dgm_sensitivity_sweep": (
         "a source question: dgm_query needs a language model and none is configured"
     ),
@@ -351,10 +354,11 @@ def build_registry(
     ``demo=True`` must come from the caller's explicit selection (D47); it is
     never chosen because a component is missing.  ``dgm_query`` is available
     only with *model*, the language model of its agents, and so are
-    ``dgm_sensitivity_sweep`` and ``dgm_correlate``, which start from its results.  The KB tools are available
-    only with a configured knowledge base *kb*; retrieval also needs the move
-    graph *moves* of ADR 0007.  *skeletons* is the ``SkeletonIndex`` the
-    enumeration fills so that the move graph can resolve its keys, and
+    ``dgm_sensitivity_sweep``, ``dgm_correlate`` and ``dgm_explore_from``, which
+    start from its results.  The KB tools are available only with a configured
+    knowledge base *kb*; retrieval also needs the move graph *moves* of ADR
+    0007.  *skeletons* is the ``SkeletonIndex`` that the enumeration and the
+    exploration fill so that the move graph can resolve their keys, and
     *policy* the deployment's ``SupervisorPolicy`` (default policy if
     omitted).
     """
@@ -381,6 +385,7 @@ def build_registry(
         tools["dgm_query"] = DemoQueryTool(model=model)
     elif model is not None:
         from sqldim.core.query.dgm.nl.supervisor._tools_correlate import CorrelateTool
+        from sqldim.core.query.dgm.nl.supervisor._tools_explore import ExploreFromTool
         from sqldim.core.query.dgm.nl.supervisor._tools_query import (
             ContractQueryTool,
         )
@@ -392,6 +397,7 @@ def build_registry(
         tools["dgm_query"] = ContractQueryTool(model)
         tools["dgm_sensitivity_sweep"] = SensitivitySweepTool()
         tools["dgm_correlate"] = CorrelateTool()
+        tools["dgm_explore_from"] = ExploreFromTool(index=skeletons)
     if kb is not None:
         from sqldim.core.query.dgm.nl.supervisor._tools_kb import kb_tools
 

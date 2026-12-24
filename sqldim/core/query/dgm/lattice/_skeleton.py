@@ -93,9 +93,8 @@ def _tuples(value: Any) -> Any:
 def compress(universe: Sequence[Term], f: _bdd.BDD) -> Filter:
     """The canonical filter of *f*, a function over positions of *universe*."""
     used = sorted(_bdd.support(f))
-    mapping = {old: new for new, old in enumerate(used)}
-    table = [mapping.get(i, -1) for i in range(len(universe))]
-    return tuple(universe[i] for i in used), _bdd.relabel(f, table)
+    position = {old: new for new, old in enumerate(used)}
+    return tuple(universe[i] for i in used), _bdd.relabel(f, position)
 
 
 def expand(flt: Filter, universe: Sequence[Term]) -> _bdd.BDD:
@@ -104,12 +103,17 @@ def expand(flt: Filter, universe: Sequence[Term]) -> _bdd.BDD:
     return _bdd.relabel(flt[1], [position[enc(a)] for a in flt[0]])
 
 
-def _filter_problems(flt: Filter, allowed: Iterable[Term], where: str) -> list[str]:
+def _encoded(terms: Iterable[Term]) -> frozenset[bytes]:
+    return frozenset(enc(t) for t in terms)
+
+
+def _filter_problems(flt: Filter, allowed: frozenset[bytes], where: str) -> list[str]:
+    """*allowed* holds the encoded atoms in scope."""
     atoms, f = flt
     keys = [enc(a) for a in atoms]
     if keys != sorted(set(keys)):
         return [f"{where}: atoms are not in canonical order"]
-    if not set(keys) <= {enc(a) for a in allowed}:
+    if not allowed.issuperset(keys):
         return [f"{where}: an atom is not a typed atom in scope"]
     if not _bdd.is_canonical(f, len(atoms)) or _bdd.support(f) != set(
         range(len(atoms))
@@ -169,7 +173,7 @@ def check(space: Space, sk: Skeleton) -> list[str]:
         ctx = join_ctx(space, sk.join)
     except (InvalidSkeleton, TypeError, ValueError, IndexError) as exc:
         return [f"Join: {exc}"]
-    problems = _filter_problems(sk.where, ctx.where_universe, "Where")
+    problems = _filter_problems(sk.where, ctx.where_atoms, "Where")
     if sk.band2 is not None:
         problems += _band2_problems(ctx, sk.band2)
     if sk.band3 is not None:
@@ -192,7 +196,9 @@ def _band2_problems(ctx: JoinCtx, band2: Band2) -> list[str]:
     problems += _set_problems(aggs, ctx.agg_terms, "Agg")
     if not aggs:
         problems.append("Band 2 has at least one aggregate")
-    return problems + _filter_problems(having, ctx.having_universe(aggs), "Having")
+    return problems + _filter_problems(
+        having, _encoded(ctx.having_universe(aggs)), "Having"
+    )
 
 
 def _band3_problems(ctx: JoinCtx, sk: Skeleton, band3: Band3) -> list[str]:
@@ -203,7 +209,7 @@ def _band3_problems(ctx: JoinCtx, sk: Skeleton, band3: Band3) -> list[str]:
     allowed = [w for w in windows if _window_ok(ctx, scope, w)]
     problems = _set_problems(windows, allowed, "Window")
     return problems + _filter_problems(
-        qualify, ctx.qualify_universe(windows), "Qualify"
+        qualify, _encoded(ctx.qualify_universe(windows)), "Qualify"
     )
 
 

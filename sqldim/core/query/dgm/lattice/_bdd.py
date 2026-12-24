@@ -14,7 +14,7 @@ enumeration (§8.11 (c)–(e)).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Union
 
 from sqldim.core.query.dgm.planner._ir_identity import (
@@ -257,7 +257,7 @@ def _render_branches(x: str, lo: str, hi: str, low: BDD, high: BDD) -> str:
     return f"(({x} AND {hi}) OR (NOT {x} AND {lo}))"
 
 
-def relabel(f: BDD, mapping: Sequence[int]) -> BDD:
+def relabel(f: BDD, mapping: Sequence[int] | Mapping[int, int]) -> BDD:
     """Rename variables by an order-preserving *mapping* (no re-ordering)."""
     if isinstance(f, bool):
         return f
