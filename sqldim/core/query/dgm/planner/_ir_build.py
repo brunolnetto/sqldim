@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -245,6 +245,12 @@ def _lower_hop(h: object, visible: set[str], role: ReadRole) -> PathHop:
     return PathHop(getattr(h, "kind", "hop"), h.label, scan, on)
 
 
+def iteration_clash(end: str, visible: Iterable[str]) -> list[str]:
+    """The aliases of *visible* that unrolling a Repeat ending at *end* would use."""
+    unrolled = re.compile(rf"^{re.escape(end)}__r\d+$")
+    return sorted(a for a in visible if unrolled.match(a))
+
+
 def _lower_repeat(
     r: "Repeat", visible: set[str], role: ReadRole, start_relation: str | None
 ) -> PathRepeat:
@@ -255,9 +261,7 @@ def _lower_repeat(
     if start not in visible:
         raise UnsupportedConstruct(f"Repeat starts from {start!r}, not in scope")
     body = tuple(_lower_hop(h, visible, role) for h in _flatten_path(r.path))
-    unrolled = re.compile(rf"^{re.escape(body[-1].scan.alias)}__r\d+$")
-    clash = sorted(a for a in visible if unrolled.match(a))
-    if clash:
+    if clash := iteration_clash(body[-1].scan.alias, visible):
         raise UnsupportedConstruct(
             f"aliases {clash} clash with Repeat iteration aliases"
         )

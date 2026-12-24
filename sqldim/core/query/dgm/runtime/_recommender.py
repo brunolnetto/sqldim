@@ -614,7 +614,7 @@ class DeclaredQuestionSpace:
         if not isinstance(root, BandQuery) or ir.ctes:
             return []
         joins = [j for j in root.joins if isinstance(j, Join)]
-        if len(joins) != len(root.joins):  # a Repeat join has no spec form yet
+        if len(joins) != len(root.joins):  # no atom is declared for a Repeat
             return []
         scope = frozenset([root.anchor.alias, *(j.scan.alias for j in joins)])
         base = _conjuncts(root.where)
