@@ -5673,7 +5673,6 @@ TOOL_REGISTRY : Mapping[ToolName, BaseTool]
 run_ask_from_source(source: DatasetId, utterance: str, ctx: ToolContext) → NLTurnResult
 
 NLTurnResult(
-  utterance:    str,                         -- the text that was asked
   question_key: QuestionKey | None,          -- §8.14
   decision:     BudgetDecisionKind,
   question:     {skeleton, parameters, columns} | None,
@@ -5683,9 +5682,11 @@ NLTurnResult(
   job:          JobTicket | None,            -- ASYNC only (§11.10)
   explanation:  str,
   unresolved:   list[str],
-  readings:     {descriptions, total, complete, ranking_discarded},
+  utterance:    str | None,                  -- the text that was asked
+  readings:     {descriptions, total, complete, ranking_discarded} | None,
                                              -- what else the question could mean
-  unstated_values: list[str])                -- filter words the user did not write
+  unstated_values: list[str] | None)         -- filter words the user did not write
+                                             -- None in the last three: not stated
 ```
 
 Where the interactive interface would ask the user to confirm a candidate, the non-interactive turn takes the top-ranked candidate and records the others in `readings` and `explanation`; this is the declared contract of the non-interactive mode, which the supervisor selects explicitly. Everything else follows the interactive graph: `run_ask_from_source` uses the full graph of §11.10, and if the NL interface is not available (§11.10, *Fail closed*) `dgm_query` is registered with `available = false`.

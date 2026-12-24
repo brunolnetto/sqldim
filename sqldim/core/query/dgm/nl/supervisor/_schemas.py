@@ -160,10 +160,10 @@ class NLTurnResult(BaseModel):
     (§8.15) and what each of its ``columns`` holds; ``None`` when the turn did
     not build one.  ``utterance`` is the text that was asked, and
     ``unstated_values`` the words of its filters that the user did not write:
-    a planner may have put them there.
+    a planner may have put them there.  A tool that does not say leaves these
+    and ``readings`` ``None``.
     """
 
-    utterance: str
     question_key: str | None
     decision: str
     question: dict[str, Any] | None = None
@@ -171,8 +171,9 @@ class NLTurnResult(BaseModel):
     job: dict[str, Any] | None
     explanation: str
     unresolved: list[str] = Field(default_factory=list)
-    readings: OtherReadings
-    unstated_values: list[str] = Field(default_factory=list)
+    utterance: str | None = None
+    readings: OtherReadings | None = None
+    unstated_values: list[str] | None = None
 
     @model_validator(mode="after")
     def _async_has_job_not_rows(self) -> "NLTurnResult":

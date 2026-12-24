@@ -124,16 +124,17 @@ def _said(r: OtherReadings) -> list[str]:
     return parts
 
 
-def _unstated(s: NLInterfaceState, user_text: tuple[str, ...]) -> list[str]:
-    """The value words of the question that the user wrote nowhere."""
+def _unstated(s: NLInterfaceState, user_text: tuple[str, ...]) -> list[str] | None:
+    """The value words of the question that the user wrote nowhere; ``None``
+    when what the user wrote is not known."""
     if not user_text or s.entity_result is None:
-        return []
+        return None
     words = dict.fromkeys(v.words for v in s.entity_result.values)
     return [w for w in words if not any(occurs(w, text) for text in user_text)]
 
 
 def _asked(
-    utterance: str, unstated: list[str], user_text: tuple[str, ...]
+    utterance: str, unstated: list[str] | None, user_text: tuple[str, ...]
 ) -> list[str]:
     """That the text asked is not the user's, and what it adds."""
     parts = []
