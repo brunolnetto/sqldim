@@ -552,6 +552,17 @@ def _render_rows(rows: list[dict[str, Any]], limit: int = 5) -> list[str]:
     return lines
 
 
+def _render_points(data: dict[str, Any]) -> list[str]:
+    lines = []
+    for point in data.get("points") or []:
+        lines.append(f"  {data['parameter']} {point['value']!r}")
+        if point["job"]:
+            lines.append(f"  job {point['job']['job_id']}")
+        else:
+            lines += _render_rows(point["rows"])
+    return lines
+
+
 def _render_result(step: ToolCallRequest, result: ToolCallResult) -> list[str]:
     data = result.data if isinstance(result.data, dict) else {}
     head = f"[{step.call_id}] {step.tool_name}"
@@ -562,13 +573,8 @@ def _render_result(step: ToolCallRequest, result: ToolCallResult) -> list[str]:
         lines.append(f"  {data['explanation']}")
     if "rows" in data and data["rows"] is not None:
         lines += _render_rows(list(data["rows"]))
-    for point in data.get("points") or []:
-        lines.append(f"  {data['parameter']} {point['value']!r}")
-        if point["job"]:
-            lines.append(f"  job {point['job']['job_id']}")
-        else:
-            lines += _render_rows(point["rows"])
-    return lines
+    lines += [f"  Next: {q['question']}" for q in data.get("suggestions") or []]
+    return lines + _render_points(data)
 
 
 def _header_lines(state: SupervisorState, outcome: Outcome) -> list[str]:

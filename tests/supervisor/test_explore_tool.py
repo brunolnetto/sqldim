@@ -384,4 +384,5 @@ class TestSupervisor:
         out = found(state.results["next"])
         assert len(out.suggestions) == 4 and not out.complete
         assert state.synthesis is not None
-        assert out.suggestions[0].question in state.synthesis
+        for s in out.suggestions:
+            assert f"Next: {s.question}" in state.synthesis
