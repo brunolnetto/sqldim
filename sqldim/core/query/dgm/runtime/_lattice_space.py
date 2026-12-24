@@ -43,8 +43,12 @@ from sqldim.core.query.dgm.lattice._enumerate import joins
 from sqldim.core.query.dgm.lattice._lower import lower_skeleton
 from sqldim.core.query.dgm.lattice._skeleton import TRUE_FILTER, Filter
 from sqldim.core.query.dgm.lattice._space import NUMERIC, Space
-from sqldim.core.query.dgm.model import AnnotationNotDeclared
-from sqldim.core.query.dgm.planner._ir import PlanIR, UnsupportedConstruct
+from sqldim.core.query.dgm.model import AnnotationNotDeclared, DGMModel, NodeKind
+from sqldim.core.query.dgm.planner._ir import (
+    BandQuery,
+    PlanIR,
+    UnsupportedConstruct,
+)
 from sqldim.core.query.dgm.runtime._errors import (
     InvalidRuntimeArgument,
     NoCandidates,
@@ -62,7 +66,7 @@ from sqldim.core.query.dgm.runtime._values import (
     read_value,
 )
 
-__all__ = ["MAX_JOINS", "MAX_JOINS_SCANNED", "LatticeQuestionSpace"]
+__all__ = ["MAX_JOINS", "MAX_JOINS_SCANNED", "LatticeQuestionSpace", "fact_types"]
 
 MAX_JOINS = 8
 """Ways of connecting the anchors that are proposed for one grounding."""
@@ -240,6 +244,30 @@ def _slot_name(ctx: JoinCtx, atom: Term) -> str:
     return f"{ctx.alias_type[alias]}.{prop} {_SQL[op]}"
 
 
+def _columns(ctx: JoinCtx, sk: Skeleton, plan: PlanIR) -> dict[str, dict[str, str]]:
+    """What each column of the result holds: a GroupBy key or an aggregate."""
+    root = plan.root
+    assert isinstance(root, BandQuery)
+    out = {
+        sql.sql.rpartition(".")[2]: {"key": f"{ctx.alias_type[alias]}.{prop}"}
+        for sql, (_, alias, prop) in zip(root.group_by, sk.group_by or (), strict=True)
+    }
+    for (name, _), (_, fn, arg) in zip(root.aggregates, sk.aggregates, strict=True):
+        what = ".".join([ctx.alias_type[arg[1]], *arg[2:]])
+        out[name] = {"aggregate": fn, "of": what}
+    return out
+
+
+def fact_types(model: DGMModel, point: Mapping[str, Any]) -> frozenset[str]:
+    """The fact types that the question of *point* passes through."""
+    _, join, *_ = point["skeleton"]
+    ends = {
+        t for _, hops in join for source, _, target, _ in hops for t in (source, target)
+    }
+    nodes = [n for t in ends if (n := model.node(t)) is not None]
+    return frozenset(n.name for n in nodes if n.kind is NodeKind.FACT)
+
+
 def _proposal(
     ctx: JoinCtx, sk: Skeleton, bindings: dict[Term, Scalar]
 ) -> ProposedQuestion:
@@ -249,6 +277,7 @@ def _proposal(
     point = {
         "skeleton": json.loads(sk.to_json()),
         "parameters": {_slot_name(ctx, a): v for a, v in bindings.items()},
+        "columns": _columns(ctx, sk, plan),
     }
     return ProposedQuestion(encode_spec(plan), text, point=point)
 

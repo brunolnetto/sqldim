@@ -36,7 +36,16 @@ from sqldim.core.query.dgm.planner._gate import BudgetDecisionKind
 from sqldim.core.query.dgm.planner._targets import CostEstimate
 from sqldim.core.query.dgm.runtime import RuntimeAPIError
 
-__all__ = ["ERROR_KINDS", "CallFailed", "Opened", "Progress", "row_dicts", "run_call"]
+__all__ = [
+    "ERROR_KINDS",
+    "Answered",
+    "CallFailed",
+    "Opened",
+    "Progress",
+    "answered",
+    "row_dicts",
+    "run_call",
+]
 
 POLL_SECONDS = 0.05
 
@@ -133,6 +142,39 @@ def row_dicts(result: ResultPayload) -> list[dict[str, Any]]:
     return [dict(zip(result.columns, row, strict=True)) for row in result.rows]
 
 
+@dataclass(frozen=True)
+class Answered:
+    """The question an earlier ``dgm_query`` answered, and its rows."""
+
+    call_id: str
+    dataset: str
+    question_key: str
+    question: dict[str, Any]  # NLTurnResult.question
+    rows: list[dict[str, Any]] | None  # None for an accepted job
+
+
+def answered(call_id: str, ctx: ToolContext) -> Answered:
+    """The result of *call_id*, which the running call depends on."""
+    result = ctx.results.get(call_id)
+    if result is None or result.status is not CallStatus.SUCCEEDED:
+        raise CallFailed(
+            ToolErrorKind.DEPENDENCY_NOT_MET, f"{call_id!r} has no result to use"
+        )
+    data = result.data
+    if not data.get("question") or len(result.datasets) != 1:
+        raise CallFailed(
+            ToolErrorKind.INVALID_ARGUMENTS,
+            f"the result of {call_id!r} does not hold a question",
+        )
+    return Answered(
+        call_id,
+        result.datasets[0],
+        data["question_key"],
+        data["question"],
+        data["rows"],
+    )
+
+
 def _as_failed(exc: BaseException) -> CallFailed:
     """The typed end of an exception that left the work."""
     if isinstance(exc, CallFailed):
@@ -209,9 +251,9 @@ async def run_call(
     request: ToolCallRequest,
     ctx: ToolContext,
     progress: Progress,
-    answer: Coroutine[Any, Any, tuple[BaseModel, BudgetDecisionKind]],
+    answer: Coroutine[Any, Any, tuple[BaseModel, BudgetDecisionKind | None]],
 ) -> ToolCallResult:
-    """The typed result of *answer*, which returns the data and the decision."""
+    """The typed result of *answer*: its data, and the gate's decision if it asked."""
     started = datetime.now(timezone.utc)
     work = asyncio.create_task(answer)
     try:

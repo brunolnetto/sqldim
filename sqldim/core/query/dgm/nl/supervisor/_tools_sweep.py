@@ -37,9 +37,11 @@ from sqldim.core.query.dgm.nl.supervisor._schemas import (
     SweepPoint,
 )
 from sqldim.core.query.dgm.nl.supervisor._tool_call import (
+    Answered,
     CallFailed,
     Opened,
     Progress,
+    answered,
     row_dicts,
     run_call,
 )
@@ -81,30 +83,8 @@ def _local_dataset(*args: Any, **kwargs: Any) -> AbstractContextManager[Any]:
 # ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class _Source:
-    dataset: str
-    question_key: str
-    point: Mapping[str, Any]  # skeleton and parameters
-
-
-def _source(call_id: str, ctx: ToolContext) -> _Source:
-    result = ctx.results.get(call_id)
-    if result is None or result.status is not CallStatus.SUCCEEDED:
-        raise CallFailed(
-            ToolErrorKind.DEPENDENCY_NOT_MET, f"{call_id!r} has no result to sweep"
-        )
-    if not result.data.get("question") or len(result.datasets) != 1:
-        raise CallFailed(
-            ToolErrorKind.INVALID_ARGUMENTS,
-            f"the result of {call_id!r} does not hold a question to sweep",
-        )
-    data = result.data
-    return _Source(result.datasets[0], data["question_key"], data["question"])
-
-
-def _check_parameter(source: _Source, parameter: str) -> None:
-    known = sorted(source.point["parameters"])
+def _check_parameter(source: Answered, parameter: str) -> None:
+    known = sorted(source.question["parameters"])
     if parameter not in known:
         raise CallFailed(
             ToolErrorKind.INVALID_ARGUMENTS,
@@ -126,11 +106,11 @@ class _Planned:
 
 
 def _specs(
-    rt: DGMRuntime, source: _Source, parameter: str, values: Sequence[Any]
+    rt: DGMRuntime, source: Answered, parameter: str, values: Sequence[Any]
 ) -> list[Mapping[str, object]]:
     """One question per value; every value outside the domain is named."""
     vary = rt.recommender.with_parameter
-    same = vary(source.point, parameter, source.point["parameters"][parameter])
+    same = vary(source.question, parameter, source.question["parameters"][parameter])
     if rt.query_dag.key_for_spec(same.spec) != source.question_key:
         raise CallFailed(
             ToolErrorKind.TOOL_FAILURE,
@@ -139,7 +119,7 @@ def _specs(
     specs, bad = [], []
     for value in values:
         try:
-            specs.append(vary(source.point, parameter, value).spec)
+            specs.append(vary(source.question, parameter, value).spec)
         except InvalidValue as exc:
             bad.append({"value": value, "reason": str(exc)})
     if bad:
@@ -269,7 +249,7 @@ class SensitivitySweepTool(BaseTool):
         self, request: ToolCallRequest, ctx: ToolContext, progress: Progress
     ) -> tuple[SensitivitySweepOutput, BudgetDecisionKind]:
         args = request.arguments
-        source = _source(args["source"], ctx)
+        source = answered(args["source"], ctx)
         _check_parameter(source, args["parameter"])
         data = ctx.data.open(source.dataset)
         declared_model(data, source.dataset)

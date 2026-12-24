@@ -616,8 +616,7 @@ The registry decides which tools run. A tool without an implementation is
 registered `available = False` and returns `NOT_IMPLEMENTED` without running.
 The [capability page](../reference/capabilities.md) lists, per deployment
 configuration, which of the nine tools are available. With every component
-configured, these are still unavailable: `dgm_correlate` and
-`dgm_explore_from`.
+configured, only `dgm_explore_from` is still unavailable.
 
 `dgm_query` needs a language model and a dataset that declares a DGM model.
 Nobody is there to pick an option, so it runs the top-ranked one and its
@@ -635,6 +634,18 @@ Each value is checked against the property's type, and the budget is checked
 once for all of them, before anything runs. If a point fails, the call fails
 and its error holds the points that were completed
 ([ADR 0019](../adr/0019-a-result-carries-its-question.md)).
+
+`dgm_correlate` puts the answers of two `dgm_query` calls side by side:
+
+```json
+{"left": "sales", "right": "returns", "keys": ["Customer.region"]}
+```
+
+The keys must be exactly what both questions group by, and `Customer` must be
+declared `Conformed` for the facts of both. Where one side has no row, its
+count is 0 and its other measures are NULL. The call needs the `CORRELATE`
+grant, which the command-line tools do not give
+([ADR 0020](../adr/0020-correlate-aligns-delivered-answers.md)).
 
 `sqldim nl ask --dataset` answers a question through the fourteen-node graph of
 §11.10 ([NL pipeline](../reference/nl-pipeline.md)) and runs only the option the
