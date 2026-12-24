@@ -224,6 +224,11 @@ class JoinCtx:
         ]
         return sort_terms(a for a in atoms if self.da_atom_ok(a))
 
+    @cached_property
+    def where_atoms(self) -> frozenset[bytes]:
+        """The encoded members of :attr:`where_universe`."""
+        return frozenset(enc(a) for a in self.where_universe)
+
     # -- Band 2 ---------------------------------------------------------------
 
     @cached_property

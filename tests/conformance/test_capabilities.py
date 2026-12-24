@@ -76,15 +76,19 @@ def test_public_pages_do_not_repeat_retired_claims(page: Path) -> None:
 
 
 def test_feature_page_names_the_tools_still_unavailable() -> None:
-    """The DGM feature page lists the tools no configuration makes available."""
+    """The DGM feature page names the tools no configuration makes available."""
     text = (ROOT / "docs" / "features" / "dimensional_graph_model.md").read_text(
         encoding="utf-8"
     )
     regs = capabilities.registries()
     missing = {n for n, t in regs["all"].items() if not t.capability_schema.available}
-    stated = text.split("configured, these are still unavailable:", 1)[1]
-    stated = stated.split(".", 1)[0]
-    assert set(re.findall(r"`(dgm_\w+)`", stated)) == missing
+    _, _, rest = " ".join(text.split()).partition("With every component configured, ")
+    stated = rest.partition(".")[0]
+    if not missing:
+        assert stated == "all nine are" and len(regs["all"]) == 9
+    else:
+        assert stated.startswith("these are still unavailable:")
+        assert set(re.findall(r"`(dgm_\w+)`", stated)) == missing
 
 
 def test_readme_links_the_capability_page_and_evidence() -> None:

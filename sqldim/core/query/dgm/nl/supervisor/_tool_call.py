@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -40,9 +40,11 @@ __all__ = [
     "ERROR_KINDS",
     "Answered",
     "CallFailed",
+    "DatasetHost",
     "Opened",
     "Progress",
     "answered",
+    "local_dataset",
     "row_dicts",
     "run_call",
 ]
@@ -140,6 +142,16 @@ def row_dicts(result: ResultPayload) -> list[dict[str, Any]]:
             columns=result.columns,
         )
     return [dict(zip(result.columns, row, strict=True)) for row in result.rows]
+
+
+#: ``open_dataset`` of :mod:`sqldim.application.nl_host`, or a host's own.
+DatasetHost = Callable[..., AbstractContextManager[Any]]
+
+
+def local_dataset(*args: Any, **kwargs: Any) -> AbstractContextManager[Any]:
+    from sqldim.application.nl_host import open_dataset
+
+    return open_dataset(*args, **kwargs)
 
 
 @dataclass(frozen=True)

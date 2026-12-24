@@ -20,8 +20,7 @@ is applied: a sweep compares exact answers to one question.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -39,9 +38,11 @@ from sqldim.core.query.dgm.nl.supervisor._schemas import (
 from sqldim.core.query.dgm.nl.supervisor._tool_call import (
     Answered,
     CallFailed,
+    DatasetHost,
     Opened,
     Progress,
     answered,
+    local_dataset,
     row_dicts,
     run_call,
 )
@@ -67,16 +68,6 @@ from sqldim.core.query.dgm.runtime import InvalidValue, PlanRef
 __all__ = ["SensitivitySweepTool"]
 
 NAME = "dgm_sensitivity_sweep"
-
-#: ``open_dataset`` of :mod:`sqldim.application.nl_host`, or a host's own.
-DatasetHost = Callable[..., AbstractContextManager[Any]]
-
-
-def _local_dataset(*args: Any, **kwargs: Any) -> AbstractContextManager[Any]:
-    from sqldim.application.nl_host import open_dataset
-
-    return open_dataset(*args, **kwargs)
-
 
 # ---------------------------------------------------------------------------
 # The source question
@@ -222,7 +213,7 @@ async def _run(
 class SensitivitySweepTool(BaseTool):
     """Contract implementation of ``dgm_sensitivity_sweep`` (D43, D53, #134)."""
 
-    def __init__(self, *, open_dataset: DatasetHost = _local_dataset) -> None:
+    def __init__(self, *, open_dataset: DatasetHost = local_dataset) -> None:
         self._open_dataset = open_dataset
         self._schema = _capability(NAME, available=True, version=TOOL_VERSION)
 

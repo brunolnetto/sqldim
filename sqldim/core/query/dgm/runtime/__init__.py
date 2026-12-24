@@ -94,6 +94,8 @@ from sqldim.core.query.dgm.runtime._artifact import (  # noqa: F401
 )
 from sqldim.core.query.dgm.runtime._recommender import (  # noqa: F401
     Grounding,
+    Neighbour,
+    Neighbourhood,
     ProposedQuestion,
     QuestionSpace,
     QuestionCandidate,

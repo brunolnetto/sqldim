@@ -198,14 +198,32 @@ class CorrelateOutput(BaseModel):
 
 
 class Suggestion(BaseModel):
-    question_key: str
+    """A valid question one structural move from the source (§8.16.6).
+
+    ``skeleton`` and ``parameters`` reproduce it (§8.15).  A parameter named in
+    ``needs`` is ``None``: the move added a filter and its value is the user's.
+    """
+
+    question_key: str = Field(min_length=1)
+    question: str
     move: str
+    skeleton: list[Any]
     parameters: dict[str, Any]
+    needs: list[str]
+    cost_estimate: float | None  # None while a value is needed
     reason: str
 
 
 class ExploreFromOutput(BaseModel):
+    """``complete`` when no suggestion was cut by ``limit``.
+
+    ``not_offered`` counts the valid neighbours this build has no plan for.
+    """
+
+    source_key: str = Field(min_length=1)
     suggestions: list[Suggestion]
+    complete: bool
+    not_offered: int = Field(ge=0)
 
 
 class SweepPoint(BaseModel):
