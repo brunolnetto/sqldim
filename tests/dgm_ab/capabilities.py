@@ -137,6 +137,7 @@ _S, _P, _U, _O = (
     Status.OUT_OF_SCOPE,
 )
 _REFUSED, _FAILS, _ABSENT = Gap.REFUSED, Gap.FAILS, Gap.ABSENT
+_SILENT = Gap.SILENT
 
 # Evidence prefixes
 _IR = "duckdb-plan-ir"
@@ -371,9 +372,11 @@ SEMANTIC: tuple[Capability, ...] = (
             f"cases:SCD-V-01,SCD-V-02,SCD-TAU-01@{_IR}",
             _PLAN + "temporal_context",
             _OUT + "an_instant_needs_a_validity_window_on_every_hop",
+            _OUT + "a_missing_version_is_answered_under_null",
         ),
-        "`TemporalContext` is refused, so STRICT and LAX cannot be asked for; the "
-        "instant is stated with `as_of`, which fails if a table on the path has no "
+        "`TemporalContext` is refused, so STRICT and LAX cannot be asked for. A "
+        "dimension join then keeps a fact without a version, with NULL attributes, "
+        "and does not say so. The instant is stated with `as_of`, which fails if a table on the path has no "
         "validity columns",
         (
             _ok("inside", "τ inside one version"),
@@ -389,6 +392,12 @@ SEMANTIC: tuple[Capability, ...] = (
                 "no version at τ under STRICT",
                 "STRICT: reject missing versions",
                 _REFUSED,
+            ),
+            _no(
+                "missing-unstated",
+                "no version at τ, and the question states neither STRICT nor LAX",
+                "neither field has a default",
+                _SILENT,
             ),
             _gap(
                 "undated-hop",

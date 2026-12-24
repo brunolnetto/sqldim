@@ -74,7 +74,8 @@ both BI star schemas and network traversal queries.
 | [NL Interpretation Audit](./reference/nl-interpretation-audit.md) | What the NL layer does with an unclear or incomplete question, with the test that shows it, and the gaps to fill |
 | [NL Interpretation Contract](./reference/nl-interpretation-contract.md) | When a question in words may run, what is asked when it may not, and which types hold it today |
 | [DGM Benchmark Protocol](./reference/dgm-benchmark.md) | DGM-AB: which capabilities it evaluates, on what evidence, and how a run is recorded. No results yet |
-| [DGM Benchmark Reference Model](./reference/dgm-benchmark-model.md) | The shop model DGM-AB asks about: types, relationships, annotations and tables. No data yet |
+| [DGM Benchmark Reference Model](./reference/dgm-benchmark-model.md) | The shop model DGM-AB asks about: types, relationships, annotations and tables |
+| [DGM Benchmark Data Contract](./reference/dgm-benchmark-data.md) | What the rows of DGM-AB must satisfy, a small shop with the difficult situations, and data that must be refused |
 | [API Surface](./reference/api-surface.md) | Every public name exported from `sqldim` |
 | [Fact Types](./reference/fact_types.md) | Transaction, snapshot, accumulating, cumulative, activity |
 | [SCD Processors](./reference/scd_processors.md) | SCD engine internals and configuration |

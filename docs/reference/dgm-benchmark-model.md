@@ -5,8 +5,8 @@ This is the model that the cases of the
 shop, from the order to the return, with its stock. It is small on purpose. It
 holds what the capability matrix needs and nothing else.
 
-There is no data yet. The contract of the data is #203, and the data is #204.
-Tables marked *generated* come from `tests/dgm_ab/model.py`. Regenerate them with
+What the rows must satisfy is in the [data contract](dgm-benchmark-data.md), with a
+small set of rows written by hand. The dataset is #204. Tables marked *generated* come from `tests/dgm_ab/model.py`. Regenerate them with
 `PYTHONPATH=. python -m tests.dgm_ab.model_page --write`; a test fails when they
 are stale.
 
@@ -272,8 +272,8 @@ plays two roles for an order, `ordered_on` and `promised_on`. `OrderLine` carrie
 ## Relations
 
 The types are those of DuckDB. Money is `DECIMAL(12,2)` in the tables and `Real`
-in the model, because the model has no decimal type. Which columns can be NULL is
-part of the data contract (#203).
+in the model, because the model has no decimal type. Which columns can be NULL,
+and what NULL means there, is in the [data contract](dgm-benchmark-data.md#null).
 
 <!-- BEGIN GENERATED: tests/dgm_ab/model_page.py relations -->
 
