@@ -27,6 +27,14 @@ from sqldim.core.query.dgm.nl.pipeline._topology import (  # noqa: F401
     BRANCHES,
     COMPONENTS,
     EDGES,
+    Stage,
+)
+from sqldim.core.query.dgm.nl.pipeline._trace import (  # noqa: F401
+    Ending,
+    ExecutedQuery,
+    TraceStep,
+    TurnTrace,
+    turn_trace,
 )
 from sqldim.core.query.dgm.nl.pipeline._turns import (  # noqa: F401
     resume_turn,

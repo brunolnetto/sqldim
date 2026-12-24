@@ -63,6 +63,7 @@ def _row(c: Component) -> str:
     module = c.fn.__module__.removeprefix("sqldim.core.query.dgm.nl.")
     cells = [
         f"`{c.name}`",
+        c.stage.value.lower(),
         c.kind if c.agent is None else f"agent (`NLAgents.{c.agent}`)",
         f"`{module}.{c.name}`",
         f"`{c.schema.__name__}`",
@@ -77,6 +78,7 @@ def _row(c: Component) -> str:
 def render() -> str:
     head = [
         "Component",
+        "Stage",
         "Kind",
         "Callable",
         "Schema",

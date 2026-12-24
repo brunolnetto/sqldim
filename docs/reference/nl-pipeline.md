@@ -35,23 +35,23 @@ graph that the code blocks of §11.10 build when executed.
 
 <!-- BEGIN GENERATED: tests/conformance/nl_pipeline.py -->
 
-| Component | Kind | Callable | Schema | Needs | Writes | Next | Test |
-|---|---|---|---|---|---|---|---|
-| `entity_resolution` | agent (`NLAgents.entity`) | `pipeline._nodes.entity_resolution` | `EntityResolutionResult` | `utterance` | `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision`, `selection`, `invalid_picks`, `gate_rounds`, `job`, `submission_error`, `final_result`, `explanation`, `follow_up_suggestions`, `error` | `route_after_entities`: resolved → `temporal_classification`; ask → `term_clarification` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
-| `temporal_classification` | agent (`NLAgents.temporal`) | `pipeline._nodes.temporal_classification` | `TemporalClassificationResult` | `entity_result` | `temporal_result` | `compositional_detection` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
-| `compositional_detection` | agent (`NLAgents.compositional`) | `pipeline._nodes.compositional_detection` | `CompositionalDetectionResult` | `temporal_result` | `compositional` | `candidate_generation` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
-| `candidate_ranking` | agent (`NLAgents.ranking`) | `pipeline._nodes.candidate_ranking` | `CandidateRankingResult` | `options` | `options` | `confirmation_loop` | `TestConfirmation::test_ranking_reorders_and_versions_the_list` |
-| `explanation_rendering` | agent (`NLAgents.explanation`) | `pipeline._nodes.explanation_rendering` | `ExplanationRenderResult` | `utterance` | `explanation`, `follow_up_suggestions` | end of the turn | `TestFailures::test_failed_explanation_keeps_the_result` |
-| `term_clarification` | deterministic | `pipeline._nodes.term_clarification` | `Selection` | `entity_result` | `utterance`, `utterance_version`, `invalid_picks`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision` | `route_after_term`: reresolve → `entity_resolution`; invalid → `term_clarification`; give_up → `explanation_rendering` | `TestTerms::test_the_meaning_continues_the_same_question` |
-| `candidate_generation` | deterministic | `pipeline._nodes.candidate_generation` | `OptionSet` | `entity_result`, `temporal_result`, `compositional` | `options`, `option_page`, `selection`, `selection_error` | `candidate_ranking` | `TestRefinement::test_more_pages_without_resolving_again` |
-| `confirmation_loop` | deterministic | `pipeline._nodes.confirmation_loop` | `Selection` | `options` | `selection`, `selected`, `selection_error`, `invalid_picks` | `route_after_confirmation`: confirmed → `dag_construction`; revise → `apply_refinement`; invalid → `confirmation_loop`; give_up → `explanation_rendering` | `TestConfirmation::test_stale_version_and_unknown_id_are_rejected` |
-| `apply_refinement` | deterministic | `pipeline._nodes.apply_refinement` | `NLInterfaceState` | `selection` | `utterance`, `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision` | `route_after_revision`: reresolve → `entity_resolution`; regenerate → `candidate_generation` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
-| `dag_construction` | deterministic | `pipeline._nodes.dag_construction` | `PlanRefModel` | `selected` | `plan` | `budget_gate` | `TestConfirmation::test_nothing_runs_before_the_user_picks` |
-| `budget_gate` | deterministic | `pipeline._nodes.budget_gate` | `BudgetDecisionModel` | `plan` | `gate_rounds`, `budget_decision` | `route_budget`: execute → `execution`; enqueue → `enqueue_async`; rewrite → `apply_rewrite`; clarify → `clarification`; explain → `explanation_rendering` | `TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` |
-| `apply_rewrite` | deterministic | `pipeline._nodes.apply_rewrite` | `PlanRefModel` | `plan`, `budget_decision` | `plan` | `route_after_rewrite`: execute → `execution`; enqueue → `enqueue_async` | `TestRewrite::test_allowed_rewrite_runs_once_without_a_second_gate` |
-| `enqueue_async` | deterministic | `pipeline._nodes.enqueue_async` | `JobTicketModel` | `plan`, `budget_decision` | `job`, `submission_error` | `explanation_rendering` | `TestAsync::test_accepted_job_has_a_ticket_and_no_rows` |
-| `execution` | deterministic | `pipeline._nodes.execution` | `ResultPayload` | `plan`, `budget_decision` | `final_result` | `explanation_rendering` | `TestDelivery::test_every_row_is_delivered` |
-| `clarification` | deterministic | `pipeline._nodes.clarification` | `OptionSet` | `plan`, `options` | `options`, `option_page`, `selection`, `selection_error` | `confirmation_loop` | `TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` |
+| Component | Stage | Kind | Callable | Schema | Needs | Writes | Next | Test |
+|---|---|---|---|---|---|---|---|---|
+| `entity_resolution` | grounding | agent (`NLAgents.entity`) | `pipeline._nodes.entity_resolution` | `EntityResolutionResult` | `utterance` | `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision`, `selection`, `invalid_picks`, `gate_rounds`, `job`, `submission_error`, `final_result`, `explanation`, `follow_up_suggestions`, `error` | `route_after_entities`: resolved → `temporal_classification`; ask → `term_clarification` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
+| `temporal_classification` | interpretation | agent (`NLAgents.temporal`) | `pipeline._nodes.temporal_classification` | `TemporalClassificationResult` | `entity_result` | `temporal_result` | `compositional_detection` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
+| `compositional_detection` | interpretation | agent (`NLAgents.compositional`) | `pipeline._nodes.compositional_detection` | `CompositionalDetectionResult` | `temporal_result` | `compositional` | `candidate_generation` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
+| `candidate_ranking` | interpretation | agent (`NLAgents.ranking`) | `pipeline._nodes.candidate_ranking` | `CandidateRankingResult` | `options` | `options` | `confirmation_loop` | `TestConfirmation::test_ranking_reorders_and_versions_the_list` |
+| `explanation_rendering` | answer | agent (`NLAgents.explanation`) | `pipeline._nodes.explanation_rendering` | `ExplanationRenderResult` | `utterance` | `explanation`, `follow_up_suggestions` | end of the turn | `TestFailures::test_failed_explanation_keeps_the_result` |
+| `term_clarification` | grounding | deterministic | `pipeline._nodes.term_clarification` | `Selection` | `entity_result` | `utterance`, `utterance_version`, `invalid_picks`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision` | `route_after_term`: reresolve → `entity_resolution`; invalid → `term_clarification`; give_up → `explanation_rendering` | `TestTerms::test_the_meaning_continues_the_same_question` |
+| `candidate_generation` | interpretation | deterministic | `pipeline._nodes.candidate_generation` | `OptionSet` | `entity_result`, `temporal_result`, `compositional` | `options`, `option_page`, `selection`, `selection_error` | `candidate_ranking` | `TestRefinement::test_more_pages_without_resolving_again` |
+| `confirmation_loop` | interpretation | deterministic | `pipeline._nodes.confirmation_loop` | `Selection` | `options` | `selection`, `selected`, `selection_error`, `invalid_picks` | `route_after_confirmation`: confirmed → `dag_construction`; revise → `apply_refinement`; invalid → `confirmation_loop`; give_up → `explanation_rendering` | `TestConfirmation::test_stale_version_and_unknown_id_are_rejected` |
+| `apply_refinement` | interpretation | deterministic | `pipeline._nodes.apply_refinement` | `NLInterfaceState` | `selection` | `utterance`, `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision` | `route_after_revision`: reresolve → `entity_resolution`; regenerate → `candidate_generation` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
+| `dag_construction` | construction | deterministic | `pipeline._nodes.dag_construction` | `PlanRefModel` | `selected` | `plan` | `budget_gate` | `TestConfirmation::test_nothing_runs_before_the_user_picks` |
+| `budget_gate` | construction | deterministic | `pipeline._nodes.budget_gate` | `BudgetDecisionModel` | `plan` | `gate_rounds`, `budget_decision` | `route_budget`: execute → `execution`; enqueue → `enqueue_async`; rewrite → `apply_rewrite`; clarify → `clarification`; explain → `explanation_rendering` | `TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` |
+| `apply_rewrite` | construction | deterministic | `pipeline._nodes.apply_rewrite` | `PlanRefModel` | `plan`, `budget_decision` | `plan` | `route_after_rewrite`: execute → `execution`; enqueue → `enqueue_async` | `TestRewrite::test_allowed_rewrite_runs_once_without_a_second_gate` |
+| `enqueue_async` | execution | deterministic | `pipeline._nodes.enqueue_async` | `JobTicketModel` | `plan`, `budget_decision` | `job`, `submission_error` | `explanation_rendering` | `TestAsync::test_accepted_job_has_a_ticket_and_no_rows` |
+| `execution` | execution | deterministic | `pipeline._nodes.execution` | `ResultPayload` | `plan`, `budget_decision` | `final_result` | `explanation_rendering` | `TestDelivery::test_every_row_is_delivered` |
+| `clarification` | interpretation | deterministic | `pipeline._nodes.clarification` | `OptionSet` | `plan`, `options` | `options`, `option_page`, `selection`, `selection_error` | `confirmation_loop` | `TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` |
 
 Callables are relative to `sqldim.core.query.dgm.nl`; tests are in `tests/query/test_nl_pipeline.py`.
 
@@ -102,6 +102,41 @@ nobody is there to answer, and the turn ends with `NO_CANDIDATES`.
 | An agent times out or its model cannot be reached | `AgentTimeout` / `AgentUnavailable` leaves the graph; the checkpoint stays before the step, and `resume_turn` retries it |
 | A model, checkpointer or runtime component is missing | `NotConfigured`, naming it, before anything runs |
 | A bug, or an update that breaks a state invariant | the exception leaves the graph |
+
+## Trace
+
+`turn_trace` says what each stage of a turn did. It reads the checkpoints and
+runs nothing ([ADR 0026](../adr/0026-a-turn-is-traced-from-its-checkpoints.md)):
+
+```python
+trace = await turn_trace(app, runtime, "t-1")   # or: await session.trace()
+
+trace.ending          # how the turn stands
+trace.stopped_at      # the stage that stopped it; None if it went through all
+trace.executed        # the statement that ran, its datasets and its row count
+trace.steps           # node, stage, status, output and error of every step
+```
+
+| `ending` | Meaning |
+|---|---|
+| `ANSWERED`, `EMPTY` | the query ran. If `stopped_at` is `ANSWER`, the result could not be put into words |
+| `QUEUED`, `NOT_QUEUED` | the job was accepted, or refused |
+| `ASKED` | the turn waits for the user |
+| `UNINTERPRETABLE`, `REJECTED`, `UNDERSPECIFIED` | the question itself, in the terms of the [contract](nl-interpretation-contract.md#outcomes) |
+| `UNSUPPORTED` | the question is valid, and this build or host cannot run it |
+| `OVER_BUDGET` | the gate refused the cost |
+| `ABANDONED` | three answers in a row were not valid |
+| `FAILED` | a stage did its work and it broke; `error` says how |
+| `INCONCLUSIVE` | a step was not carried out, for example because the model could not be reached. Trying again can give another ending |
+
+`planned_query` is the statement of the plan, also when it did not run or broke.
+`dgm_query` returns the trace in `ToolCallResult.trace`, with the queries that
+ran only to compare readings in `compared`. The trace holds the user's words and
+the text of the queries, but no rows. A run with `durability="exit"` keeps only its last step.
+
+An explanation that states a number which is not in its facts is sent back to
+the agent, because the agent never sees the rows. After two retries the turn
+keeps its rows and has no text. Numbers written as words are not checked.
 
 ## Recovery
 

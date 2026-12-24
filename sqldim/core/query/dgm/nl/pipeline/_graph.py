@@ -102,7 +102,7 @@ def _boundary(c: Component, agents: NLAgents, timeout_s: float) -> Callable[...,
         context = _require(c, state, runtime.context)
         key = check_thread(context, get_config()["configurable"].get("thread_id"))
         ctx = NodeContext(context, agents, timeout_s, runtime.stream_writer, key)
-        with logfire.span("dgm.nl.{node}", node=c.name):
+        with logfire.span("dgm.nl.{node}", node=c.name, stage=c.stage.value):
             try:
                 update = await c.fn(state, ctx)
             except RECORDED as exc:

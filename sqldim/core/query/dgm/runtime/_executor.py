@@ -169,6 +169,7 @@ class ExecutionResult:
     chunks: Iterator[list[tuple]] | None = None
     chunk_size: int | None = None
     warning: str | None = None
+    query_text: str | None = None  # the statement the backend ran
 
 
 # ---------------------------------------------------------------------------
@@ -394,7 +395,13 @@ class PlanExecutor:
         with _typed_errors():
             cur = self._backend.execute(d.plan.query_text, datasets)
         columns = tuple(c[0] for c in (cur.description or ()))
-        result = ExecutionResult(d.mode, columns, datasets, warning=d.warning)
+        result = ExecutionResult(
+            d.mode,
+            columns,
+            datasets,
+            warning=d.warning,
+            query_text=d.plan.query_text,
+        )
         if d.mode == "PROCEED":
             with _typed_errors():
                 result.rows = list(cur.fetchall())

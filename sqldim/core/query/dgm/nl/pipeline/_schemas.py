@@ -377,6 +377,8 @@ class ResultPayload(_Contract):
     rows: list[list[Any]]
     chunk_size: int | None = None
     warning: str | None = None
+    query_text: str | None = None  # the statement that gave the rows
+    datasets: list[str] = []  # what it read
 
 
 # ---------------------------------------------------------------------------

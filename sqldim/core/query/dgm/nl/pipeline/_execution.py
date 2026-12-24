@@ -56,6 +56,8 @@ def _execute(
             "columns": list(result.columns),
             "rows": rows,
             "chunk_size": result.chunk_size,
+            "query_text": result.query_text,
+            "datasets": sorted(result.datasets),
         }
     )
 

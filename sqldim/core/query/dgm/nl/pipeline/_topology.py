@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -24,6 +25,7 @@ __all__ = [
     "ENTRY",
     "FAILURE_NODE",
     "MAX_INVALID_PICKS",
+    "Stage",
 ]
 
 MAX_INVALID_PICKS = 3
@@ -36,6 +38,16 @@ NodeFn = Callable[[m.NLInterfaceState, n.NodeContext], Awaitable[dict[str, Any]]
 Router = Callable[[m.NLInterfaceState], str]
 
 
+class Stage(str, Enum):
+    """What a node is for: the part of a turn that its failure belongs to."""
+
+    GROUNDING = "GROUNDING"  # the words, mapped to the model
+    INTERPRETATION = "INTERPRETATION"  # the readings, and which one is meant
+    CONSTRUCTION = "CONSTRUCTION"  # the plan, and whether it fits the budget
+    EXECUTION = "EXECUTION"
+    ANSWER = "ANSWER"  # the result, put into words
+
+
 @dataclass(frozen=True)
 class Component:
     """One node: its callable and the state it needs, writes and produces.
@@ -45,6 +57,7 @@ class Component:
     ``schema`` validates what it produces.
     """
 
+    stage: Stage
     kind: Literal["agent", "deterministic"]
     fn: NodeFn
     needs: tuple[str, ...]
@@ -58,15 +71,24 @@ class Component:
 
 
 def _agent(
-    agent: str, fn: NodeFn, needs: tuple[str, ...], writes: tuple[str, ...], schema: Any
+    agent: str,
+    stage: Stage,
+    fn: NodeFn,
+    needs: tuple[str, ...],
+    writes: tuple[str, ...],
+    schema: Any,
 ) -> Component:
-    return Component("agent", fn, needs, writes, schema, agent)
+    return Component(stage, "agent", fn, needs, writes, schema, agent)
 
 
 def _step(
-    fn: NodeFn, needs: tuple[str, ...], writes: tuple[str, ...], schema: Any
+    stage: Stage,
+    fn: NodeFn,
+    needs: tuple[str, ...],
+    writes: tuple[str, ...],
+    schema: Any,
 ) -> Component:
-    return Component("deterministic", fn, needs, writes, schema)
+    return Component(stage, "deterministic", fn, needs, writes, schema)
 
 
 _OFFER = ("options", "option_page", "selection", "selection_error")
@@ -75,6 +97,7 @@ _ALL: tuple[Component, ...] = (
     # Agent nodes (5)
     _agent(
         "entity",
+        Stage.GROUNDING,
         n.entity_resolution,
         ("utterance",),
         ("utterance_version", *n._PER_TURN),
@@ -82,6 +105,7 @@ _ALL: tuple[Component, ...] = (
     ),
     _agent(
         "temporal",
+        Stage.INTERPRETATION,
         n.temporal_classification,
         ("entity_result",),
         ("temporal_result",),
@@ -89,6 +113,7 @@ _ALL: tuple[Component, ...] = (
     ),
     _agent(
         "compositional",
+        Stage.INTERPRETATION,
         n.compositional_detection,
         ("temporal_result",),
         ("compositional",),
@@ -96,6 +121,7 @@ _ALL: tuple[Component, ...] = (
     ),
     _agent(
         "ranking",
+        Stage.INTERPRETATION,
         n.candidate_ranking,
         ("options",),
         ("options",),
@@ -103,6 +129,7 @@ _ALL: tuple[Component, ...] = (
     ),
     _agent(
         "explanation",
+        Stage.ANSWER,
         n.explanation_rendering,
         ("utterance",),
         ("explanation", "follow_up_suggestions"),
@@ -110,45 +137,67 @@ _ALL: tuple[Component, ...] = (
     ),
     # Deterministic nodes (10)
     _step(
+        Stage.GROUNDING,
         n.term_clarification,
         ("entity_result",),
         ("utterance", "utterance_version", "invalid_picks", *n._DERIVED),
         m.Selection,
     ),
     _step(
+        Stage.INTERPRETATION,
         n.candidate_generation,
         ("entity_result", "temporal_result", "compositional"),
         _OFFER,
         m.OptionSet,
     ),
     _step(
+        Stage.INTERPRETATION,
         n.confirmation_loop,
         ("options",),
         ("selection", "selected", "selection_error", "invalid_picks"),
         m.Selection,
     ),
     _step(
+        Stage.INTERPRETATION,
         n.apply_refinement,
         ("selection",),
         ("utterance", "utterance_version", *n._DERIVED),
         m.NLInterfaceState,
     ),
-    _step(n.dag_construction, ("selected",), ("plan",), m.PlanRefModel),
     _step(
+        Stage.CONSTRUCTION, n.dag_construction, ("selected",), ("plan",), m.PlanRefModel
+    ),
+    _step(
+        Stage.CONSTRUCTION,
         n.budget_gate,
         ("plan",),
         ("gate_rounds", "budget_decision"),
         m.BudgetDecisionModel,
     ),
-    _step(n.apply_rewrite, ("plan", "budget_decision"), ("plan",), m.PlanRefModel),
     _step(
+        Stage.CONSTRUCTION,
+        n.apply_rewrite,
+        ("plan", "budget_decision"),
+        ("plan",),
+        m.PlanRefModel,
+    ),
+    _step(
+        Stage.EXECUTION,
         n.enqueue_async,
         ("plan", "budget_decision"),
         ("job", "submission_error"),
         m.JobTicketModel,
     ),
-    _step(n.execution, ("plan", "budget_decision"), ("final_result",), m.ResultPayload),
-    _step(n.clarification, ("plan", "options"), _OFFER, m.OptionSet),
+    _step(
+        Stage.EXECUTION,
+        n.execution,
+        ("plan", "budget_decision"),
+        ("final_result",),
+        m.ResultPayload,
+    ),
+    _step(
+        Stage.INTERPRETATION, n.clarification, ("plan", "options"), _OFFER, m.OptionSet
+    ),
 )
 COMPONENTS: dict[str, Component] = {c.name: c for c in _ALL}
 

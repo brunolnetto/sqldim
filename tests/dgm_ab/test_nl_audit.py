@@ -363,6 +363,14 @@ class TestSeveralReadings:
         assert ends == {"Customer paid for Sale", "Customer placed Sale"}
         assert "rows" not in asked
 
+    @pytest.mark.parametrize("sales", [SALES, ONLY_NORTH_AGREES], ids=str)
+    def test_the_trace_has_every_query(self, sales: str, statements: list[str]) -> None:
+        """Also those that ran only to be compared, and in an answer or not."""
+        trace = answer("revenue by region", BY_REGION, Shop(sales=sales)).trace
+        assert trace is not None
+        ran = [*trace["compared"], *([trace["executed"]] if trace["executed"] else [])]
+        assert [q["query_text"] for q in ran] == statements != []
+
     def test_equal_answers_are_an_answer(self, statements: list[str]) -> None:
         data = answered("revenue by region", BY_REGION, Shop(sales=PAID_BY_THE_BUYER))
         assert len(statements) == 2  # each reading ran once
@@ -604,6 +612,10 @@ class TestQuestionsBack:
         unsupported = result.error.kind is ToolErrorKind.UNSUPPORTED
         assert unsupported == (cause == "UNSUPPORTED")
         assert unsupported or result.error.kind is ToolErrorKind.INVALID_ARGUMENTS
+        assert result.trace is not None
+        stage = "GROUNDING" if cause == "UNINTERPRETABLE" else "INTERPRETATION"
+        assert (result.trace["ending"], result.trace["stopped_at"]) == (cause, stage)
+        assert result.trace["executed"] is None
 
     async def test_an_unresolved_term_is_asked_and_the_question_goes_on(self) -> None:
         """G7: the user explains the term and repeats nothing."""

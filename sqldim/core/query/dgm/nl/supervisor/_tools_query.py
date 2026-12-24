@@ -32,6 +32,8 @@ anything else                  FAILED with the kind of the failure
 =============================  ===============================================
 
 ``cost_actual`` is what the backend measured, also for a call that failed.
+``trace`` says what each stage of the turn did, and the queries that ran, however
+the call ended.
 ``question`` is the skeleton and the parameters of the question answered, so a
 later call can vary them (``dgm_sensitivity_sweep``).
 """
@@ -44,7 +46,11 @@ from typing import Any
 
 from langchain_core.runnables.config import var_child_runnable_config
 
-from sqldim.core.query.dgm.nl.pipeline import NLInterfaceState, TurnOutcome
+from sqldim.core.query.dgm.nl.pipeline import (
+    ExecutedQuery,
+    NLInterfaceState,
+    TurnOutcome,
+)
 from sqldim.core.query.dgm.nl.pipeline._schemas import QueryCandidate
 from sqldim.core.query.dgm.nl.pipeline._words import unused_words
 from sqldim.core.query.dgm.nl.supervisor._compare import (
@@ -81,7 +87,12 @@ from sqldim.core.query.dgm.nl.supervisor._types import (
 )
 from sqldim.core.query.dgm.planner._gate import BudgetDecisionKind
 from sqldim.core.query.dgm.planner._targets import CostEstimate
-from sqldim.core.query.dgm.runtime import NotConfigured, Refusal, occurs
+from sqldim.core.query.dgm.runtime import (
+    NotConfigured,
+    Refusal,
+    UnknownIdentifier,
+    occurs,
+)
 
 __all__ = ["ContractQueryTool"]
 
@@ -124,11 +135,13 @@ def _answered(end: Any) -> bool:
     return not isinstance(end, NLInterfaceState) or end.outcome in _ANSWERS
 
 
-async def _compared(session: Any, utterance: str) -> tuple[Any, OtherReadings]:
+async def _compared(
+    session: Any, utterance: str, ran: list[ExecutedQuery]
+) -> tuple[Any, OtherReadings]:
     """The turn, if every reading of the question gives its answer.
 
     The others run first, so the language model explains a result only when
-    they already agree with each other.
+    they already agree with each other.  Their queries are added to *ran*.
     """
     shown = await session.ask(utterance, use_defaults=True)
     if isinstance(shown, NLInterfaceState):
@@ -137,7 +150,7 @@ async def _compared(session: Any, utterance: str) -> tuple[Any, OtherReadings]:
     if not shown["complete"]:
         raise ask_back(AskReason.NOT_COMPARED, readings)
     several = len(readings) > 1
-    equal = await run_readings(session.runtime, readings) if several else []
+    equal = await run_readings(session.runtime, readings, ran) if several else []
     first, *others = shown["options"]
     end = await session.answer(
         action="select",
@@ -153,6 +166,18 @@ async def _compared(session: Any, utterance: str) -> tuple[Any, OtherReadings]:
         complete=shown["complete"],
         ranking_discarded=shown["ranking_discarded"],
     )
+
+
+async def _trace(session: Any, ran: list[ExecutedQuery]) -> dict[str, Any] | None:
+    """The trace of the turn as plain data; ``None`` if no step had started."""
+    try:
+        trace = await session.trace()
+    except UnknownIdentifier:
+        return None
+    plain: dict[str, Any] = trace.model_copy(update={"compared": ran}).model_dump(
+        mode="json"
+    )
+    return plain
 
 
 # ---------------------------------------------------------------------------
@@ -358,10 +383,12 @@ class ContractQueryTool(BaseTool):
             budget=ctx.budget,
         )
         async with Opened(manager) as session:
+            ran: list[ExecutedQuery] = []
             try:
-                return await _compared(session, args["utterance"])
+                return await _compared(session, args["utterance"], ran)
             finally:
                 progress.cost = session.observed_cost()
+                progress.trace = await _trace(session, ran)
 
     def explain(self, arguments: dict[str, Any]) -> str:
         return (
