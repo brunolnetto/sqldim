@@ -174,21 +174,21 @@ uses it. The gaps G1 to G8 are those of the audit.
 | Contract | Today | State | What is missing |
 |---|---|---|---|
 | the question | `NLInterfaceState.utterance`, `NLInterfaceState.utterance_version` | reuse |  |
-| the context | `ToolContext.user_text` | partial | the graph itself sees one text only (G7) |
+| the context | `ToolContext.user_text` | partial | the graph sees the question and the meaning of its terms, not the questions before it |
 | `query` | `QueryCandidate.spec`, `QueryCandidate.point` | reuse |  |
 | `words` for a value | `ValueMention.words` | reuse |  |
 | `words` for a function | `FunctionMention.words` | reuse |  |
 | `words` for a type or property | `EntityResolutionResult.node_aliases`, `EntityResolutionResult.prop_terms` | partial | the words are not checked: one that is not in the question is accepted |
 | `unused` | `NLTurnResult.unused_words` | reuse |  |
 | `parameters` | `QueryCandidate.point` | reuse |  |
-| `missing` | `Neighbour.needs` | implementation gap | the type exists for a move; a question needs the same field (G7) |
+| `missing` | `EntityResolutionResult.unresolved`, `Neighbour.needs` | partial | only a part that the question has words for, such as “the period” |
 | `assumed` | `QueryCandidate.assumed`, `NLTurnResult.unstated_values` | reuse |  |
 | `violates` | `TurnError.cause`, `TurnError.rule` | reuse |  |
 | the other readings | `OtherReadings.descriptions`, `OtherReadings.total`, `OtherReadings.complete` | reuse |  |
 | the order | `CandidateRankingResult.order` | reuse |  |
 | the user's choice | `Selection.candidate_id` | reuse |  |
 | whether answers agree | `OtherReadings.agree` | reuse |  |
-| `clarification` | `OptionSet.items`, `AskReason.ANSWERS_DIFFER` | partial | a missing parameter and an unknown word are errors, not questions (G7) |
+| `clarification` | `OptionSet.items`, `Selection.text`, `AskReason.ANSWERS_DIFFER` | partial | without a user, an unknown word is an error that names it |
 
 <!-- END GENERATED -->
 
@@ -196,10 +196,10 @@ uses it. The gaps G1 to G8 are those of the audit.
 
 | Outcome | Today |
 |---|---|
-| `uninterpretable` | cause `UNINTERPRETABLE`, with the words that the language model listed |
+| `uninterpretable` | with a user, the turn asks what the word means and goes on. Without one, cause `UNINTERPRETABLE`, with the words that the language model listed |
 | `rejected` | cause `REJECTED`, with the rule when the code can name it |
 | `unsupported` | cause `UNSUPPORTED` |
-| `underspecified` | cause `UNDERSPECIFIED`, only when two roles of one type are not told apart (G7) |
+| `underspecified` | cause `UNDERSPECIFIED`, when two roles of one type are not told apart. A part that the question has words for, such as “the period”, is asked as a word |
 | `ambiguous` | with a user, the options. Without one, `NEEDS_CLARIFICATION` with `reason`, `about` and `options` |
 | `inconclusive` | a typed error: `TIMEOUT` or `TOOL_FAILURE` |
 
@@ -223,7 +223,7 @@ A type for “reading” is not needed: `QueryCandidate` gains the fields that i
    four readings.
 2. **G5**, done: the cause of a refusal, as data.
 3. **G1b**, done: the comparison, and the question back.
-4. **G7**: the answer to a question back continues the same question.
+4. **G7**, done: the answer to a question back continues the same question.
 
 Can be tested now, without a change: that no invalid query is offered, that nothing
 runs before a user picks, that a value comes from the words, and that other
@@ -237,7 +237,11 @@ readings are disclosed.
 - A reading that nobody proposed cannot be compared. Agreement covers the readings
   that were found.
 - A question back names one part in `about`. When the readings differ in more
-  than one, the caller still has to find the words that settle the others (G7).
+  than one, the caller still has to find the words that settle the others.
+- A part that the question never mentions, such as the measure in “and in the
+  South?”, is not asked. The user sees the options that the words allow.
+- Whether a word is unknown is for the language model to say. One that it maps to
+  the wrong property is not asked.
 - The supervisor may plan again after a question back, and its planner may pick a
   reading. The reply shows the question back all the same.
 - No run with a real language model supports this page yet.

@@ -672,7 +672,7 @@ The cheapest come first. A suggestion that adds a filter names it in `needs`
 and leaves its value to you. `not_offered` counts valid questions this build
 cannot run ([ADR 0021](../adr/0021-explore-suggests-only-structural-moves.md)).
 
-`sqldim nl ask --dataset` answers a question through the fourteen-node graph of
+`sqldim nl ask --dataset` answers a question through the fifteen-node graph of
 §11.10 ([NL pipeline](../reference/nl-pipeline.md)) and runs only the option the
 user picks. The heuristic demo path is separate: a keyword planner, template or
 LLM-written SQL and nodes that confirm automatically. It runs only with

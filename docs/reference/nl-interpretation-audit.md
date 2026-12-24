@@ -15,7 +15,7 @@ The words *reading*, *admissible*, *sufficient*, *material* and the outcomes
 
 ## Closed since
 
-The diagnosis below is kept as it was written. Eight gaps were closed after it
+The diagnosis below is kept as it was written. The nine gaps were closed after it
 (#216), so the text of those findings no longer describes the code. The tests
 they name now show the new behaviour.
 
@@ -28,10 +28,11 @@ they name now show the new behaviour.
 | **G4** | A filter value that the user did not write is listed in `unstated_values`. The reply names it, and shows the text that was asked. The query still runs. |
 | **G5** | A refusal has a `cause` (`UNINTERPRETABLE`, `REJECTED`, `UNDERSPECIFIED`, `UNSUPPORTED`) and the `rule` when it is known. The code is still `NO_CANDIDATES`. |
 | **G6** | The options of a clarification are shown to the planner, and to the user unless the question is answered. |
+| **G7** | With a user, the turn waits for the meaning of an unknown term, one at a time. The meaning takes the place of the term, and the rest of the question is kept. Without a user, the call still ends with the terms. |
 | **G8** | When routes were left out, the last page and `dgm_query` say that others may exist. |
 
-G7 is open. The
-[interpretation contract](nl-interpretation-contract.md) says what each must do.
+The [interpretation contract](nl-interpretation-contract.md) says what each had to
+do, and which parts of it are still partial.
 
 ## Decision
 
@@ -162,7 +163,7 @@ describe the demo well. Production differs on each of them.
 | **2. Candidates are generic `SELECT … FROM table` texts** | **Confirmed.** Same function. A question about customers is answered from the first table in the alphabet. `TestDemo::test_the_first_table_answers_a_question_about_another` | **Refuted.** `runtime/_lattice_space.py:LatticeQuestionSpace` proposes members of `Q_valid`, with measure, keys, filter and route in words. `TestGrounding::test_a_candidate_is_a_question_of_the_model` |
 | **3. `band_coverage` and `cost_estimate` pass for proof of validity** | **Confirmed as meaningless, corrected as a risk.** The bands are always `["B1"]` and the cost is the number of columns. Nothing reads them as proof. `TestDemo::test_bands_and_cost_are_made_up` | **Corrected.** Both are computed from the plan. The cost feeds the gate; it would also order options of equal rank, but both question spaces give every option its own rank. No decision reads the bands. Neither says anything about intent: two readings with different answers have the same values. `TestGrounding::test_bands_and_cost_do_not_tell_readings_apart` |
 | **4. The first candidate is confirmed automatically** | **Confirmed, and worse with a model.** `_confirmation_loop_node` always picks option 0. With a model, another agent then writes the SQL without reading the option. `TestDemo::test_the_first_table_answers_a_question_about_another`, `TestDemo::test_with_a_model_the_confirmed_candidate_is_not_what_runs` | **Refuted with a user, confirmed without one.** Interactively nothing runs before a pick (`tests/query/test_nl_pipeline.py::TestConfirmation::test_nothing_runs_before_the_user_picks`, `TestSeveralReadings::test_the_user_is_asked_in_every_case`). `dgm_query` takes the first (`_tools_query.py:_compared`), as §12.2 declares: `TestSeveralReadings::test_different_answers_are_asked_back` |
-| **5. Clarification is generic and names no missing parameter** | **Confirmed.** `_clarification_node` lists the gate's options about cost, or says only “the question needs clarification”. `TestDemo::test_the_clarification_names_nothing` | **Corrected.** `CLARIFY` concerns cost only, and its options are concrete. An unresolved term is named, but ends the turn. No contract names a missing parameter. `tests/query/test_nl_pipeline.py::TestDelivery::test_clarify_offers_refinements_and_gates_the_choice`, `TestQuestionsBack::test_an_unresolved_term_ends_the_turn` |
+| **5. Clarification is generic and names no missing parameter** | **Confirmed.** `_clarification_node` lists the gate's options about cost, or says only “the question needs clarification”. `TestDemo::test_the_clarification_names_nothing` | **Corrected.** `CLARIFY` concerns cost only, and its options are concrete. An unresolved term is named, but ends the turn. No contract names a missing parameter. `tests/query/test_nl_pipeline.py::TestDelivery::test_clarify_offers_refinements_and_gates_the_choice`, `TestQuestionsBack::test_an_unresolved_term_is_asked_and_the_question_goes_on` |
 | **6. The demo graph passes for production** | **Refuted.** It is never chosen by the code, and its results are marked. `tests/query/test_nl_fail_closed.py::TestNotBuiltOutsideDemo::test_no_selection_no_graph`, `tests/query/test_nl_fail_closed.py::TestDemoStates::test_every_state_is_marked_demo` | **Refuted.** `sqldim nl ask --dataset` and `dgm_query` run the production graph; without a model they are unavailable. `tests/cli/test_ask_command.py::TestFailClosedWithoutDemo::test_cli_without_demo_never_runs_the_demo`, `tests/supervisor/test_query_tool.py::TestRegistration::test_without_a_model_it_stays_unavailable` |
 
 The demo also fills in numbers that the question lacks: “rolling” becomes 30
@@ -285,7 +286,7 @@ The local host never clarifies, so today this needs a host with refinements.
 An unresolved term ends the turn as `FAILED`. The message says that the term is
 “asked back”, but nothing waits for an answer. The next question starts from
 its own text alone, so the user must repeat everything
-(`TestQuestionsBack::test_an_unresolved_term_ends_the_turn`). In the command,
+(`TestQuestionsBack::test_an_unresolved_term_is_asked_and_the_question_goes_on`). In the command,
 the process has ended.
 
 An open grain or measure is not asked about at all: “how are customers doing
@@ -353,7 +354,7 @@ The audit also looked for failures it did not find.
 | `uninterpretable` names the terms | `EntityResolutionResult.unresolved` | `TestGrounding::test_one_unresolved_term_stops_the_question` | partial: only if the agent lists them |
 | Clarification of cost | `nl/pipeline/_nodes.py:clarification` | `tests/query/test_nl_pipeline.py::TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` | reusable; not offered by the local host |
 | Clarification of meaning | new text replaces the whole question | `tests/query/test_nl_pipeline.py::TestRefinement::test_new_text_restarts_at_entity_resolution` | partial |
-| The conversation is context | the supervisor's planner sees the history; the graph sees one text | `TestQuestionsBack::test_an_unresolved_term_ends_the_turn` | partial |
+| The conversation is context | the supervisor's planner sees the history; the graph sees one text | `TestQuestionsBack::test_an_unresolved_term_is_asked_and_the_question_goes_on` | partial |
 | A value comes from the user | `runtime/_values.py:read_value` | `TestSupervisor::test_a_value_the_planner_added_is_disclosed` | partial: not under the supervisor |
 | Supervisor errors are typed | `nl/supervisor/_types.py:ToolErrorKind` | `tests/supervisor/test_query_tool.py::TestRefusals::test_a_term_that_is_not_grounded` | reusable |
 | The supervisor hands on a clarification | the context of the error | `TestSupervisor::test_the_options_of_a_clarification_are_shown` | partial |

@@ -605,17 +605,18 @@ class TestQuestionsBack:
         assert unsupported == (cause == "UNSUPPORTED")
         assert unsupported or result.error.kind is ToolErrorKind.INVALID_ARGUMENTS
 
-    async def test_an_unresolved_term_ends_the_turn(self) -> None:
-        """Nothing waits for the term; the next question starts from nothing."""
-        replies = {"churn": entity(unresolved=["churn"]), "revenue": REVENUE}
+    async def test_an_unresolved_term_is_asked_and_the_question_goes_on(self) -> None:
+        """G7: the user explains the term and repeats nothing."""
+        replies = {"churn": entity(unresolved=["churn"]), "total": BY_REGION | TOTAL}
         script = Script(entity=lambda p: replies[p.split()[0]])
         with session(script) as s:
-            state = await s.ask("churn of customers")
-            assert state.outcome is TurnOutcome.FAILED
-            assert state.error.code == "NO_CANDIDATES" and state.options is None
-            shown = await s.ask("revenue is what I meant")
-        assert shown["type"] == "candidates"
-        assert script.prompts("entity")[1] == "revenue is what I meant"
+            asked = await s.ask("churn by region")
+            assert (asked["type"], asked["term"]) == ("term", "churn")
+            shown = await s.answer(action="explain", text="total revenue")
+        assert shown["question"] == "total revenue by region"
+        assert all(
+            "for each Customer region" in o["description"] for o in shown["options"]
+        )
 
     def test_a_question_too_expensive_is_refused_without_options(self) -> None:
         """The local host has no refinement to offer, so it never clarifies."""

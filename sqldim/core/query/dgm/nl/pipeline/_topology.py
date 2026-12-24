@@ -108,7 +108,13 @@ _ALL: tuple[Component, ...] = (
         ("explanation", "follow_up_suggestions"),
         m.ExplanationRenderResult,
     ),
-    # Deterministic nodes (9)
+    # Deterministic nodes (10)
+    _step(
+        n.term_clarification,
+        ("entity_result",),
+        ("utterance", "utterance_version", "invalid_picks", *n._DERIVED),
+        m.Selection,
+    ),
     _step(
         n.candidate_generation,
         ("entity_result", "temporal_result", "compositional"),
@@ -152,6 +158,18 @@ COMPONENTS: dict[str, Component] = {c.name: c for c in _ALL}
 # ---------------------------------------------------------------------------
 
 
+def route_after_entities(s: m.NLInterfaceState) -> str:
+    """A term with no counterpart is asked, if somebody is there to answer."""
+    assert s.entity_result is not None
+    return "ask" if s.entity_result.unresolved and not s.use_defaults else "resolved"
+
+
+def route_after_term(s: m.NLInterfaceState) -> str:
+    if s.entity_result is None:  # the new text has not been read yet
+        return "reresolve"
+    return "give_up" if s.invalid_picks >= MAX_INVALID_PICKS else "invalid"
+
+
 def route_after_confirmation(s: m.NLInterfaceState) -> str:
     if s.selected is not None:
         return "confirmed"
@@ -181,7 +199,6 @@ def route_after_rewrite(s: m.NLInterfaceState) -> str:
 
 #: Unconditional successors (``None`` ends the turn).
 EDGES: dict[str, str | None] = {
-    "entity_resolution": "temporal_classification",
     "temporal_classification": "compositional_detection",
     "compositional_detection": "candidate_generation",
     "candidate_generation": "candidate_ranking",
@@ -195,6 +212,18 @@ EDGES: dict[str, str | None] = {
 
 #: Routed successors: the router and its label → node map.
 BRANCHES: dict[str, tuple[Router, dict[str, str]]] = {
+    "entity_resolution": (
+        route_after_entities,
+        {"resolved": "temporal_classification", "ask": "term_clarification"},
+    ),
+    "term_clarification": (
+        route_after_term,
+        {
+            "reresolve": "entity_resolution",
+            "invalid": "term_clarification",
+            "give_up": "explanation_rendering",
+        },
+    ),
     "confirmation_loop": (
         route_after_confirmation,
         {

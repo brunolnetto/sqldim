@@ -261,9 +261,10 @@ class OptionSet(_Contract):
 
 
 class Selection(_Contract):
-    """What the user sends back."""
+    """What the user sends back: ``select``, ``refine`` or ``more`` when options
+    are shown, ``explain`` or ``refine`` when the meaning of a term is asked."""
 
-    action: Literal["select", "refine", "more"]
+    action: Literal["select", "refine", "more", "explain"]
     option_set_version: int | None = None
     candidate_id: CandidateId | None = None
     text: str | None = None
@@ -274,8 +275,9 @@ class Selection(_Contract):
             self.option_set_version is None or self.candidate_id is None
         ):
             raise ValueError("select needs option_set_version and candidate_id")
-        if self.action == "refine" and not (self.text and self.text.strip()):
-            raise ValueError("refine needs text")
+        needs_text = self.action in ("refine", "explain")
+        if needs_text and not (self.text and self.text.strip()):
+            raise ValueError(f"{self.action} needs text")
         return self
 
 

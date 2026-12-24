@@ -16,7 +16,7 @@ from collections.abc import Iterable, Iterator
 
 from sqldim.core.query.dgm.nl.pipeline._schemas import EntityResolutionResult
 
-__all__ = ["unused_words"]
+__all__ = ["explained", "unused_words"]
 
 PLAIN = frozenset(
     """a an the of by per for each every in on at to with and all is are was were
@@ -56,13 +56,30 @@ def _named(description: str) -> Iterator[str]:
         yield from (_stem(w) for w in re.findall(r"[^\W_]+", part.casefold()))
 
 
+def _pattern(term: str) -> str:
+    """Matches *term* standing on its own, whatever its spacing."""
+    words = r"\s+".join(map(re.escape, term.split()))
+    return rf"(?<!\w){words}(?!\w)"
+
+
 def _without(text: str, terms: Iterable[str]) -> str:
     """*text* with each of *terms* blanked out, the longest first."""
     for term in sorted(terms, key=len, reverse=True):
-        words = r"\s+".join(map(re.escape, term.casefold().split()))
-        if words:
-            text = re.sub(rf"(?<!\w){words}(?!\w)", " ; ", text)
+        if term.strip():
+            text = re.sub(_pattern(term.casefold()), " ; ", text)
     return text
+
+
+def explained(utterance: str, term: str, meaning: str) -> str:
+    """*utterance* with *meaning* where *term* stood; the rest is kept.
+
+    A term that the entity agent did not quote exactly is not replaced: the
+    meaning is added at the end.
+    """
+    text, found = re.subn(
+        _pattern(term), lambda _: meaning, utterance, flags=re.IGNORECASE
+    )
+    return text if term.strip() and found else f"{utterance}, {meaning}"
 
 
 def unused_words(

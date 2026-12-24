@@ -75,7 +75,8 @@ class Host:
 
     def process(self) -> tuple[Any, World]:
         """A new process: nothing is shared but the fields above."""
-        w = world(store=self.store, con=self.con, sink=self.sink, **self.options)
+        options = {k: v for k, v in self.options.items() if k != "entity"}
+        w = world(store=self.store, con=self.con, sink=self.sink, **options)
         w.backend.statements = self.statements
         return build_nl_pipeline(model=self.script.model, checkpointer=self.saver), w
 
@@ -105,13 +106,24 @@ def _rewriting() -> dict[str, Any]:
     return {"gate_rewrites": r, "dag_rewrites": r, "substitutions": allowed}
 
 
-#: Options of the world and the user's answers; together they visit every node.
+def _unread(prompt: str) -> dict[str, Any]:
+    """The entity agent, for which "EU customers" is one unknown term."""
+    left = [EU] if EU in prompt else []
+    read = {"resolved": [], "values": [], "unresolved": left}
+    return {**read, "node_aliases": {} if left else {"x": "c"}}
+
+
+#: Options of the world (and of the script) and the user's answers; together they visit every node.
 PATHS: dict[str, tuple[Callable[[], dict[str, Any]], tuple[Answer, ...]]] = {
     "sync": (dict, (pick(EU),)),
     "async": (lambda: {"costs": Costs(eu=5_000), "dag": UNVERSIONED}, (pick(EU),)),
     "rewrite": (_rewriting, (pick(ALL),)),
     "clarify": (dict, (pick(ALL), pick("Only US customers"))),
     "refine": (dict, (say(action="refine", text="customers of the EU"), pick(EU))),
+    "term": (
+        lambda: {"entity": _unread},
+        (say(action="explain", text="customers"), pick(EU)),
+    ),
 }
 VISITS = {
     "sync": ("dag_construction", "budget_gate", "execution", "explanation_rendering"),
@@ -127,6 +139,7 @@ VISITS = {
         "confirmation_loop",
         "apply_refinement",
     ),
+    "term": ("entity_resolution", "term_clarification", "confirmation_loop"),
 }
 CASES = [(p, n, w) for p, ns in VISITS.items() for n in ns for w in ("before", "after")]
 
@@ -167,7 +180,9 @@ async def converse(host: Host, answers: tuple[Answer, ...]) -> NLInterfaceState:
 def host_of(tmp_path: Path, path: str, name: str) -> tuple[Host, tuple[Answer, ...]]:
     options, answers = PATHS[path]
     store = SqliteQuestionStore(tmp_path / f"{name}.db")
-    return Host(store, options()), answers
+    chosen = options()
+    script = Script(**{k: v for k, v in chosen.items() if k == "entity"})
+    return Host(store, chosen, script=script), answers
 
 
 _WHOLE: dict[str, tuple[Host, NLInterfaceState]] = {}

@@ -120,17 +120,43 @@ class TestConversation:
         assert rc == 1 and "nothing was run" in out and "row(s)" not in out
         assert ("There are no more options" in out) == ("more" in answers)
 
-    def test_unresolved_terms_end_the_turn(self, monkeypatch: Any, capsys: Any) -> None:
+    @pytest.mark.parametrize(
+        "answers",
+        [("", "US", "1"), ("new", "", QUESTION, "1")],
+        ids=["explained", "another-question"],
+    )
+    def test_an_unknown_term_is_asked(
+        self, monkeypatch: Any, capsys: Any, commerce: Any, answers: tuple[str, ...]
+    ) -> None:
+        def entity(prompt: str) -> dict[str, Any]:
+            if "home" not in prompt:
+                return _entity(prompt)
+            return (
+                _entity(prompt)
+                | {"resolved": [], "values": [], "functions": []}
+                | {"unresolved": ["home"]}
+            )
+
+        asked = "total quantity of home customers"
+        rc, _ = ask(monkeypatch, *answers, script=Script(entity=entity), question=asked)
+        out = capsys.readouterr().out
+        assert rc == 0 and "'home' is not in the data" in out
+        assert f"Question: {QUESTION}" in out
+        assert f"  {_quantity(commerce.get_connection(), 'US')}\n" in out
+
+    @pytest.mark.parametrize("answers", [(), ("quit",), ("new",), ("new", "q")])
+    def test_leaving_an_unknown_term_runs_nothing(
+        self, monkeypatch: Any, capsys: Any, answers: tuple[str, ...]
+    ) -> None:
         reply = {
             "resolved": [],
             "values": [],
             "unresolved": ["churn"],
             "node_aliases": {},
         }
-        rc, _ = ask(monkeypatch, script=Script(entity=reply))
+        rc, _ = ask(monkeypatch, *answers, script=Script(entity=reply))
         out = capsys.readouterr().out
-        assert rc == 1 and "churn" in out
-        assert "Outcome: FAILED. No result was produced." in out
+        assert rc == 1 and "churn" in out and "nothing was run" in out
 
     def test_the_agent_is_told_the_declared_aliases(self, commerce: Any) -> None:
         from sqldim.core.query.dgm.nl.pipeline._agents import _declared_aliases

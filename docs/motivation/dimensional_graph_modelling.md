@@ -3928,7 +3928,7 @@ Each architectural component of this specification, the section that defines it,
 | Question lattice, `Q_valid(𝒜)` enumeration and move graph | §8.11, §12.3, §12.7 | `core/query/dgm/lattice/` | Backs `dgm_what_can_i_answer`; the enumeration equals the §12.3 construction on its checked domain (`CLM-8.11-ENUM`); coverage (theorem part 3) not evidenced |
 | Question algebra, query DAG, CSE, persistent keys | §8.13–§8.14 | `core/query/dgm/algebra.py`, `_dag.py`, `_cse.py`, `planner/_ir_identity.py` | `question_key`, `result_key` and `deps(plan)` implemented (#148); `QuestionAlgebra.minimize` is wrong over UNION ALL (#186); `CLM-8.14-CANON` not evidenced |
 | Parameter space Π(q) | §8.15 | `core/query/dgm/parameters.py` | Module present; `CLM-8.15-PARAM` not evidenced |
-| Natural language interface | §11 | `core/query/dgm/nl/` | `nl/pipeline/`: the fourteen components of §11.10, with recovery (D50) and followed `ASYNC` jobs (D51), behind `sqldim nl ask --dataset` and `dgm_query`; time patterns and windows, composed questions, `SAMPLE` and the grounding report of §12.8 are refused. The heuristic graph remains only for demo mode (D47) |
+| Natural language interface | §11 | `core/query/dgm/nl/` | `nl/pipeline/`: the fifteen components of §11.10, with recovery (D50) and followed `ASYNC` jobs (D51), behind `sqldim nl ask --dataset` and `dgm_query`; time patterns and windows, composed questions, `SAMPLE` and the grounding report of §12.8 are refused. The heuristic graph remains only for demo mode (D47) |
 | Supervisor agent | §12 | `core/query/dgm/nl/supervisor/` | Contracts, bounded concurrency and authorization implemented (#129, #130, #142); `dgm_what_can_i_answer`, `dgm_validate_invariant` and `dgm_map_analytical_space` available, `dgm_query`, `dgm_sensitivity_sweep`, `dgm_correlate` and `dgm_explore_from` with a language model, `dgm_store_finding` and `dgm_retrieve_related` with a knowledge base (and, for the second, a move graph) |
 
 ### 9.2  Implementation roadmap
@@ -3997,7 +3997,7 @@ Each phase names the sections it implements, the result that shows it is done, a
 - Implementation stack: Pydantic-AI (five specialist agents) + LangGraph (state graph with HIL checkpoints).
 - DGMRuntime as Pydantic-AI dependency and LangGraph runtime context: schema, entity_registry, query_dag, recommender, gate, executor, budget. Not checkpointed.
 - Pydantic output schemas derived from DGM formal types; one versioned OptionSet for confirmation and clarification.
-- Five LLM-backed nodes (entity resolution, temporal classification, compositional detection, candidate ranking, explanation rendering) and nine deterministic nodes (candidate_generation, confirmation_loop, apply_refinement, dag_construction, budget_gate, apply_rewrite, enqueue_async, execution, clarification).
+- Five LLM-backed nodes (entity resolution, temporal classification, compositional detection, candidate ranking, explanation rendering) and ten deterministic nodes (term_clarification, candidate_generation, confirmation_loop, apply_refinement, dag_construction, budget_gate, apply_rewrite, enqueue_async, execution, clarification).
 - Explicit LangGraph cycles: refinement restarts at entity resolution; clarification returns to confirmation, bounded by MAX_GATE_ROUNDS.
 - Checkpointer for multi-turn state persistence across HIL pauses; state holds serialisable data only.
 - *Done when:* a turn checkpointed after confirmation resumes in a new process and reaches the same decision.
@@ -4412,7 +4412,7 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 
 **D41** — A cached result that depends on a source without a watermark is not served unless the caller sets `CachePolicy.accept_stale`, and then only within that age and flagged `possibly_stale`. This replaces the TTL fallback of ADR 0004. Recorded in `docs/adr/0011-unversioned-cache-entries-are-opt-in.md`.
 
-**D42** — The supervisor and the NL interface fail closed. `SUCCEEDED` means the contract was executed; an empty result is a success only after complete execution; missing capability, configuration or grant is reported as `NOT_IMPLEMENTED`, `UNSUPPORTED` or `UNAUTHORIZED`. The degrade route and `degrade_to` are removed: a REJECTED step is recovered only by a validated replan or ends the run. The NL graph runs only with all fourteen components and never with stub nodes. Recorded in `docs/adr/0012-supervisor-and-nl-fail-closed.md`.
+**D42** — The supervisor and the NL interface fail closed. `SUCCEEDED` means the contract was executed; an empty result is a success only after complete execution; missing capability, configuration or grant is reported as `NOT_IMPLEMENTED`, `UNSUPPORTED` or `UNAUTHORIZED`. The degrade route and `degrade_to` are removed: a REJECTED step is recovered only by a validated replan or ends the run. The NL graph runs only with all fifteen components and never with stub nodes. Recorded in `docs/adr/0012-supervisor-and-nl-fail-closed.md`.
 
 **D43** — Each of the nine supervisor tools has a contract table entry (§12.3): what it executes, what a success holds, when an empty result is legitimate, and its typed failures. Enumeration is bounded by explicit arguments and reports `complete`; a sweep runs exactly the listed values; an invariant check reports `holds` only after complete evaluation. These entries are the conformance target of #129 and #132–#134.
 
@@ -4445,6 +4445,8 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 **D57** — A PathJoin drops a tuple with no path instance; `optional: true` keeps it with the end alias bound to NULL. The planner and `dgm_query` used to differ on this. Recorded in `docs/adr/0023-a-path-join-keeps-no-node-without-a-path.md`.
 
 **D58** — Without a user, `dgm_query` runs every admissible reading of a question within its budget and returns an answer only if all agree; otherwise it asks. A rank never authorises an execution. An `ADDITIVE` measure with no stated function is summed, and the answer says so. Always asking, and running the first reading with a notice, were rejected. Recorded in `docs/adr/0024-readings-are-compared-before-an-answer.md`.
+
+**D59** — An unresolved term of a question is asked and waited for, when a user is there. The meaning replaces the term in the text and the question is read again. Keeping the grounding and patching it was rejected: the explanation would bypass the checks on the user's words (D58). This adds the node `term_clarification` to §11.10.
 
 ### 10.5  References
 
@@ -5117,10 +5119,10 @@ class CandidateRankingResult(BaseModel):
     confidence: list[float]
 
 class Selection(BaseModel):                 # what the user sends back
-    action:             str                 # "select" | "refine" | "more"
+    action:             str                 # "select" | "refine" | "more" | "explain"
     option_set_version: int | None = None   # required for "select"
     candidate_id:       CandidateId | None = None
-    text:               str | None = None   # required for "refine"
+    text:               str | None = None   # required for "refine" and "explain"
 
 class PlanRef(BaseModel):                   # serialisable reference to a plan; the plan itself is rebuilt
     question_key:     QuestionKey           # from (question_key, applied_rewrites) by the runtime
@@ -5304,7 +5306,24 @@ async def explanation_rendering_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     out = await run_agent(explanation_agent, str(facts), runtime.context)
     return {"explanation": out.explanation}
 
-# ---- Deterministic nodes (9) ----
+# ---- Deterministic nodes (10) ----
+
+async def term_clarification_node(s: NLInterfaceState, runtime: Ctx) -> dict:
+    term, *others = s.entity_result.unresolved
+    answer = interrupt({"type": "term", "reason": "UNKNOWN_WORD", "about": "word",
+                        "term": term, "other_terms": others,
+                        "question": s.utterance, "error": s.selection_error,
+                        "prompt": f"What does {term!r} mean here?"})
+    try:
+        sel = Selection.model_validate(answer)
+        assert sel.action in ("explain", "refine") and sel.text
+    except (ValueError, AssertionError):
+        return {"invalid_picks": s.invalid_picks + 1,       # do not advance
+                "selection_error": "Explain the term, or send a new question."}
+    asked = s.utterance.replace(term, sel.text) if sel.action == "explain" else sel.text
+    return {"utterance": asked,                             # the meaning takes the place of the term;
+            "utterance_version": s.utterance_version + 1,   # the rest of the question is kept
+            "entity_result": None, "selection_error": None, "invalid_picks": 0}
 
 async def candidate_generation_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     v = s.utterance_version                                 # refuse results of an older utterance
@@ -5322,7 +5341,7 @@ async def candidate_generation_node(s: NLInterfaceState, runtime: Ctx) -> dict:
 
 async def confirmation_loop_node(s: NLInterfaceState, runtime: Ctx) -> dict:
     answer = interrupt({                                    # payload is JSON-serialisable
-        "type": s.options.kind,
+        "type": s.options.kind, "question": s.utterance,
         "option_set_version": s.options.version,
         "options": [{"candidate_id": c.candidate_id, "description": c.description,
                      "cost_estimate": c.cost_estimate} for c in s.options.items],
@@ -5402,6 +5421,14 @@ async def clarification_node(s: NLInterfaceState, runtime: Ctx) -> dict:
 
 # ---- Routing ----
 
+def route_after_entities(s: NLInterfaceState) -> str:
+    return "ask" if s.entity_result.unresolved and not s.use_defaults else "resolved"
+
+def route_after_term(s: NLInterfaceState) -> str:
+    if s.entity_result is None:                             # the new text has not been read yet
+        return "reresolve"
+    return "give_up" if s.invalid_picks >= MAX_INVALID_PICKS else "invalid"
+
 def route_after_confirmation(s: NLInterfaceState) -> str:
     if s.selection.action in ("refine", "more"):  return "revise"
     if s.selected is not None:                    return "confirmed"
@@ -5432,6 +5459,7 @@ for name, fn in [
     ("entity_resolution", entity_resolution_node), ("temporal_classification", temporal_classification_node),
     ("compositional_detection", compositional_detection_node), ("candidate_ranking", candidate_ranking_node),
     ("explanation_rendering", explanation_rendering_node),
+    ("term_clarification", term_clarification_node),
     ("candidate_generation", candidate_generation_node), ("confirmation_loop", confirmation_loop_node),
     ("apply_refinement", apply_refinement_node), ("dag_construction", dag_construction_node),
     ("budget_gate", budget_gate_node), ("apply_rewrite", apply_rewrite_node),
@@ -5441,7 +5469,13 @@ for name, fn in [
     graph.add_node(name, fn)
 
 graph.set_entry_point("entity_resolution")
-graph.add_edge("entity_resolution",       "temporal_classification")
+graph.add_conditional_edges("entity_resolution", route_after_entities,
+    {"resolved": "temporal_classification",
+     "ask":      "term_clarification"})       # a term has no counterpart, and a user can explain it
+graph.add_conditional_edges("term_clarification", route_after_term,
+    {"reresolve": "entity_resolution",        # the question with the meaning in it is read again
+     "invalid":   "term_clarification",
+     "give_up":   "explanation_rendering"})
 graph.add_edge("temporal_classification", "compositional_detection")
 graph.add_edge("compositional_detection", "candidate_generation")
 graph.add_edge("candidate_generation",    "candidate_ranking")
@@ -5482,7 +5516,7 @@ nl_app = graph.compile(checkpointer=InMemorySaver())
 
 **Key structural properties:**
 
-*Five LLM-backed nodes, nine deterministic nodes.* `entity_resolution`, `temporal_classification`, `compositional_detection`, `candidate_ranking` and `explanation_rendering` each make exactly one agent call. The other nine nodes call no model. The correspondence with §11.2 is one task, one agent, one node.
+*Five LLM-backed nodes, ten deterministic nodes.* `entity_resolution`, `temporal_classification`, `compositional_detection`, `candidate_ranking` and `explanation_rendering` each make exactly one agent call. The other ten nodes call no model. The correspondence with §11.2 is one task, one agent, one node.
 
 *Sync and async contract.* Every node is a coroutine. An agent is awaited with `agent.run` under `AGENT_TIMEOUT_S`; `run_sync` is never called inside a node, since it would drive an event loop from within one. Blocking DGM work (`executor.run`) is moved off the loop with `asyncio.to_thread`. A timeout raises in the node and fails the step; cancelling the graph task cancels the awaited agent call. Work already handed to a thread cannot be cancelled by the event loop, so `executor.run` must honour its own cancellation signal (for DuckDB, interrupting the connection).
 
@@ -5492,9 +5526,11 @@ nl_app = graph.compile(checkpointer=InMemorySaver())
 
 *One option set.* What is shown and what is read back is the same `OptionSet`. A selection names a `candidate_id` and the `option_set_version` it was shown under; reordering by the ranking agent creates a new version, so an index or an id from an older rendering cannot land on a different candidate. An unknown id or a stale version is rejected, the question is asked again, and after `MAX_INVALID_PICKS` the turn ends with an explanation.
 
+*An unknown term is asked, not guessed (D59).* When the entity agent leaves a term unresolved, the turn waits in `term_clarification` for its meaning, one term at a time. The meaning takes the place of the term in the question, and entity resolution reads the whole text again, so the user repeats nothing and every check on the user's words holds for the explanation too. The user may instead send another question. When no user is there (`use_defaults`), nothing waits: the turn ends with `NO_CANDIDATES` and the terms.
+
 *Refinement restarts at entity resolution.* New text increments `utterance_version` and clears every result derived from the previous utterance; `candidate_generation` refuses inputs whose version does not match. Asking for more options keeps the grounding and advances the page.
 
-*Fail closed (D42; ADR 0012).* The graph is built only with all fourteen components: the five agents and the nine deterministic nodes above. A component that cannot be constructed — a missing model, agent, schema, checkpointer or backend — is a startup error naming the component. No node is replaced by a passthrough or stub, and the topology is never reduced to run without it. At run time, an agent that fails validation after its bounded retries ends the turn with a typed error in `explanation_rendering`; it does not route around the agent or rewrite the question by heuristic. The error is recorded in `error`, and every node has a `failed` edge to `explanation_rendering` that is taken when it is set; the sketch above omits these edges. An agent that times out or cannot be reached has not answered at all: that raises, and the checkpoint stays before the step. An `ASYNC` decision is always enqueued; a failed submission is reported (§11.9) and never converted into synchronous execution.
+*Fail closed (D42; ADR 0012).* The graph is built only with all fifteen components: the five agents and the ten deterministic nodes above. A component that cannot be constructed — a missing model, agent, schema, checkpointer or backend — is a startup error naming the component. No node is replaced by a passthrough or stub, and the topology is never reduced to run without it. At run time, an agent that fails validation after its bounded retries ends the turn with a typed error in `explanation_rendering`; it does not route around the agent or rewrite the question by heuristic. The error is recorded in `error`, and every node has a `failed` edge to `explanation_rendering` that is taken when it is set; the sketch above omits these edges. An agent that times out or cannot be reached has not answered at all: that raises, and the checkpoint stays before the step. An `ASYNC` decision is always enqueued; a failed submission is reported (§11.9) and never converted into synchronous execution.
 
 *Rewrites make progress and terminate.* The gate returns at most one `REWRITE`, already carrying the delivery of the rewritten plan (§6.3). `apply_rewrite` records the rule in the `PlanRef`, increments `plan_version` and routes straight to delivery; the plan is not gated again and `dag_construction` is not revisited. A plan with no viable rewrite never yields `REWRITE`. Clarification can bring the conversation back to the gate; `MAX_GATE_ROUNDS` bounds that, after which the decision is `REJECT`.
 

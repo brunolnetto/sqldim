@@ -151,6 +151,8 @@ _PLAN = (
 _SPACE = "test:tests/query/test_lattice_space.py::"
 _PIPE = "test:tests/query/test_nl_pipeline.py::"
 _SUP = "test:tests/supervisor/"
+_READINGS = "test:tests/dgm_ab/test_nl_audit.py::TestSeveralReadings::"
+_FUNCTIONS = "test:tests/dgm_ab/test_functions.py::TestDefault::"
 _INV = _SUP + "test_validate_invariant.py::"
 
 SEMANTIC: tuple[Capability, ...] = (
@@ -1205,7 +1207,7 @@ LANGUAGE: tuple[Capability, ...] = (
         _P,
         (
             _PIPE + "TestFailures::test_invalid_agent_output_ends_the_turn",
-            _PIPE + "TestFailures::test_unresolved_terms_are_asked_back",
+            _PIPE + "TestTerms::test_the_meaning_continues_the_same_question",
         ),
         (_SPACE + "TestQuestions::test_a_numeric_attribute_is_a_measure_or_a_key",),
         f"{_SCRIPTED}: that a name outside the model is refused is shown, that the "
@@ -1221,10 +1223,13 @@ LANGUAGE: tuple[Capability, ...] = (
             ),
             _no(
                 "forbidden-sum",
-                "“total unit price”: other aggregates are offered, "
-                "and nothing says why",
+                "“total unit price”: a price cannot be summed",
                 "SUM is rejected at construction",
-                _ABSENT,
+            ),
+            _gap(
+                "average-price",
+                "“average unit price”: valid, and this build does not offer it",
+                _REFUSED,
             ),
         ),
         True,
@@ -1270,12 +1275,25 @@ LANGUAGE: tuple[Capability, ...] = (
         "dialogue",
         "Readings with different answers are told apart and asked about",
         ("11.6",),
-        _U,
-        (),
-        (_OUT + "a_turn_cannot_end_as_ambiguous_or_underspecified",),
-        "every question is answered with a list of options. No outcome says that "
-        "the question was ambiguous, and no result is compared",
+        _P,
         (
+            _READINGS + "test_different_answers_are_asked_back",
+            _READINGS + "test_equal_answers_are_an_answer",
+        ),
+        (
+            _READINGS + "test_a_reading_that_is_not_listed_is_not_compared",
+            _READINGS + "test_an_open_grain_or_measure_is_not_asked_about",
+        ),
+        f"{_SCRIPTED}. Only the readings that the code builds are compared: the "
+        "routes between the types and the functions of a measure. A word that "
+        "could name two properties is settled by the agent, and nobody is told",
+        (
+            Need(
+                "route",
+                "“revenue by region”: of who bought, or of who paid",
+                "ambiguous",
+            ),
+            _ok("same-answer", "two readings with the same answer"),
             _gap(
                 "measure",
                 "“how are customers doing”: several measures",
@@ -1286,32 +1304,44 @@ LANGUAGE: tuple[Capability, ...] = (
             _gap(
                 "fact", "a question that two facts answer", _ABSENT, expects="ambiguous"
             ),
-            _gap("same-answer", "two readings with the same answer", _ABSENT),
         ),
+        True,
     ),
     Capability(
         "NL-UNDERSPECIFIED",
         "dialogue",
         "A missing parameter is asked for, or filled by an authorised default",
         ("11.6", "11.3"),
-        _U,
-        (),
-        (_OUT + "a_turn_cannot_end_as_ambiguous_or_underspecified",),
-        "a question without a value is offered with “no filter”; no outcome names "
-        "the missing parameter",
+        _P,
         (
+            _PIPE + "TestTerms::test_the_meaning_continues_the_same_question",
+            _FUNCTIONS + "test_an_additive_measure_is_summed_and_this_is_said",
+        ),
+        (
+            _OUT + "a_turn_cannot_end_as_ambiguous_or_underspecified",
+            _FUNCTIONS + "test_a_price_has_no_default",
+        ),
+        f"{_SCRIPTED}. A part is asked only if the question has words for it, "
+        "such as “the period”, and only when a user is there",
+        (
+            _ok(
+                "authorised-default",
+                "“revenue by region”: the total, by a default that is disclosed",
+            ),
             _gap(
                 "missing-period",
-                "“sales in the period”, no period given",
-                _ABSENT,
+                "“sales in the period” without a user, no period given",
+                _REFUSED,
                 expects="underspecified",
             ),
             _gap(
-                "authorised-default",
-                "the same, with a default that is authorised and disclosed",
+                "missing-measure",
+                "“and in the South?”: no word stands for the measure",
                 _ABSENT,
+                expects="underspecified",
             ),
         ),
+        True,
     ),
     Capability(
         "NL-TEMPORAL",
