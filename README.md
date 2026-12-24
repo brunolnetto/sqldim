@@ -136,9 +136,9 @@ Its evidence is on three generated pages:
 
 - the [semantic conformance suite](./docs/reference/dgm-conformance.md): cases
   from the specification, run against an independent reference oracle;
-- the [backend matrix](./docs/reference/dgm-backend-matrix.md): DuckDB and
-  PostgreSQL through DuckDB are executed in CI; MotherDuck, Delta and Iceberg
-  storage are not executed; Cypher, SPARQL and native PostgreSQL SQL have no
+- the [backend matrix](./docs/reference/dgm-backend-matrix.md): DuckDB,
+  PostgreSQL through DuckDB, Parquet and Delta appends are executed in CI;
+  MotherDuck and Iceberg storage are not executed; Cypher, SPARQL and native PostgreSQL SQL have no
   emitter and fail closed;
 - the [claims register](./docs/reference/dgm-claims.md): every theorem with
   the strength of its evidence.
@@ -245,9 +245,9 @@ available and what each missing one needs.
 
 ### Sinks
 
-DuckDB, PostgreSQL and Parquet writes are executed against real storage in
-CI. MotherDuck, Delta Lake and Iceberg writes are checked only as captured
-SQL or write plans, and Delta rejects `MERGE`. See the
+DuckDB, PostgreSQL, Parquet and Delta Lake writes are executed against real
+storage in CI; Delta only appends. MotherDuck and Iceberg writes are checked
+only as captured SQL or write plans. See the
 [backend matrix](./docs/reference/dgm-backend-matrix.md).
 
 | Sink | Class |

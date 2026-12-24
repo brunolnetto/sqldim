@@ -134,7 +134,7 @@ The lazy loaders (`LazyCumulativeLoader`, `LazyBitmaskLoader`,
 |---|---|---|
 | `DuckDBSink` | `DuckDBSink(path, schema="main")` | append, SCD2 close, merge — executed in CI |
 | `PostgreSQLSink` | `PostgreSQLSink(dsn, schema="public")` | append, SCD2 close, merge — executed in CI against PostgreSQL |
-| `MotherDuckSink` | `MotherDuckSink(db, token=None)` | supported; storage not executed in CI |
+| `MotherDuckSink` | `MotherDuckSink(db, token=None)` | partial: append and SCD2 close checked as SQL only, never run on MotherDuck |
 | `ParquetSink` | `ParquetSink(base_path, partition_by=None)` | append supported (new files, never an overwrite); SCD2 close and merge partial; not a context manager |
 | `DeltaLakeSink` | `DeltaLakeSink(path, natural_key="id")` | append only — closing an SCD2 version or a merge raises `SinkUnsupported`; executed in CI on an empty Delta table |
 | `IcebergSink` | `IcebergSink(catalog_name, namespace, catalog_config=None)` | partial; needs `pyiceberg` and a catalog; storage not executed in CI |

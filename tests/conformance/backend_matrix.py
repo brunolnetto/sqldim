@@ -6,6 +6,9 @@ an execution path, or a sink.  Its declaration comes from
 conformance backends that exercise it.  A cell counts the cases of that
 capability by their status (``tests/conformance/expectations.py``); a
 capability with no case that ran says so and is never counted as passing.
+A case decided by the captured SQL or by the write plan alone wrote nothing:
+it is counted apart, as *stated*, and cannot carry a *supported* declaration
+(:func:`problem`).
 
 The matrix is kept in ``docs/reference/dgm-backend-matrix.md`` between two
 markers; ``test_backend_matrix.py`` fails when it is out of date::
@@ -85,10 +88,11 @@ QUERY_ROWS: tuple[Row, ...] = (
 )  # fmt: skip
 
 SINK_ROWS: tuple[Row, ...] = (
-    Row("DuckDB", _s(SinkTarget.DUCKDB), ("sink-duckdb", "dgm-write-plan"),
+    Row("DuckDB", _s(SinkTarget.DUCKDB),
+        ("sink-duckdb", "artifact-duckdb", "dgm-write-plan"),
         "yes — temporary file", "DUCKDB"),
     Row("PostgreSQL", _s(SinkTarget.POSTGRESQL),
-        ("sink-postgresql", "dgm-write-plan"), PG_ONLY, "POSTGRESQL"),
+        ("sink-postgresql", "artifact-postgresql", "dgm-write-plan"), PG_ONLY, "POSTGRESQL"),
     Row("Parquet", _s(SinkTarget.PARQUET), ("sink-parquet", "dgm-write-plan"),
         "yes — temporary directory", "PARQUET"),
     Row("MotherDuck", _s(SinkTarget.MOTHERDUCK),
@@ -132,7 +136,7 @@ SELECTORS: dict[Capability, Callable[[Case], bool]] = {
     Capability.APPEND: _ids("SINK-RT-*", "SINK-SQL-W", "WP-*-target",
                             "WP-*-partition", "WP-*-append", "WP-*-catalog"),
     Capability.SCD2_CLOSE: _ids("SINK-CL-*", "SINK-SQL-C"),
-    Capability.MERGE: _ids("WP-*-merge"),
+    Capability.MERGE: _ids("SINK-MG-*", "WP-*-merge"),
 }  # fmt: skip
 
 QUERY_CAPS = (
@@ -170,15 +174,44 @@ _WORD = {
 }
 
 
+#: Areas whose cases read a statement or a plan: nothing runs on the backend.
+STATED_AREAS = frozenset({"sink_sql", "write_plan"})
+NOT_EXECUTED = "not executed"
+
+
+def stated(case: Case, st: Status) -> bool:
+    """A case that passes without the backend having done anything."""
+    return st is Status.PASS and case.area in STATED_AREAS
+
+
+def problem(row: Row, cap: Capability) -> str | None:
+    """Why the evidence does not carry what *row* declares for *cap*, or None."""
+    declared = row.profile.declared(cap)
+    ev = evidence(row, cap)
+    ran = any(st is Status.PASS and not stated(c, st) for _n, c, st in ev)
+    where = f"{row.label} {cap.value}"
+    if declared.support is Support.SUPPORTED:
+        bad = [f"{n}::{c.id}" for n, c, st in ev if st is not Status.PASS]
+        if bad:
+            return f"{where} is declared supported, but {bad} do not pass"
+        return None if ran else f"{where} is declared supported, but no case ran"
+    if declared.support is Support.PARTIAL and not ran:
+        if NOT_EXECUTED not in declared.note:
+            return f"{where}: no case ran, and its note does not say so"
+    return None
+
+
 def cell(row: Row, cap: Capability) -> str:
     declared = row.profile.declared(cap).support.value
     ev = evidence(row, cap)
-    if not ev:
-        why = "not executed" if "not executed" in row.executed else "no case"
-        return f"{declared} · *{why}*"
-    counts = Counter(st for _n, _c, st in ev)
+    told = sum(stated(c, st) for _n, c, st in ev)
+    counts = Counter(st for _n, c, st in ev if not stated(c, st))
     parts = [f"{counts[s]} {_WORD[s]}" for s in Status if counts[s]]
-    return f"{declared} · {', '.join(parts)}"
+    if not parts and row.profile.declared(cap).support is not Support.UNSUPPORTED:
+        parts = [f"*{NOT_EXECUTED}*"]
+    if told:
+        parts.append(f"{told} stated")
+    return f"{declared} · {', '.join(parts) or '*no case*'}"
 
 
 def _table(rows: tuple[Row, ...], caps: tuple[Capability, ...]) -> list[str]:
@@ -251,7 +284,9 @@ def render() -> str:
         "### Query capabilities",
         "",
         "Cells: declared support · cases by status (*pass*, **non-conf.** = "
-        "strict xfail, *refused* = fail-closed rejection, *n/e* = no construct).",
+        "strict xfail, *refused* = fail-closed rejection, *n/e* = no construct, "
+        "*stated* = decided by the captured SQL or the write plan alone, with "
+        "nothing written).",
         "",
         *_table(QUERY_ROWS, QUERY_CAPS),
         "",

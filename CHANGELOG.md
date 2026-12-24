@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR 0026).
 
 ### Changed
+- MotherDuck is declared *partial* for every query capability and for its sink,
+  because nothing has run on it. No query or write is refused for that. The
+  backend matrix counts apart what was checked only as SQL or as a plan (#264).
 - **Behaviour change:** `DGMQuery.join_dim` no longer answers a missing SCD
   version with NULL attributes. The query raises `MissingVersion`, unless it
   states `node_resolution="LAX"`, which leaves those facts out (D60, ADR 0025).

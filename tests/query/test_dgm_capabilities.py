@@ -147,3 +147,24 @@ def test_duckdb_plans_an_aggregate_window() -> None:
     planner = DGMPlanner(None, None, None, None, QueryTarget.SQL_DUCKDB)  # type: ignore[arg-type]
     q = _window_query("SUM(s.revenue) OVER (PARTITION BY s.customer)")
     assert "SUM(s.revenue)" in planner.plan_query(q).query_text
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "ROW_NUMBER() OVER (PARTITION BY s.customer ORDER BY s.id)",
+        "SUM(s.revenue) OVER (PARTITION BY s.customer)",
+    ],
+)
+def test_motherduck_claims_nothing_and_still_plans(expr: str) -> None:
+    """#264: no query ran on MotherDuck, so nothing is declared supported; that
+    does not refuse a query, and the text is the one of SQL_DUCKDB."""
+    profile = query_profile(QueryTarget.SQL_MOTHERDUCK)
+    assert {d.support for d in profile.capabilities.values()} == {Support.PARTIAL}
+    texts = {
+        DGMPlanner(None, None, None, None, t)  # type: ignore[arg-type]
+        .plan_query(_window_query(expr))
+        .query_text
+        for t in (QueryTarget.SQL_MOTHERDUCK, QueryTarget.SQL_DUCKDB)
+    }
+    assert len(texts) == 1

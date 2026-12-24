@@ -131,6 +131,7 @@ _AREAS: dict[str, Callable[[Case], Any]] = {
     "window": lambda c: window.qualify(c.input),
     "sink_roundtrip": lambda c: export.appended(c.input),
     "sink_close": lambda c: export.closed(c.input),
+    "sink_merge": lambda c: export.merged(c.input),
     "sink_sql": lambda c: export.emits_duckdb_sql(c.input),
     "write_plan": lambda c: export.write_plan(c.input),
     "cone": lambda c: cones.subgraph(GRAPHS[c.fixture], c.input),
