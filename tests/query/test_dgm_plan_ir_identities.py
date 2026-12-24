@@ -52,7 +52,7 @@ from sqldim.core.query.dgm.model import (
     NodeType,
     Reference,
 )
-from sqldim.core.query.dgm.planner import UnsupportedConstruct
+from sqldim.core.query.dgm.planner import InvalidQuery, UnsupportedConstruct
 from sqldim.core.query.dgm.planner._ir import NotTimeOrdered
 from sqldim.core.query.dgm.planner import _ir_emit
 from sqldim.core.query.dgm.planner._ir_identity import dag_hash
@@ -229,6 +229,7 @@ class TestIdentityIsOnlyWhereNeeded:
         assert h(model()) == h(model())
         other = DGMModel(
             (NodeType("E", NodeKind.DIM, mapping=NodeTable("employee", ("title",))),),
+            (EdgeType("E", "E", "reports_to", EdgeKind.BRIDGE),),
         )
         assert h(other) != h(model())
 
@@ -446,7 +447,7 @@ class TestStrategies:
         bare = DGMModel(
             (NodeType("E", NodeKind.DIM, mapping=NodeTable("employee", ("id",))),)
         )
-        with pytest.raises(UnsupportedConstruct, match="no declared edge type"):
+        with pytest.raises(InvalidQuery, match="no declared edge type"):
             planner(bare).plan_query(_where(pp))
 
     def test_refused_without_identities(self) -> None:

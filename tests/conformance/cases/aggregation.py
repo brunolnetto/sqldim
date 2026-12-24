@@ -120,4 +120,44 @@ WELL_FORMED = [
         where_branches=[["sale"]]),
 ]  # fmt: skip
 
-CASES = ADDITIVITY + TEMPORAL_AGG + DRILL_ACROSS + WELL_FORMED
+DIMENSION_ATTRIBUTE = [
+    Case(f"DIMA-{n:02d}", "dimension_attribute", "§2.4 Numeric dimension attributes",
+         f"{fn} over a customer's age", "customer", {"fn": fn}, exp)
+    for n, (fn, exp) in enumerate(
+        [("SUM", REJECTED), ("MIN", VALID), ("MAX", VALID), ("AVG", VALID),
+         ("COUNT", VALID)], 1)
+]  # fmt: skip
+
+_EDGES = [("verb", "Customer", "placed", "Sale"),
+          ("bridge", "Sale", "returned_as", "Refund")]  # fmt: skip
+
+DECLARED_HOP = [
+    Case(f"HOP-{n:02d}", "declared_hop", "§2.1 / §3.1 Edge types of a hop", rule,
+         "customer_sale_refund", {"edges": _EDGES, "hop": hop}, exp)
+    for n, (rule, hop, exp) in enumerate(
+        [("VerbHop over a declared verb edge",
+          ("verb", "Customer", "placed", "Sale"), VALID),
+         ("VerbHop⁻¹ back over it", ("verb_inverse", "Sale", "placed", "Customer"),
+          VALID),
+         ("a label that is not declared", ("verb", "Customer", "invented", "Sale"),
+          REJECTED),
+         ("a declared label between other types",
+          ("verb", "Customer", "placed", "Refund"), REJECTED),
+         ("VerbHop from the fact to the dimension",
+          ("verb", "Sale", "placed", "Customer"), REJECTED),
+         ("BridgeHop over a verb edge", ("bridge", "Customer", "placed", "Sale"),
+          REJECTED),
+         ("BridgeHop over a declared bridge",
+          ("bridge", "Sale", "returned_as", "Refund"), VALID),
+         ("the same bridge against its direction (§4.1)",
+          ("bridge", "Refund", "returned_as", "Sale"), VALID)], 1)
+]  # fmt: skip
+
+CASES = (
+    DIMENSION_ATTRIBUTE
+    + DECLARED_HOP
+    + ADDITIVITY
+    + TEMPORAL_AGG
+    + DRILL_ACROSS
+    + WELL_FORMED
+)

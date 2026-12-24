@@ -59,3 +59,21 @@ def alias_scope(case_input: Mapping[str, Any]) -> str:
     """§3.2 / §3.5: an alias in C ∩ L is rejected at construction."""
     clash = set(case_input["outer"]) & set(case_input["path"])
     return REJECTED if clash else ACCEPTED
+
+
+def declared_hop(case_input: Mapping[str, Any]) -> str:
+    """§2.1, §3.1: a hop names an edge type of ``E_S`` of its own kind.
+
+    VerbHop goes from the dimension to the fact and VerbHop⁻¹ back; a bridge
+    may be traversed against its direction (§4.1).
+    """
+    declared = {tuple(e) for e in case_input["edges"]}  # (kind, source, label, target)
+    kind, start, label, end = case_input["hop"]
+    there = (start, label, end)
+    back = (end, label, start)
+    wanted = {
+        "verb": {("verb", *there)},
+        "verb_inverse": {("verb", *back)},
+        "bridge": {("bridge", *there), ("bridge", *back)},
+    }[kind]
+    return "VALID" if wanted & declared else REJECTED

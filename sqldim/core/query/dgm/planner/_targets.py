@@ -247,6 +247,8 @@ class ExportPlan:
         or ``None`` for a plan built from text.  When present, ``query_text``
         must equal the SQL emitted from it and ``pre_compute`` the IR's
         steps; build such plans with :meth:`from_ir`.
+    warnings:
+        What the plan is accepted with, e.g. an unweighted AVG (§2.4 AD3).
     """
 
     query_target: QueryTarget
@@ -259,6 +261,7 @@ class ExportPlan:
     cone_containment_applied: bool = False
     estimated_rows: int | None = None
     ir: "PlanIR | None" = None
+    warnings: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.ir is not None:
