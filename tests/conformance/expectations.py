@@ -96,6 +96,9 @@ _add(R, "the question lattice does not offer AVG over a NON_ADDITIVE measure: AD
         "accepts it only with a warning, and a skeleton of the enumeration has no "
         "field to carry one (§12.3)", ("dgm-annotations",), "ADD-07")  # fmt: skip
 
+_add(N, "DGMQuery has no LATEST or EARLIEST aggregate (§4.2)",
+     ("dgm-planner-model",), "ADD-03", "ADD-12")  # fmt: skip
+
 # --- Per-backend matrix (#138) -----------------------------------------------
 PG, REF, WP = "pg-duckdb-plan-ir", "planner-refusals", "dgm-write-plan"
 
@@ -123,13 +126,6 @@ NOT_COVERED: list[tuple[str, str]] = [
         "§4.1 Monitor verdicts",
         "sqldim has no Monitor construct; the cases `MON-*` "
         "run against the oracle only",
-    ),
-    (
-        "§2.4 AD2 over a declared SEMI_ADDITIVE axis",
-        "no implementation decides it: `Grain.rejects_sum` covers the grain "
-        "default only, and the question lattice enumerates COUNT, MIN, MAX and "
-        "AVG over a SEMI_ADDITIVE measure but never its SUM (`ADD-09`, `ADD-10` "
-        "are refusals)",
     ),
     (
         "§4.2 LATEST / EARLIEST",

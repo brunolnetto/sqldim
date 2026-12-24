@@ -101,7 +101,8 @@ class DGMPlanner:
         entity keys of its NodeTables as node identities, which SIMPLE and
         TRAIL repetition, a temporal mode over a Repeat and the strategies
         SHORTEST, K_SHORTEST and MIN_WEIGHT need; without it they are
-        refused.  Nothing is inferred from table or column names.
+        refused.  :meth:`plan_query` also checks the query against it.
+        Nothing is inferred from table or column names.
     """
 
     def __init__(
@@ -464,6 +465,11 @@ class DGMPlanner:
         IR.  The returned plan carries the IR in ``ir`` and the SQL emitted
         from it in ``query_text``.  A construct the IR cannot represent
         raises :class:`UnsupportedConstruct`.
+
+        With a declared ``model`` the query is also checked against it (§2.1,
+        §2.4, §5.2.2): one the specification rejects raises
+        :class:`InvalidQuery`, and one the model does not decide
+        :class:`UnsupportedConstruct`.  Without a model nothing is checked.
         """
         from sqldim.core.query.dgm.algebra import QuestionAlgebra
         from sqldim.core.query.dgm.planner._ir import PlanIR, UnsupportedConstruct
@@ -483,15 +489,17 @@ class DGMPlanner:
         profile = self.execution_profile
         if profile is not None:
             profile.require_emitter()
+        warnings: list[str] = []
         if isinstance(source, QuestionAlgebra):
             if final is None:
                 raise UnsupportedConstruct("a QuestionAlgebra plan needs final=")
-            ir = lower_algebra(source, final, tuple(pre_compute), self.model)
+            ir = lower_algebra(source, final, tuple(pre_compute), self.model, warnings)
         elif final is not None:
             raise UnsupportedConstruct("final= applies only to a QuestionAlgebra")
         else:
             ir = PlanIR(
-                root=lower_query(source, self.model), pre_compute=tuple(pre_compute)
+                root=lower_query(source, self.model, warnings),
+                pre_compute=tuple(pre_compute),
             )
         require_ir(ir, profile or query_profile(self.query_target))
         return ExportPlan.from_ir(
@@ -499,6 +507,7 @@ class DGMPlanner:
             self.query_target,
             sink_target=self.sink_target,
             write_plan=self._default_write_plan(table_name),
+            warnings=tuple(warnings),
         )
 
     def _default_write_plan(self, table_name: "str | None") -> SinkWritePlan | None:

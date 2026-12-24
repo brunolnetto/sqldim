@@ -392,9 +392,32 @@ print(planner.plan_query(q).query_text)
 # DGMPlanner(None, None, None, None, QueryTarget.CYPHER).plan_query(q)
 ```
 
+### Checking a query against its model
+
+With `model=`, the planner also checks the query against the declared
+`DGMModel` before it emits SQL. Without a model nothing is checked.
+
+| The query | Result |
+|---|---|
+| sums a `NON_ADDITIVE` measure | `InvalidQuery`, rule `AD3` |
+| sums a `SEMI_ADDITIVE` measure across one of its axes | `InvalidQuery`, rule `AD2` |
+| sums an attribute of a dimension | `InvalidQuery`, `§2.4` |
+| takes anything but `COUNT` over a `FactlessFact` | `InvalidQuery`, `Rule 1b` |
+| follows an edge the model does not declare | `InvalidQuery`, `§2.1` |
+| joins two facts through a dimension that is not `Conformed` for both | `InvalidQuery`, `§3.2` |
+| joins two facts through a conformed dimension | evaluated by drill-across, even without `drill_across()` |
+| averages a `NON_ADDITIVE` measure | planned, with a message in `plan.warnings` |
+
+`InvalidQuery.rule` holds the rule. When the model does not say enough to
+decide, the planner raises `UnsupportedConstruct` instead: a relation it does
+not map, an annotation kind it does not declare, a periodic fact without
+`event_time`, or a `SUM` over a product such as `quantity * unit_price`
+(declare the amount as a property of the fact).
+[ADR 0018](../adr/0018-a-query-is-checked-against-its-model.md) gives the
+reasons.
+
 The plan IR and `to_sql()` do not accept the same constructs. For example,
-the plan IR plans a WALK `Repeat` and `to_sql()` refuses it, while `to_sql()`
-evaluates drill-across and the plan IR refuses it. The
+the plan IR plans a WALK `Repeat` and `to_sql()` refuses it. The
 [capability page](../reference/capabilities.md) and the
 [backend matrix](../reference/dgm-backend-matrix.md) give the declaration and
 the evidence for each.

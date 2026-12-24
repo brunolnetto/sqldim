@@ -55,7 +55,8 @@ class Backend:
 def _backends() -> tuple[Backend, ...]:
     from tests.conformance.runners import algebra, bdd_impl, duckdb_sql, model_impl
     from tests.conformance.runners import ordering
-    from tests.conformance.runners import postgres, refusals, sinks, write_plan
+    from tests.conformance.runners import postgres, refusals, sinks, validity
+    from tests.conformance.runners import write_plan
 
     return (
         duckdb_sql.LEGACY,
@@ -65,6 +66,7 @@ def _backends() -> tuple[Backend, ...]:
         algebra.BACKEND,
         model_impl.MODEL,
         model_impl.ANNOTATIONS,
+        validity.BACKEND,
         postgres.PG_DUCKDB,
         refusals.BACKEND,
         write_plan.BACKEND,

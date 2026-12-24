@@ -46,6 +46,8 @@ class DGMQuery:
         self._anchor_table: str | None = None
         self._anchor_alias: str | None = None
         self._joins: list[tuple[str, str, str] | Repeat] = []
+        # alias → (start alias, hop kind or None, label) of each path join
+        self._hops: dict[str, tuple[str, str | None, str]] = {}
         self._scd2_joins: list[DimJoin] = []
         self._as_of: str | None = None
         self._where_pred: "_SQLExpr | None" = None
@@ -146,8 +148,12 @@ class DGMQuery:
             table, resolved_alias, on = self._resolve_model_join(
                 hop_or_model, from_alias, to_alias
             )
+            hop = (from_alias or "", None, label)
         else:
             table, resolved_alias, on = self._resolve_hop_join(hop_or_model)
+            kind = getattr(hop_or_model, "kind", None)
+            hop = (hop_or_model.from_alias, kind, hop_or_model.label)
+        self._hops[resolved_alias] = hop
         self._joins.append((table, resolved_alias, on))
         return self
 

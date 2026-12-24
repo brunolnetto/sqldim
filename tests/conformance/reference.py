@@ -105,6 +105,8 @@ _AREAS: dict[str, Callable[[Case], Any]] = {
     "scd_measure": lambda c: scd.measure_by(c.input),
     "edge_validity": lambda c: scd.valid_neighbours(c.input),
     "additivity": lambda c: aggregation.additivity(c.input),
+    "dimension_attribute": lambda c: aggregation.dimension_attribute(c.input),
+    "declared_hop": lambda c: structure.declared_hop(c.input),
     "temporal_agg": lambda c: aggregation.temporal_agg(c.input),
     "drill_across": lambda c: aggregation.drill_across(
         {**INPUTS[c.fixture], **c.input}
