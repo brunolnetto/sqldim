@@ -343,16 +343,16 @@ class TestOutsideSupport:
         with pytest.raises(UnsupportedConstruct):
             plan(customers().group_by("c.id").agg(v=rank))
 
-    # -- planned, then failed by the backend ---------------------------------
-
     @pytest.mark.parametrize(
         "window", [YTD(), ROLLING("30 days")], ids=["ytd", "rolling"]
     )
-    def test_a_time_window_is_not_sql(self, window: Any) -> None:
+    def test_a_time_window_is_refused(self, window: Any) -> None:
         agg = TemporalAgg("SUM", PropRef("b.level"), PropRef("b.day"), window)
         q = balances().group_by("c.region").agg(over="PATHS", v=agg.to_sql())
-        with pytest.raises(duckdb.ParserException):
-            run(q)
+        with pytest.raises(UnsupportedConstruct, match="not one SQL expression"):
+            plan(q)
+
+    # -- planned, then failed by the backend ---------------------------------
 
     def test_a_comparison_of_two_types_fails_in_the_backend(self) -> None:
         with pytest.raises(duckdb.ConversionException):

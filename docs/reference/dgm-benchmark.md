@@ -97,9 +97,10 @@ false`). It still carries the answer of the specification, computed by the
 oracle. A runtime that says `unsupported` earns `declared_gap`: neither a
 success nor a rejection. A runtime that answers it wrongly is reported as such.
 
-This matters most for the gaps marked *answered wrongly, without a warning* in
-the list of cases: today the runtime returns a number for some queries that the
-specification rejects.
+The worst kind of gap is one *answered wrongly, without a warning*. None is known
+today: the planner checks a query against the declared model and refuses what
+the specification rejects ([ADR 0018](../adr/0018-a-query-is-checked-against-its-model.md)).
+The list of cases uses that label if one is found again.
 
 ### Difficulty
 
@@ -383,32 +384,32 @@ Capabilities by status:
 
 | Track | supported | partial | unsupported | out of scope | Total |
 |---|---|---|---|---|---|
-| SEM | 6 | 8 | 11 | 6 | 31 |
-| DIS | 2 | 5 | 2 | 2 | 11 |
+| SEM | 7 | 9 | 9 | 6 | 31 |
+| DIS | 2 | 6 | 1 | 2 | 11 |
 | NL | 1 | 4 | 5 | 4 | 14 |
-| **All** | 9 | 17 | 18 | 12 | 56 |
+| **All** | 10 | 19 | 15 | 12 | 56 |
 
 Cases by family:
 
 | Track · family | Valid | Invalid | Gap, valid | Gap, invalid | Total |
 |---|---|---|---|---|---|
-| SEM · model | 4 | 0 | 0 | 3 | 7 |
-| SEM · aggregation | 12 | 0 | 3 | 4 | 19 |
+| SEM · model | 4 | 1 | 0 | 2 | 7 |
+| SEM · aggregation | 12 | 4 | 3 | 0 | 19 |
 | SEM · time | 10 | 1 | 9 | 2 | 22 |
-| SEM · drill-across | 7 | 3 | 3 | 1 | 14 |
+| SEM · drill-across | 8 | 4 | 2 | 0 | 14 |
 | SEM · paths | 32 | 8 | 12 | 0 | 52 |
 | SEM · query structure | 10 | 7 | 0 | 1 | 18 |
-| **SEM** | 75 | 19 | 27 | 11 | 132 |
+| **SEM** | 76 | 25 | 26 | 5 | 132 |
 | DIS · question space | 14 | 5 | 5 | 0 | 24 |
-| DIS · recommendation | 5 | 0 | 4 | 0 | 9 |
-| **DIS** | 19 | 5 | 9 | 0 | 33 |
+| DIS · recommendation | 6 | 1 | 4 | 0 | 11 |
+| **DIS** | 20 | 6 | 9 | 0 | 35 |
 | NL · reading | 5 | 0 | 4 | 1 | 10 |
 | NL · dialogue | 1 | 0 | 6 | 0 | 7 |
 | NL · agentic | 3 | 0 | 3 | 0 | 6 |
 | **NL** | 9 | 0 | 13 | 1 | 23 |
-| **All** | 103 | 24 | 49 | 12 | 188 |
+| **All** | 105 | 31 | 48 | 6 | 190 |
 
-Cases by difficulty: 165 of level 1, 20 of level 2, 3 of level 3.
+Cases by difficulty: 167 of level 1, 20 of level 2, 3 of level 3.
 
 <!-- END GENERATED -->
 
@@ -421,25 +422,25 @@ expect a question back.
 
 ### Track SEM: Semantic execution
 
-25 capabilities in scope, 14 evaluated.
+25 capabilities in scope, 16 evaluated.
 
 | Capability | Family | What it is | Specification | Status | Evaluated | Limit, behaviour or reason | Evidence |
 |---|---|---|---|---|---|---|---|
 | `SEM-INVARIANTS` | model | Invariants of the declared model over its data | §2.1, §2.4, §2.6, §12.3 | **partial** | within its limit | H1, M5 and PA3 are true by construction or definition and are answered `UNSUPPORTED`; nothing checks that a `CAUSAL` edge type is acyclic | tool `dgm_validate_invariant`<br>`test_validate_invariant.py::TestPropertyBags::test_h3_enum_violation_has_a_witness`<br>`test_validate_invariant.py::TestSchemaLevel::test_partition_verb_edge_from_a_fact`<br>`test_validate_invariant.py::TestVersioning::test_m2_overlap_null_and_inverted_intervals`<br>`test_validate_invariant.py::TestReferences::test_m6_surrogate_of_two_entities`<br>outside: `test_validate_invariant.py::TestRefusals::test_invariant_true_by_construction_is_unsupported`; `test_runtime_probes.py::TestOutsideSupport::test_no_component_validates_causal_acyclicity` |
-| `SEM-SCHEMA` | model | A query is checked against the declared model | §2.3, §4.1 | **unsupported** | no: listed as a gap | the planner reads the model for keys and bridge semantics only: a hop over an undeclared edge type is run, and an ill-typed comparison is caught by DuckDB, if at all | outside: `test_runtime_probes.py::TestOutsideSupport::test_an_edge_the_model_does_not_declare_is_traversed`; `test_runtime_probes.py::TestOutsideSupport::test_a_comparison_of_two_types_fails_in_the_backend` |
+| `SEM-SCHEMA` | model | A query is checked against the declared model | §2.3, §4.1 | **partial** | within its limit | the types of a comparison are not checked: DuckDB catches an ill-typed one, if at all | cases `HOP-*` on `dgm-planner-model`: 8 pass<br>`test_runtime_probes.py::TestRejectedByTheModel::test_an_edge_the_model_does_not_declare`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_a_comparison_of_two_types_fails_in_the_backend` |
 | `SEM-AGGREGATE` | aggregation | Aggregates of one fact by the attributes of its dimensions | §2.4, §4.2, §5.2.2 | **supported** | yes | — | `test_runtime_probes.py::TestWithinSupport::test_min_max_avg_and_count_of_a_measure`<br>`test_runtime_probes.py::TestWithinSupport::test_equal_measures_of_two_facts_are_two_values`<br>`test_runtime_probes.py::TestWithinSupport::test_a_period_measure_summed_within_one_period`<br>`test_runtime_probes.py::TestWithinSupport::test_a_period_measure_summed_with_its_period_pinned`<br>`test_runtime_probes.py::TestWithinSupport::test_an_aggregate_without_a_key_is_one_row`<br>`test_runtime_probes.py::TestWithinSupport::test_having_keeps_groups_by_their_aggregate`<br>`test_runtime_probes.py::TestWithinSupport::test_a_filter_that_keeps_nothing_gives_no_rows`<br>`test_lattice_space.py::TestAnswers::test_measure_by_key_under_the_users_values` |
 | `SEM-FANOUT` | aggregation | What an aggregate counts when paths fan out (ENTITIES, PATHS) | §4.2 | **supported** | yes | — | cases `AGG-OVER-*` on `duckdb-plan-ir`: 4 pass<br>`test_runtime_probes.py::TestWithinSupport::test_a_split_line_counts_once_in_the_version_it_reads` |
-| `SEM-ADDITIVITY` | aggregation | A sum the additivity rules forbid is rejected | §2.4 | **unsupported** | no: listed as a gap | the planner does not read `Additivity` or `Grain`: the forbidden sum is computed and returned. Only the question space applies the rules (`DIS-ADDITIVITY`) | outside: `test_runtime_probes.py::TestOutsideSupport::test_sum_of_a_non_additive_measure_is_answered`; `test_runtime_probes.py::TestOutsideSupport::test_sum_of_a_period_measure_over_time_is_answered`; `test_runtime_probes.py::TestOutsideSupport::test_sum_over_a_forbidden_dimension_is_answered`; `test_runtime_probes.py::TestOutsideSupport::test_sum_of_a_dimension_attribute_is_answered` |
+| `SEM-ADDITIVITY` | aggregation | A sum the additivity rules forbid is rejected | §2.4 | **supported** | yes | — | cases `ADD-0[124-9],ADD-1[01345],DIMA-*` on `dgm-planner-model`: 18 pass<br>`test_runtime_probes.py::TestRejectedByTheModel::test_sum_of_a_non_additive_measure`<br>`test_runtime_probes.py::TestRejectedByTheModel::test_sum_of_a_period_measure_over_time`<br>`test_runtime_probes.py::TestRejectedByTheModel::test_sum_over_a_forbidden_dimension`<br>`test_runtime_probes.py::TestRejectedByTheModel::test_sum_of_a_dimension_attribute` |
 | `SEM-CLOSING-VALUE` | aggregation | Closing and opening value of a period (LATEST, EARLIEST) | §4.2, §2.4 | **unsupported** | no: listed as a gap | `TemporalWindow` has neither member | outside: `test_runtime_probes.py::TestOutsideSupport::test_the_construct_does_not_exist` |
 | `SEM-ALLOCATION` | aggregation | A measure allocated along weighted paths (PathAgg) | §4.2 | **unsupported** | no: listed as a gap | `PathAgg` renders the aggregate without its path | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_path_aggregate_renders_no_path` |
 | `SEM-SCD` | time | Which version of a dimension a fact reads (AS_WAS, AS_IS) | §2.5, §2.6 | **supported** | yes | — | cases `SCD-0*` on `duckdb-plan-ir`: 5 pass<br>`test_dgm_query_semantics.py::test_as_was_over_entity_key_needs_event_time` |
 | `SEM-VALIDITY` | time | Versions and edges valid at the reference instant | §2.6, §5.1 | **partial** | within its limit | `TemporalContext` is refused, so STRICT and LAX cannot be asked for; the instant is stated with `as_of`, which fails if a table on the path has no validity columns | cases `SCD-E-*,SCD-V-03,SCD-V-04,SCD-V-05,SCD-V-06,SCD-V-07` on `duckdb-plan-ir`: 11 pass<br>outside: cases `SCD-V-01,SCD-V-02,SCD-TAU-01` on `duckdb-plan-ir`: 3 refused; `test_dgm_plan_ir.py::TestUnsupportedConstructsFailClosed::test_temporal_context`; `test_runtime_probes.py::TestOutsideSupport::test_an_instant_needs_a_validity_window_on_every_hop` |
 | `SEM-ORDERING` | time | Order of events and intervals along a path (Allen relations) | §3.2, §8.8 | **unsupported** | no: listed as a gap | each relation has correct SQL on its own (`TO-*` cases), but no query can use one: the planner refuses it | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_temporal_ordering_is_refused` |
-| `SEM-TIME-WINDOW` | time | Windows relative to τ (ROLLING, TRAILING, PERIOD, YTD, QTD, MTD) | §4.2, §5.1 | **unsupported** | no: listed as a gap | the window is rendered as text that DuckDB cannot parse | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_time_window_is_not_sql` |
+| `SEM-TIME-WINDOW` | time | Windows relative to τ (ROLLING, TRAILING, PERIOD, YTD, QTD, MTD) | §4.2, §5.1 | **unsupported** | no: listed as a gap | the window is rendered as text that is not SQL, which the planner refuses | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_time_window_is_refused` |
 | `SEM-SCD-3-6` | time | Previous value (SCD3) and mixed policies (SCD6) | §2.5 | **out of scope** | no | the reference model has only SCD2 dimensions (#202); the runtime has no executable form either (*Not covered*, conformance suite) | — |
 | `SEM-DELTA` | time | What changed between two instants (Q_delta) | §5.1, §5.3 | **unsupported** | no: listed as a gap | `DeltaQuery` renders a SQL comment, which DuckDB runs and answers with nothing | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_delta_query_renders_only_a_comment` |
 | `SEM-TRANSACTION-TIME` | time | What the data said at an earlier load (transaction time, provenance) | §2.4, §10.7 | **out of scope** | no | the specification queries valid time only. A load timestamp is kept in the data as a trap, never as bitemporality | — |
-| `SEM-DRILL-ACROSS` | drill-across | Two facts compared through their shared dimensions | §5.2.2 | **partial** | within its limit | the caller declares the fact branches. Without the declaration the facts are joined row to row; `Conformed` is not read; Band 3 is refused | cases `DA-*` on `duckdb-plan-ir`: 6 pass<br>`test_runtime_probes.py::TestWithinSupport::test_a_drill_across_over_nothing_gives_no_rows`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_an_undeclared_constellation_is_joined_row_to_row`; `test_runtime_probes.py::TestOutsideSupport::test_a_dimension_that_is_not_conformed_aligns_a_drill_across`; `test_runtime_probes.py::TestOutsideSupport::test_band_3_over_a_drill_across_is_refused`; `test_runtime_probes.py::TestOutsideSupport::test_an_instant_needs_a_validity_window_on_every_hop` |
+| `SEM-DRILL-ACROSS` | drill-across | Two facts compared through their shared dimensions | §5.2.2 | **partial** | within its limit | Band 3 is refused, and an instant needs a validity window on every joined table | cases `DA-*` on `duckdb-plan-ir`: 6 pass<br>cases `DA-*` on `dgm-planner-model`: 6 pass<br>`test_runtime_probes.py::TestWithinSupport::test_two_facts_without_declared_branches_are_drilled_across`<br>`test_runtime_probes.py::TestRejectedByTheModel::test_a_drill_across_on_a_dimension_that_is_not_conformed`<br>`test_runtime_probes.py::TestWithinSupport::test_a_drill_across_over_nothing_gives_no_rows`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_band_3_over_a_drill_across_is_refused`; `test_runtime_probes.py::TestOutsideSupport::test_an_instant_needs_a_validity_window_on_every_hop` |
 | `SEM-PATHPRED` | paths | Some path, or every path, satisfies a condition | §4.1, §3.5, §3.2 | **partial** | within its limit | `on_empty` does not exist, so VACUOUS cannot be asked for | cases `PP-EX-*,PP-FA-01,PP-FA-02,PP-NOT-*,PP-ALIAS-*` on `duckdb-plan-ir`: 11 pass<br>outside: cases `PP-FA-03` on `duckdb-plan-ir`: 1 not expressible; `test_runtime_probes.py::TestOutsideSupport::test_a_path_predicate_has_no_empty_domain_policy` |
 | `SEM-NULL` | paths | NULL and UNKNOWN in filters and quantifiers | §4.1 | **supported** | yes | — | cases `PP-NULL-*,CON-N-*,WIN-02` on `duckdb-plan-ir`: 7 pass |
 | `SEM-TEMPORAL-MODE` | paths | Eventually, always, next, until, and their past forms | §4.1, §3.3 | **partial** | within its limit | a mode over a composed pattern that contains a Repeat is refused; `on_empty` does not exist | cases `CTL-A-*,CTL-B-*,CTL-U-*,CTL-POS-*,CTL-PAST-*,CTL-STR-*` on `duckdb-plan-ir`: 13 not expressible, 73 pass<br>cases `PP-UNTIL-*,PP-PAST-*` on `duckdb-plan-ir`: 5 pass<br>outside: cases `CTL-*-VAC,CTL-G1-*,CTL-G2-*` on `duckdb-plan-ir`: 21 not expressible; `test_dgm_plan_ir_identities.py::TestTraces::test_mode_over_a_composed_pattern_is_refused` |
@@ -459,7 +460,7 @@ expect a question back.
 
 ### Track DIS: Discovery and recommendation
 
-9 capabilities in scope, 7 evaluated.
+9 capabilities in scope, 8 evaluated.
 
 | Capability | Family | What it is | Specification | Status | Evaluated | Limit, behaviour or reason | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -470,7 +471,7 @@ expect a question back.
 | `DIS-RUN-QUESTION` | question space | An offered question runs and answers what it says | §8.11, §2.6 | **partial** | within its limit | one fact and unversioned dimensions; a versioned dimension, two facts, a path condition or Band 3 is refused | `test_lattice_space.py::TestAnswers::test_measure_by_key_under_the_users_values`<br>`test_lattice_space.py::TestAnswers::test_an_instance_reached_twice_counts_once`<br>`test_lattice_space.py::TestAnswers::test_composite_key_identifies_the_instance`<br>outside: `test_lattice_space.py::TestLoweringRefusals::test_mapping`; `test_lattice_space.py::TestLoweringRefusals::test_points_without_a_lowering`; `test_lattice_space.py::TestLoweringRefusals::test_constellation_needs_drill_across` |
 | `DIS-RULES` | recommendation | Suggestions that the annotations call for | §7.4 | **partial** | within its limit | suggestions are lines of text with a kind, not questions that can be run; no contract tool returns them | `test_dgm_recommender.py::TestAnnotationDrivenRules::test_grain_period_suppresses_sum`<br>`test_dgm_recommender.py::TestAnnotationDrivenRules::test_degenerate_suppresses_nothing_and_suggests_group_by`<br>`test_dgm_recommender.py::TestAnnotationDrivenRules::test_hierarchy_adds_drill_down`<br>outside: tool `dgm_explore_from` |
 | `DIS-EXPLORE` | recommendation | Questions one move away from a result | §8.16.6, §12.3 | **unsupported** | no: listed as a gap | `dgm_explore_from` answers `NOT_IMPLEMENTED` | outside: tool `dgm_explore_from` |
-| `DIS-SWEEP` | recommendation | One question over a list of parameter values | §8.15, §12.3 | **unsupported** | no: listed as a gap | `dgm_sensitivity_sweep` answers `NOT_IMPLEMENTED` | outside: tool `dgm_sensitivity_sweep` |
+| `DIS-SWEEP` | recommendation | One question over a list of parameter values | §8.15, §12.3 | **partial** | within its limit | only the filters of the source question can vary. The source is a `dgm_query` result, so a run needs a language model | tool `dgm_sensitivity_sweep`<br>`test_sweep_tool.py::TestAnswer::test_every_value_is_answered_in_the_order_given`<br>`test_sweep_tool.py::TestArguments::test_every_value_outside_the_domain_is_named`<br>outside: `test_sweep_tool.py::TestArguments::test_a_name_that_is_no_parameter_of_the_question` |
 | `DIS-RELATED` | recommendation | Stored findings near a question, by number of moves | §12.7, §12.3 | **partial** | within its limit | only with a knowledge base and a move graph; the default configuration has neither | tool `dgm_retrieve_related`<br>`test_knowledge_base.py::TestRetrieveRelated::test_order_d_s_then_d_p_then_recency_then_id`<br>`test_knowledge_base.py::TestRetrieveRelated::test_empty_retrieval_is_a_success`<br>outside: `test_knowledge_base.py::TestAvailability::test_no_kb_configured_means_unavailable` |
 | `DIS-STORE` | outside | Storing a finding (`dgm_store_finding`) | §12.7, §12.3 | **out of scope** | no | a write; it answers nothing. Its own tests cover it (`tests/supervisor/test_knowledge_base.py`) | — |
 | `DIS-RELEVANCE` | outside | Whether a suggestion is interesting | §7.3, §8.12 | **out of scope** | no | §10.7 labels the scoring *conjectured*. There is no reference to compare with until people have rated suggestions (#211) | — |
@@ -512,7 +513,7 @@ the runtime does today with a declared gap.
 | `SEM-INVARIANTS` | `version-overlap` | M2: two versions of one entity overlap | `successful` | — | — |
 | `SEM-INVARIANTS` | `dangling-surrogate` | M6: a surrogate that names two entities | `successful` | — | — |
 | `SEM-INVARIANTS` | `causal-cycle` | a batch whose `CAUSAL` edges form a cycle | `rejected` | no construct | — |
-| `SEM-SCHEMA` | `undeclared-edge` | a hop over an edge type that is not in the model | `rejected` | answered wrongly, without a warning | — |
+| `SEM-SCHEMA` | `undeclared-edge` | a hop over an edge type that is not in the model | `rejected` | — | — |
 | `SEM-SCHEMA` | `ill-typed` | a number compared with a text | `rejected` | fails in the backend | — |
 | `SEM-AGGREGATE` | `sum-by-attribute` | an additive measure summed by a dimension attribute | `successful` | — | — |
 | `SEM-AGGREGATE` | `min-max-avg` | MIN, MAX and AVG of a non-additive measure (AD4, AD3) | `successful` | — | — |
@@ -526,10 +527,10 @@ the runtime does today with a declared gap.
 | `SEM-FANOUT` | `sum-paths` | the same measure with `over = PATHS`, once per path | `successful` | — | — |
 | `SEM-FANOUT` | `count-paths` | the paths themselves are counted | `successful` | — | — |
 | `SEM-FANOUT` | `fanout-by-version` | a split order line by the customer's version at the event | `successful` | — | `SEM-SCD` |
-| `SEM-ADDITIVITY` | `sum-non-additive` | SUM of a unit price | `rejected` | answered wrongly, without a warning | — |
-| `SEM-ADDITIVITY` | `sum-across-time` | SUM of an inventory level over several days | `rejected` | answered wrongly, without a warning | — |
-| `SEM-ADDITIVITY` | `sum-across-entity` | SUM of a measure that is semi-additive over a dimension, across its members | `rejected` | answered wrongly, without a warning | — |
-| `SEM-ADDITIVITY` | `sum-dimension-attribute` | SUM of a customer's age | `rejected` | answered wrongly, without a warning | — |
+| `SEM-ADDITIVITY` | `sum-non-additive` | SUM of a unit price | `rejected` | — | — |
+| `SEM-ADDITIVITY` | `sum-across-time` | SUM of an inventory level over several days | `rejected` | — | — |
+| `SEM-ADDITIVITY` | `sum-across-entity` | SUM of a measure that is semi-additive over a dimension, across its members | `rejected` | — | — |
+| `SEM-ADDITIVITY` | `sum-dimension-attribute` | SUM of a customer's age | `rejected` | — | — |
 | `SEM-CLOSING-VALUE` | `latest` | closing inventory summed over warehouses | `successful` | no construct | — |
 | `SEM-CLOSING-VALUE` | `earliest` | opening inventory summed over warehouses | `successful` | no construct | — |
 | `SEM-ALLOCATION` | `weighted-sum` | revenue split over two campaigns by weight | `successful` | no construct | — |
@@ -550,9 +551,9 @@ the runtime does today with a declared gap.
 | `SEM-ORDERING` | `event-before-event` | deliveries with an exception before the arrival | `successful` | refused with a typed error | `SEM-PATHPRED` |
 | `SEM-ORDERING` | `intervals-meet` | two intervals that meet | `successful` | refused with a typed error | — |
 | `SEM-ORDERING` | `point-for-interval` | MEETS over two instants | `rejected` | refused with a typed error | — |
-| `SEM-TIME-WINDOW` | `ytd` | revenue from the start of the year to τ | `successful` | fails in the backend | — |
-| `SEM-TIME-WINDOW` | `rolling` | revenue of the last 30 days | `successful` | fails in the backend | — |
-| `SEM-TIME-WINDOW` | `trailing` | revenue of the last three complete months | `successful` | fails in the backend | — |
+| `SEM-TIME-WINDOW` | `ytd` | revenue from the start of the year to τ | `successful` | refused with a typed error | — |
+| `SEM-TIME-WINDOW` | `rolling` | revenue of the last 30 days | `successful` | refused with a typed error | — |
+| `SEM-TIME-WINDOW` | `trailing` | revenue of the last three complete months | `successful` | refused with a typed error | — |
 | `SEM-DELTA` | `added` | customers added between two instants | `successful` | no construct | — |
 | `SEM-DELTA` | `changed` | customers whose region changed | `successful` | no construct | — |
 | `SEM-DRILL-ACROSS` | `aligned` | sales and returns by customer, each on its own fact | `successful` | — | — |
@@ -565,8 +566,8 @@ the runtime does today with a declared gap.
 | `SEM-DRILL-ACROSS` | `two-branch-aggregate` | SUM over properties of two facts | `rejected` | — | — |
 | `SEM-DRILL-ACROSS` | `two-branch-filter` | a filter that compares two facts | `rejected` | — | — |
 | `SEM-DRILL-ACROSS` | `key-of-one-branch` | a key that only one fact reaches | `rejected` | — | — |
-| `SEM-DRILL-ACROSS` | `undeclared-branches` | the same question without declared branches | `successful` | answered wrongly, without a warning | `SEM-FANOUT` |
-| `SEM-DRILL-ACROSS` | `not-conformed` | a shared dimension that is not declared conformed | `rejected` | answered wrongly, without a warning | — |
+| `SEM-DRILL-ACROSS` | `undeclared-branches` | the same question without declared branches | `successful` | — | `SEM-FANOUT` |
+| `SEM-DRILL-ACROSS` | `not-conformed` | a shared dimension that is not declared conformed | `rejected` | — | — |
 | `SEM-DRILL-ACROSS` | `current-region` | both facts by the region of the customer at τ | `successful` | fails in the backend | `SEM-VALIDITY` |
 | `SEM-DRILL-ACROSS` | `ranked` | customers ranked by a drill-across rate | `successful` | refused with a typed error | `SEM-RANKING` |
 | `SEM-PATHPRED` | `exists` | customers with some large order | `successful` | — | — |
@@ -668,7 +669,9 @@ the runtime does today with a declared gap.
 | `DIS-RULES` | `degenerate` | an order number is offered as a key | `successful` | — | — |
 | `DIS-RULES` | `runnable` | a suggestion that runs as it is | `successful` | no construct | `DIS-RUN-QUESTION` |
 | `DIS-EXPLORE` | `neighbours` | the valid neighbours of a question, and no other | `successful` | refused with a typed error | — |
-| `DIS-SWEEP` | `threshold` | a threshold swept over three values | `successful` | refused with a typed error | — |
+| `DIS-SWEEP` | `threshold` | a threshold swept over three values | `successful` | — | — |
+| `DIS-SWEEP` | `outside-domain` | a text among the values of a number | `rejected` | — | — |
+| `DIS-SWEEP` | `instants` | one question at three reference instants | `successful` | refused with a typed error | — |
 | `DIS-RELATED` | `order` | findings in order of distance | `successful` | — | — |
 | `DIS-RELATED` | `none-near` | no finding within the radius | `empty` | — | — |
 | `DIS-RELATED` | `default-configuration` | the same request with the default registry | `successful` | refused with a typed error | — |

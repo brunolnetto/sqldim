@@ -136,7 +136,7 @@ _S, _P, _U, _O = (
     Status.UNSUPPORTED,
     Status.OUT_OF_SCOPE,
 )
-_REFUSED, _SILENT, _FAILS, _ABSENT = Gap.REFUSED, Gap.SILENT, Gap.FAILS, Gap.ABSENT
+_REFUSED, _FAILS, _ABSENT = Gap.REFUSED, Gap.FAILS, Gap.ABSENT
 
 # Evidence prefixes
 _IR = "duckdb-plan-ir"
@@ -273,7 +273,8 @@ SEMANTIC: tuple[Capability, ...] = (
         ("2.4",),
         _S,
         (
-            "cases:ADD-*,DIMA-*@dgm-planner-model",
+            # ADD-03 and ADD-12 need LATEST and EARLIEST: SEM-CLOSING-VALUE
+            "cases:ADD-0[124-9],ADD-1[01345],DIMA-*@dgm-planner-model",
             _REJ + "sum_of_a_non_additive_measure",
             _REJ + "sum_of_a_period_measure_over_time",
             _REJ + "sum_over_a_forbidden_dimension",
@@ -428,12 +429,12 @@ SEMANTIC: tuple[Capability, ...] = (
         ("4.2", "5.1"),
         _U,
         (),
-        (_OUT + "a_time_window_is_not_sql",),
-        "the window is rendered as text that DuckDB cannot parse",
+        (_OUT + "a_time_window_is_refused",),
+        "the window is rendered as text that is not SQL, which the planner refuses",
         (
-            _gap("ytd", "revenue from the start of the year to τ", _FAILS),
-            _gap("rolling", "revenue of the last 30 days", _FAILS),
-            _gap("trailing", "revenue of the last three complete months", _FAILS),
+            _gap("ytd", "revenue from the start of the year to τ", _REFUSED),
+            _gap("rolling", "revenue of the last 30 days", _REFUSED),
+            _gap("trailing", "revenue of the last three complete months", _REFUSED),
         ),
     ),
     Capability(
@@ -1103,11 +1104,30 @@ DISCOVERY: tuple[Capability, ...] = (
         "recommendation",
         "One question over a list of parameter values",
         ("8.15", "12.3"),
-        _U,
-        (),
-        ("tool:dgm_sensitivity_sweep",),
-        "`dgm_sensitivity_sweep` answers `NOT_IMPLEMENTED`",
-        (_gap("threshold", "a threshold swept over three values", _REFUSED),),
+        _P,
+        (
+            "tool:dgm_sensitivity_sweep",
+            _SUP + "test_sweep_tool.py::TestAnswer::"
+            "test_every_value_is_answered_in_the_order_given",
+            _SUP + "test_sweep_tool.py::TestArguments::"
+            "test_every_value_outside_the_domain_is_named",
+        ),
+        (
+            _SUP + "test_sweep_tool.py::TestArguments::"
+            "test_a_name_that_is_no_parameter_of_the_question",
+        ),
+        "only the filters of the source question can vary. The source is a "
+        "`dgm_query` result, so a run needs a language model",
+        (
+            _ok("threshold", "a threshold swept over three values"),
+            _no(
+                "outside-domain",
+                "a text among the values of a number",
+                "a value outside `Π_valid(q)`",
+            ),
+            _gap("instants", "one question at three reference instants", _REFUSED),
+        ),
+        True,
     ),
     Capability(
         "DIS-RELATED",
