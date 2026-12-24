@@ -212,7 +212,8 @@ answers on declared gaps, which no rate above shows.
 ## Questions in words
 
 This section fixes the terms that the NL track needs. They are preliminary:
-#214 makes them formal and #215 defines the policy and the taxonomy.
+The policy and the full taxonomy are in the
+[interpretation contract](nl-interpretation-contract.md) (#215).
 
 ### Two problems, one boundary
 
@@ -271,8 +272,8 @@ Two rules hold throughout:
   options that are shown.
 
 If a question has both a sufficient reading and one that lacks a parameter, the
-outcome is **not defined yet**. The schema refuses such a case until #215
-decides.
+outcome is `ambiguous`: the second reading has no answer to compare, so the
+system asks (D58).
 
 ## Running and reporting
 

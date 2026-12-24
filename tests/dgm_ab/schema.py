@@ -188,7 +188,8 @@ class Unsupported(_Model):
 
 
 class Ambiguous(_Model):
-    """Several complete readings whose results differ: the user must choose."""
+    """Several admissible readings, whose results differ or cannot all be
+    compared: the user must choose."""
 
     kind: Literal["ambiguous"] = "ambiguous"
     readings: Annotated[tuple[Slug, ...], Field(min_length=2)]
@@ -323,23 +324,24 @@ def _canonical(result: Successful | Empty | None) -> str:
     )
 
 
+def _admissible(readings: Sequence[Reading]) -> list[Reading]:
+    return [r for r in readings if r.violates is None]
+
+
 def _executable(readings: Sequence[Reading]) -> list[Reading]:
     return [r for r in readings if r.executable]
 
 
 def expected_kind(readings: Sequence[Reading]) -> str:
     """What the readings of a question call for (protocol, *Questions*)."""
-    admissible = [r for r in readings if r.violates is None]
+    admissible = _admissible(readings)
     if not admissible:
         return "rejected" if readings else "uninterpretable"
     complete = _executable(admissible)
     if not complete:
         return "underspecified"
     if len(complete) != len(admissible):
-        raise ValueError(
-            "complete and incomplete readings in one question: AB-13.2 (#215) "
-            "has not defined this case"
-        )
+        return "ambiguous"  # the incomplete one has no answer to compare (D58)
     results = {_canonical(r.result) for r in complete}
     return "ambiguous" if len(results) > 1 else complete[0].result.kind  # type: ignore[union-attr]
 
@@ -387,10 +389,10 @@ def _agrees(readings: Sequence[Reading], expected: Any) -> bool:
     """Whether an outcome of the right kind says what the readings say."""
     match expected:
         case Ambiguous():
-            return set(expected.readings) == {r.id for r in _executable(readings)}
+            return set(expected.readings) == {r.id for r in _admissible(readings)}
         case Underspecified():
             return set(expected.missing) == {
-                m for r in readings if r.violates is None for m in r.missing
+                m for r in _admissible(readings) for m in r.missing
             }
         case Rejected():
             return expected.rule in {r.violates for r in readings}

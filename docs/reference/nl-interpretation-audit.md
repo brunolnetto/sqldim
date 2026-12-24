@@ -26,7 +26,8 @@ they name now show the new behaviour.
 | **G6** | The options of a clarification are shown to the planner, and to the user unless the question is answered. |
 | **G8** | When routes were left out, the last page and `dgm_query` say that others may exist. |
 
-G1b, G2, G3, G5 and G7 are open. They wait for the contract of #215.
+G1b, G2, G3, G5 and G7 are open. The
+[interpretation contract](nl-interpretation-contract.md) says what each must do.
 
 ## Decision
 
