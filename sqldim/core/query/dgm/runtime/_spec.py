@@ -13,9 +13,13 @@ in a relation read that is not a declared :class:`Scan`: ``deps(plan)`` of a
 decoded spec is as exact as that of a lowered query.  Unknown keys, unknown
 tags and missing fields are errors, never ignored.
 
-Format ``dgm-question/1``::
+Two formats, chosen by what the question holds and never by the caller.  A
+question that ``dgm-question/1`` can carry is always written in it, so its spec
+and the ids computed from it do not change.  ``dgm-question/2`` adds Repeat
+(§3.2) and the path strategies and modes of §3.3 (:mod:`._spec_paths`).  A
+spec whose format is not the one of its parts is refused::
 
-    {"format": "dgm-question/1",
+    {"format": "dgm-question/1",      # or "dgm-question/2"
      "nodes":  [<node>, ...],          # topological order; children by index
      "root":   <index>,
      "ctes":   [[<name>, <index>], ...],
@@ -26,7 +30,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from typing import Any
 
 from sqldim.core.query.dgm.algebra import ComposeOp
 from sqldim.core.query.dgm.planner._canon import canonical_hash
@@ -42,27 +45,38 @@ from sqldim.core.query.dgm.planner._ir import (
     Join,
     Literal,
     Neg,
-    PathExists,
-    PathHop,
-    PathRepeat,
     PlanIR,
     PlanNode,
     Pred,
-    Quantifier,
     RawCondition,
     ReadRole,
     RepeatJoin,
-    Scan,
-    UnsupportedConstruct,
     VersionKind,
     VersionResolution,
     check_fragment,
     check_identifier,
-    check_relation_name,
+)
+
+from sqldim.core.query.dgm.runtime._spec_checks import (
+    InvalidSpec,
+    enum_in,
+    list_in,
+    obj_in,
+    scan_in,
+    scan_out,
+    str_in,
+)
+from sqldim.core.query.dgm.runtime._spec_paths import (
+    is_extended,
+    path_in,
+    path_out,
+    repeat_join_in,
+    repeat_out,
 )
 
 __all__ = [
     "SPEC_FORMAT",
+    "SPEC_FORMAT_2",
     "InvalidSpec",
     "QuestionSpec",
     "encode_spec",
@@ -74,15 +88,12 @@ __all__ = [
 ]
 
 SPEC_FORMAT = "dgm-question/1"
+SPEC_FORMAT_2 = "dgm-question/2"
 
 _OPS = frozenset(
     {"=", "!=", "<>", "<", "<=", ">", ">=", "LIKE", "NOT LIKE", "ILIKE",
      "NOT ILIKE", "IS", "IS NOT"}
 )  # fmt: skip
-
-
-class InvalidSpec(UnsupportedConstruct):
-    """A spec that is malformed or describes a construct the IR rejects."""
 
 
 class QuestionSpec:
@@ -100,33 +111,12 @@ class QuestionSpec:
 # ---------------------------------------------------------------------------
 
 
-def _scan_out(s: Scan) -> dict:
-    return {"relation": s.relation, "alias": s.alias, "role": s.role.value}
-
-
-def _no_repeat(item: object) -> InvalidSpec:
-    return InvalidSpec(
-        f"{type(item).__name__} (Repeat, §3.2) has no form in spec format "
-        f"{SPEC_FORMAT}; a question with Repeat cannot be carried as a spec yet"
-    )
-
-
 def _join_out(j: Join | RepeatJoin) -> dict:
     if not isinstance(j, Join):
-        raise _no_repeat(j)
+        return repeat_out(j.repeat)
     v = j.version
     ver = None if v is None else {"kind": v.kind.value, "as_of": v.as_of}
-    return {"scan": _scan_out(j.scan), "on": j.on.sql, "version": ver}
-
-
-def _hop_out(h: PathHop | PathRepeat) -> dict:
-    if not isinstance(h, PathHop):
-        raise _no_repeat(h)
-    if h.key or h.weighted is not None:
-        raise InvalidSpec(
-            f"node identities of a hop have no form in spec format {SPEC_FORMAT}"
-        )
-    return {"kind": h.kind, "label": h.label, "scan": _scan_out(h.scan), "on": h.on.sql}
+    return {"scan": scan_out(j.scan), "on": j.on.sql, "version": ver}
 
 
 def _pred_out(p: Pred | None) -> dict | None:
@@ -141,29 +131,13 @@ def _pred_out(p: Pred | None) -> dict | None:
         return {tag: [_pred_out(s) for s in p.preds]}
     if isinstance(p, Neg):
         return {"not": _pred_out(p.pred)}
-    return _path_out(p)
-
-
-def _path_out(p: PathExists) -> dict:
-    if p.strategy != "ALL" or p.mode is not None:
-        raise InvalidSpec(
-            f"a PathPred with strategy {p.strategy} or a temporal mode over a "
-            f"Repeat has no form in spec format {SPEC_FORMAT}"
-        )
-    return {
-        "path": {
-            "quantifier": p.quantifier.value,
-            "strategy": p.strategy,
-            "hops": [_hop_out(h) for h in p.hops],
-            "filter": _pred_out(p.sub_filter),
-        }
-    }
+    return path_out(p, _pred_out)
 
 
 def _band_out(q: BandQuery) -> dict:
     return {
         "type": "band",
-        "anchor": _scan_out(q.anchor),
+        "anchor": scan_out(q.anchor),
         "joins": [_join_out(j) for j in q.joins],
         "where": _pred_out(q.where),
         "group_by": [g.sql for g in q.group_by],
@@ -206,6 +180,11 @@ class _Encoder:
         return self.index[n]
 
 
+def _format(nodes: object) -> str:
+    """The first format that has a form for every part of *nodes*."""
+    return SPEC_FORMAT_2 if is_extended(nodes) else SPEC_FORMAT
+
+
 def encode_spec(ir: PlanIR, params: Mapping[str, object] | None = None) -> dict:
     """The spec of *ir* with parameters *params*."""
     if ir.pre_compute:
@@ -221,7 +200,7 @@ def encode_spec(ir: PlanIR, params: Mapping[str, object] | None = None) -> dict:
         if not isinstance(k, str):
             raise InvalidSpec(f"parameter names must be strings, got {k!r}")
     return {
-        "format": SPEC_FORMAT,
+        "format": _format(enc.nodes),
         "nodes": enc.nodes,
         "root": root,
         "ctes": ctes,
@@ -234,39 +213,7 @@ def encode_spec(ir: PlanIR, params: Mapping[str, object] | None = None) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _obj(value: object, keys: frozenset[str], what: str) -> dict:
-    if not isinstance(value, dict):
-        raise InvalidSpec(f"{what} must be an object, got {type(value).__name__}")
-    if set(value) != keys:
-        raise InvalidSpec(
-            f"{what} has keys {sorted(value)}, expected exactly {sorted(keys)}"
-        )
-    return value
-
-
-def _list(value: object, what: str) -> list:
-    if not isinstance(value, list):
-        raise InvalidSpec(f"{what} must be a list, got {type(value).__name__}")
-    return value
-
-
-def _str(value: object, what: str) -> str:
-    if not isinstance(value, str):
-        raise InvalidSpec(f"{what} must be a string, got {type(value).__name__}")
-    return value
-
-
-def _enum(enum: Any, value: object, what: str) -> Any:
-    try:
-        return enum(_str(value, what))
-    except ValueError:
-        raise InvalidSpec(f"{what} {value!r} is not one of {[e.value for e in enum]}")
-
-
-_SCAN_KEYS = frozenset({"relation", "alias", "role"})
 _JOIN_KEYS = frozenset({"scan", "on", "version"})
-_HOP_KEYS = frozenset({"kind", "label", "scan", "on"})
-_PATH_KEYS = frozenset({"quantifier", "strategy", "hops", "filter"})
 _BAND_KEYS = frozenset(
     {"type", "anchor", "joins", "where", "group_by", "aggregates", "having",
      "windows", "qualify"}
@@ -276,27 +223,15 @@ _DRILL_KEYS = frozenset({"type", "branches", "keys", "select", "having"})
 _TOP_KEYS = frozenset({"format", "nodes", "root", "ctes", "params"})
 
 
-def _scan_in(value: object, role: ReadRole | None = None) -> Scan:
-    d = _obj(value, _SCAN_KEYS, "scan")
-    r = _enum(ReadRole, d["role"], "read role")
-    if role is not None and r is not role:
-        raise InvalidSpec(
-            f"a scan in this position has role {role.value}, not {r.value}"
-        )
-    return Scan(
-        check_relation_name(d["relation"]), check_identifier(d["alias"], "alias"), r
-    )
-
-
 def _version_in(value: object) -> VersionResolution | None:
     if value is None:
         return None
-    d = _obj(value, frozenset({"kind", "as_of"}), "version")
-    kind = _enum(VersionKind, d["kind"], "version kind")
+    d = obj_in(value, frozenset({"kind", "as_of"}), "version")
+    kind = enum_in(VersionKind, d["kind"], "version kind")
     as_of = d["as_of"]
     if (kind is VersionKind.IS_CURRENT) != (as_of is None):
         raise InvalidSpec("IS_CURRENT has no as_of; VALID_RANGE requires one")
-    return VersionResolution(kind, None if as_of is None else _str(as_of, "as_of"))
+    return VersionResolution(kind, None if as_of is None else str_in(as_of, "as_of"))
 
 
 class _Scope:
@@ -321,7 +256,7 @@ def _literal_in(value: object) -> Literal:
 
 
 def _compare_in(value: object, scope: frozenset[str]) -> Compare:
-    parts = _list(value, "cmp")
+    parts = list_in(value, "cmp")
     if len(parts) != 3:
         raise InvalidSpec("cmp is [lhs, op, value]")
     lhs, op, rhs = parts
@@ -332,38 +267,8 @@ def _compare_in(value: object, scope: frozenset[str]) -> Compare:
     return Compare(check_fragment(lhs, scope), op, _literal_in(rhs))
 
 
-def _hops_in(value: object, scope: frozenset[str]) -> tuple[PathHop, ...]:
-    visible = set(scope)
-    hops = []
-    for raw in _list(value, "hops"):
-        d = _obj(raw, _HOP_KEYS, "hop")
-        scan = _scan_in(d["scan"], ReadRole.EXISTS_PATH)
-        if scan.alias in visible:
-            raise InvalidSpec(f"path alias {scan.alias!r} shadows an alias in scope")
-        visible.add(scan.alias)
-        on = check_fragment(d["on"], frozenset(visible))
-        hops.append(
-            PathHop(_str(d["kind"], "hop kind"), _str(d["label"], "label"), scan, on)
-        )
-    if not hops:
-        raise InvalidSpec("a path needs at least one hop")
-    return tuple(hops)
-
-
-def _path_in(value: object, scope: frozenset[str]) -> PathExists:
-    d = _obj(value, _PATH_KEYS, "path")
-    if d["strategy"] != "ALL":
-        raise InvalidSpec("only the ALL path strategy is executable in this IR version")
-    hops = _hops_in(d["hops"], scope)
-    inner = scope | {h.scan.alias for h in hops}
-    sub = _pred_in(d["filter"], inner)
-    return PathExists(
-        _enum(Quantifier, d["quantifier"], "quantifier"), "ALL", hops, sub
-    )
-
-
 def _preds_in(value: object, scope: frozenset[str], what: str) -> tuple[Pred, ...]:
-    items = _list(value, what)
+    items = list_in(value, what)
     if not items:
         raise InvalidSpec(f"an empty {what} has no SQL form")
     return tuple(_pred_in(v, scope) for v in items)
@@ -375,7 +280,7 @@ _PRED_DECODERS: dict[str, Callable[[object, frozenset[str]], Pred]] = {
     "and": lambda v, s: Conj(_preds_in(v, s, "and")),
     "or": lambda v, s: Disj(_preds_in(v, s, "or")),
     "not": lambda v, s: Neg(_pred_in(v, s)),
-    "path": _path_in,
+    "path": lambda v, s: path_in(v, s, _pred_in),
 }
 
 
@@ -394,7 +299,7 @@ def _opt_pred_in(value: object, scope: frozenset[str]) -> Pred | None:
 
 def _named_in(value: object, scope: frozenset[str], what: str) -> tuple:
     out = []
-    for pair in _list(value, what):
+    for pair in list_in(value, what):
         if not isinstance(pair, list) or len(pair) != 2:
             raise InvalidSpec(f"{what} entries are [name, expression]")
         out.append(
@@ -403,11 +308,16 @@ def _named_in(value: object, scope: frozenset[str], what: str) -> tuple:
     return tuple(out)
 
 
-def _joins_in(value: object, scope: _Scope) -> tuple[Join, ...]:
-    joins = []
-    for raw in _list(value, "joins"):
-        d = _obj(raw, _JOIN_KEYS, "join")
-        scan = _scan_in(d["scan"])
+def _joins_in(value: object, scope: _Scope) -> tuple[Join | RepeatJoin, ...]:
+    joins: list[Join | RepeatJoin] = []
+    for raw in list_in(value, "joins"):
+        if isinstance(raw, dict) and set(raw) == {"repeat"}:
+            join = repeat_join_in(raw, frozenset(scope.aliases))
+            scope.bind(join.repeat.end)
+            joins.append(join)
+            continue
+        d = obj_in(raw, _JOIN_KEYS, "join")
+        scan = scan_in(d["scan"])
         if scan.role not in (ReadRole.PATH_JOIN, ReadRole.VERSIONED_JOIN):
             raise InvalidSpec(f"a join scan cannot have role {scan.role.value}")
         visible = scope.bind(scan.alias)
@@ -418,8 +328,8 @@ def _joins_in(value: object, scope: _Scope) -> tuple[Join, ...]:
 
 
 def _band_in(d: dict) -> BandQuery:
-    _obj(d, _BAND_KEYS, "band node")
-    anchor = _scan_in(d["anchor"], ReadRole.ANCHOR)
+    obj_in(d, _BAND_KEYS, "band node")
+    anchor = scan_in(d["anchor"], ReadRole.ANCHOR)
     scope = _Scope()
     scope.bind(anchor.alias)
     joins = _joins_in(d["joins"], scope)
@@ -428,7 +338,9 @@ def _band_in(d: dict) -> BandQuery:
         anchor=anchor,
         joins=joins,
         where=_opt_pred_in(d["where"], s),
-        group_by=tuple(check_fragment(g, s) for g in _list(d["group_by"], "group_by")),
+        group_by=tuple(
+            check_fragment(g, s) for g in list_in(d["group_by"], "group_by")
+        ),
         aggregates=_named_in(d["aggregates"], s, "aggregates"),
         having=_opt_pred_in(d["having"], s),
         windows=_named_in(d["windows"], s, "windows"),
@@ -437,16 +349,16 @@ def _band_in(d: dict) -> BandQuery:
 
 
 def _drill_in(d: dict) -> DrillAcross:
-    _obj(d, _DRILL_KEYS, "drill_across node")
+    obj_in(d, _DRILL_KEYS, "drill_across node")
     branches = []
-    for raw in _list(d["branches"], "branches"):
+    for raw in list_in(d["branches"], "branches"):
         if not isinstance(raw, dict) or raw.get("type") != "band":
             raise InvalidSpec("a drill-across branch is a band node")
         branches.append(_band_in(raw))
     refs = frozenset(f"b{i}" for i in range(len(branches)))
     keys = tuple(
-        check_identifier(_str(k, "key name"), "output name")
-        for k in _list(d["keys"], "keys")
+        check_identifier(str_in(k, "key name"), "output name")
+        for k in list_in(d["keys"], "keys")
     )
     return DrillAcross(
         branches=tuple(branches),
@@ -465,8 +377,8 @@ def _child(value: object, built: list[PlanNode]) -> PlanNode:
 
 
 def _compose_in(d: dict, built: list[PlanNode]) -> Compose:
-    _obj(d, _COMPOSE_KEYS, "compose node")
-    op = _enum(ComposeOp, d["op"], "compose op")
+    obj_in(d, _COMPOSE_KEYS, "compose node")
+    op = enum_in(ComposeOp, d["op"], "compose op")
     on: Fragment | None = None
     if op is ComposeOp.JOIN:
         on = check_fragment(d["on"], frozenset({"l", "r"}))
@@ -498,15 +410,18 @@ def _params_in(value: object) -> dict[str, object]:
 
 def decode_spec(spec: object) -> QuestionSpec:
     """Decode and check *spec*; raise :class:`InvalidSpec` (or an IR error)."""
-    d = _obj(spec, _TOP_KEYS, "spec")
-    if d["format"] != SPEC_FORMAT:
-        raise InvalidSpec(f"spec format {d['format']!r} is not {SPEC_FORMAT!r}")
+    d = obj_in(spec, _TOP_KEYS, "spec")
+    expected = _format(d["nodes"])
+    if d["format"] != expected:
+        raise InvalidSpec(
+            f"spec format {d['format']!r} is not {expected!r}, the format of its parts"
+        )
     built: list[PlanNode] = []
-    for raw in _list(d["nodes"], "nodes"):
+    for raw in list_in(d["nodes"], "nodes"):
         built.append(_node_in(raw, built))
     root = _child(d["root"], built)
     ctes = []
-    for pair in _list(d["ctes"], "ctes"):
+    for pair in list_in(d["ctes"], "ctes"):
         if not isinstance(pair, list) or len(pair) != 2:
             raise InvalidSpec("ctes entries are [name, node index]")
         ctes.append(Cte(check_identifier(pair[0], "CTE name"), _child(pair[1], built)))
