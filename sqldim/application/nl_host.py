@@ -33,9 +33,11 @@ from sqldim.core.query.dgm.model import DGMModel, RelationTable
 from sqldim.core.query.dgm.nl.pipeline import (
     DGMRuntime,
     NLInterfaceState,
+    TurnTrace,
     build_nl_pipeline,
     thread_config,
     turn_result,
+    turn_trace,
 )
 from sqldim.core.query.dgm.nl.pipeline._schemas import QueryCandidate
 from sqldim.core.query.dgm.nl.pipeline._turns import turn_state
@@ -319,6 +321,10 @@ class NLSession:
         ids = {q.candidate_id for q in shown}
         rest = [QueryCandidate.of(q) for q in found if q.candidate_id not in ids]
         return [*shown, *rest]
+
+    async def trace(self) -> TurnTrace:
+        """What each stage of the current turn did, and the query that ran."""
+        return await turn_trace(self.app, self.runtime, self.thread_id)
 
     async def _step(self, value: Any) -> dict[str, Any] | NLInterfaceState:
         """The options now shown, or the state the turn ended in."""

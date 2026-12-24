@@ -196,6 +196,7 @@ class ToolCallResult(BaseModel):
     started_at: datetime | None = None
     finished_at: datetime | None = None
     demo: bool = False
+    trace: dict[str, Any] | None = None  # what each stage did, if the tool records it
 
     @model_validator(mode="after")
     def _fail_closed_invariants(self) -> "ToolCallResult":

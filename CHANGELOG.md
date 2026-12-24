@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `turn_trace` and `NLSession.trace` say what each stage of a natural-language
+  question did, which query ran, and which stage stopped it. `dgm_query` returns
+  the same in `ToolCallResult.trace`. A model that could not be reached is told
+  apart from a stage that broke and from a question that cannot be run (D61,
+  ADR 0026).
+
 ### Changed
 - **Behaviour change:** `DGMQuery.join_dim` no longer answers a missing SCD
   version with NULL attributes. The query raises `MissingVersion`, unless it
@@ -33,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sqldim nl ask --dataset` asks what an unknown word means and continues the
   same question with the answer. It used to end with an error (D59). A host that
   runs the graph itself must handle this new `term` question.
+- The explanation of a result may not state a number that is not in the facts the
+  language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
 - `OTLPSpanExporter` and `OTLPMetricExporter` work. They failed to start even with

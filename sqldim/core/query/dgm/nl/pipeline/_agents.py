@@ -9,6 +9,7 @@ model, and after :data:`OUTPUT_RETRIES` attempts the node fails.
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
@@ -159,6 +160,47 @@ def _declared_key(
     return out
 
 
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def _numbers(text: str) -> dict[str, set[str]]:
+    """Each number of *text* as written, with the ways to read it.
+
+    A comma or a point can separate thousands or decimals, so both readings
+    are kept: ``1,234`` is 1234 and 1.234.
+    """
+
+    def plain(digits: str) -> str:
+        whole, point, rest = digits.partition(".")
+        return (whole.lstrip("0") or "0") + (point + rest).rstrip("0").rstrip(".")
+
+    read = {}
+    for n in _NUMBER.findall(text):
+        thousands, _, decimals = n.replace(",", ".").rpartition(".")
+        digits = thousands.replace(".", "")
+        joined = plain(digits + decimals)
+        read[n] = {joined, plain(f"{digits}.{decimals}")} if digits else {joined}
+    return read
+
+
+def _only_supplied_numbers(
+    ctx: Ctx, out: ExplanationRenderResult
+) -> ExplanationRenderResult:
+    """Send back an explanation with a number that the facts do not have.
+
+    The agent is not given the rows, so such a number is not from the query.
+    """
+    supplied = set().union(*_numbers(str(ctx.prompt or "")).values())
+    said = _numbers(out.explanation)
+    invented = [n for n, ways in said.items() if not ways & supplied]
+    if invented:
+        raise ModelRetry(
+            f"{', '.join(invented)} is not in the supplied facts; you were not given "
+            "the rows, so do not state their values"
+        )
+    return out
+
+
 def _known_types(ctx: Ctx, exc: UnknownIdentifier) -> ModelRetry:
     return ModelRetry(f"{exc}; declared: {sorted(ctx.deps.schema.node_types)}")
 
@@ -235,7 +277,8 @@ _EXPLANATION = (
     "Render the supplied facts about a query as natural language (2-4 sentences). "
     "State only what the supplied facts say: do not claim that a job was queued "
     "unless a job ticket is present, or that a result exists unless one is "
-    "supplied. Repeat every warning. If there is an error, say what failed; if "
+    "supplied. You are not given the rows: never state a value of the result. "
+    "Repeat every warning. If there is an error, say what failed; if "
     "terms are unresolved, ask the user what they mean."
 )
 
@@ -262,10 +305,12 @@ def build_agents(model: Any) -> NLAgents:
     entity.output_validator(_declared_entities)
     compositional = _agent(model, CompositionalDetectionResult, _COMPOSITIONAL)
     compositional.output_validator(_declared_key)
+    explanation = _agent(model, ExplanationRenderResult, _EXPLANATION)
+    explanation.output_validator(_only_supplied_numbers)
     return NLAgents(
         entity=entity,
         temporal=_agent(model, TemporalClassificationResult, _TEMPORAL),
         compositional=compositional,
         ranking=_agent(model, CandidateRankingResult, _RANKING),
-        explanation=_agent(model, ExplanationRenderResult, _EXPLANATION),
+        explanation=explanation,
     )

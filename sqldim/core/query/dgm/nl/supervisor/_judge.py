@@ -214,7 +214,9 @@ def run_pipeline(
     """
     state = run_supervisor(utterance, runtime, thread_id=thread_id)
     tools, first_ds, confidence, budget = _plan_summary(state.plan)
-    results = [r.model_dump(mode="json") for r in state.results.values()]
+    results = [
+        r.model_dump(mode="json", exclude={"trace"}) for r in state.results.values()
+    ]
     return PipelineOutput(
         utterance=utterance,
         plan_tools=tools,

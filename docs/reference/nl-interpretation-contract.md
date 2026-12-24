@@ -66,8 +66,9 @@ Two more outcomes concern the system and not the question:
 - `unsupported`: the reading is valid, and the runtime cannot run it. If another
   reading can run, the outcome is still `ambiguous`, because the two cannot be
   compared.
-- `inconclusive`: the attempt failed before the readings were known, for example
-  because the language model could not be reached.
+- `inconclusive`: a step was not carried out before the readings were known, for
+  example because the language model could not be reached. A stage that did its
+  work and broke is an error of that stage, and not this.
 
 An answer to a question back adds to the same question. It does not start
 another one.
@@ -201,7 +202,7 @@ uses it. The gaps G1 to G8 are those of the audit.
 | `unsupported` | cause `UNSUPPORTED` |
 | `underspecified` | cause `UNDERSPECIFIED`, when two roles of one type are not told apart. A part that the question has words for, such as “the period”, is asked as a word |
 | `ambiguous` | with a user, the options. Without one, `NEEDS_CLARIFICATION` with `reason`, `about` and `options` |
-| `inconclusive` | a typed error: `TIMEOUT` or `TOOL_FAILURE` |
+| `inconclusive` | a typed error, `TIMEOUT` or `TOOL_FAILURE`, and `INCONCLUSIVE` in the [trace](nl-pipeline.md#trace) |
 
 ### New types
 

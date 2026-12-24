@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import json
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -22,6 +23,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from sqldim.application.ask import make_default_budget
 from sqldim.application.nl_host import MeteredBackend, open_session
 from sqldim.application.supervisor_host import open_local_dataset
+from sqldim.core.query.dgm.lattice import schema_version
 from sqldim.core.query.dgm.nl.pipeline import AgentUnavailable
 from sqldim.core.query.dgm.nl.supervisor._auth import Action, DataAccess
 from sqldim.core.query.dgm.nl.supervisor._dispatch import execute_tool
@@ -210,6 +212,26 @@ class TestAnswer:
         assert result.status is CallStatus.SUCCEEDED, result.error
         assert result.data["explanation"].startswith("The result could not be put")
         assert result.data["rows"]
+        assert result.trace is not None
+        assert (result.trace["ending"], result.trace["stopped_at"]) == (
+            "ANSWERED",
+            "ANSWER",
+        )
+
+    def test_the_trace_leads_from_the_words_to_the_query(
+        self, commerce: Shared, loaded: Any
+    ) -> None:
+        result = call(context(commerce))
+        trace = result.trace
+        assert trace is not None and result.data is not None
+        assert json.loads(json.dumps(trace)) == trace
+        assert (trace["utterance"], trace["ending"]) == (QUESTION, "ANSWERED")
+        assert trace["question_key"] == result.data["question_key"]
+        assert trace["schema_version"] == schema_version(loaded.dgm_model())
+        executed = trace["executed"]
+        assert executed["datasets"] == ["commerce"]
+        again = loaded.get_connection().execute(executed["query_text"]).fetchall()
+        assert [tuple(r.values()) for r in result.data["rows"]] == again
 
 
 class TestRefusals:
@@ -246,6 +268,12 @@ class TestRefusals:
         )
         assert error(result) == (ToolErrorKind.TOOL_FAILURE, "connection refused")
         assert result.error is not None and result.error.retryable
+        assert result.trace is not None
+        assert (result.trace["ending"], result.trace["stopped_at"]) == (
+            "INCONCLUSIVE",
+            "GROUNDING",
+        )
+        assert "trace" not in result.error.context
 
     def test_a_load_that_fails(self, loaded: Any) -> None:
         def boom() -> None:
@@ -255,6 +283,7 @@ class TestRefusals:
         assert error(result)[0] is ToolErrorKind.TOOL_FAILURE
         assert result.error is not None
         assert result.error.context["detail"] == "disk full"
+        assert result.trace is None
 
     def test_columns_of_one_name_are_not_merged(
         self, commerce: Shared, monkeypatch: pytest.MonkeyPatch
@@ -398,6 +427,12 @@ class TestStopping:
         result = call(ctx)
         assert result.status is CallStatus.CANCELLED
         assert error(result)[0] is ToolErrorKind.CANCELLED
+        assert result.trace is not None
+        assert (result.trace["ending"], result.trace["stopped_at"]) == (
+            "INCONCLUSIVE",
+            "EXECUTION",
+        )
+        assert result.trace["planned_query"] and result.trace["executed"] is None
         assert commerce.teardowns == 1
 
     def test_the_time_limit_stops_the_query(

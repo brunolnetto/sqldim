@@ -87,11 +87,12 @@ class Progress:
     """What a running call has cost and done so far.
 
     ``context`` is added to the error of a call that does not succeed,
-    whatever ended it.
+    whatever ended it.  ``trace`` is set on the result, however it ended.
     """
 
     cost: CostEstimate = field(default_factory=zero_cost)
     context: dict[str, Any] = field(default_factory=dict)
+    trace: dict[str, Any] | None = None
 
 
 class Opened:
@@ -290,4 +291,5 @@ async def run_call(
             attempts=1,
         )
     times = {"started_at": started, "finished_at": datetime.now(timezone.utc)}
-    return result.model_copy(update={"cost_actual": progress.cost, **times})
+    seen = {"cost_actual": progress.cost, "trace": progress.trace}
+    return result.model_copy(update={**seen, **times})

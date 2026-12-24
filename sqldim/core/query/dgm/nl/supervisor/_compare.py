@@ -15,7 +15,11 @@ from collections.abc import Callable, Mapping, Sequence
 from enum import Enum
 from typing import Any
 
-from sqldim.core.query.dgm.nl.pipeline import BudgetDecisionModel, DGMRuntime
+from sqldim.core.query.dgm.nl.pipeline import (
+    BudgetDecisionModel,
+    DGMRuntime,
+    ExecutedQuery,
+)
 from sqldim.core.query.dgm.nl.pipeline._execution import run_plan
 from sqldim.core.query.dgm.nl.pipeline._schemas import QueryCandidate, ResultPayload
 from sqldim.core.query.dgm.nl.supervisor._several import (
@@ -187,12 +191,13 @@ def _refuse_if_none_fits(rt: DGMRuntime, planned: Sequence[Planned]) -> None:
 
 
 async def run_readings(
-    rt: DGMRuntime, readings: Sequence[QueryCandidate]
+    rt: DGMRuntime, readings: Sequence[QueryCandidate], ran: list[ExecutedQuery]
 ) -> list[Table]:
     """The answers of all *readings* but the first, which are equal.
 
     The cost of every reading, the first included, is decided on before any
-    runs.  Raises the question back if they cannot run or do not agree.
+    runs.  Raises the question back if they cannot run or do not agree.  Each
+    query is added to *ran* when it has run.
     """
     if any(r.point is None for r in readings):
         raise ask_back(AskReason.NOT_COMPARED, readings)
@@ -210,6 +215,7 @@ async def run_readings(
     for reading, p in zip(readings[1:], planned[1:], strict=True):
         assert reading.point is not None
         result = await run_plan(rt.executor, p.plan, how, lambda _chunk: None)
+        ran.append(ExecutedQuery.of(result))
         answers.append(table(reading.point, result))
         if not same_answer(answers[0], answers[-1]):
             raise ask_back(AskReason.ANSWERS_DIFFER, readings)

@@ -25,13 +25,16 @@ from langgraph.types import Command
 from sqldim.core.query.dgm.nl.pipeline import (
     COMPONENTS,
     AgentUnavailable,
+    Ending,
     NLInterfaceState,
+    Stage,
     TurnOutcome,
     build_nl_pipeline,
     resume_turn,
     thread_config,
     turn_result,
     turn_state,
+    turn_trace,
 )
 from sqldim.core.query.dgm.nl.pipeline import _graph
 from sqldim.core.query.dgm.planner._gate import Substitution
@@ -299,6 +302,9 @@ async def test_a_killed_process_is_resumed_by_another(tmp_path: Path) -> None:
         SqliteQuestionStore(tmp_path / "q.db"), {}, FileSaver(tmp_path / "c.bin")
     )
     app, w = host.process()
+    left = await turn_trace(app, w.runtime, "t")
+    assert (left.ending, left.stopped_at) == (Ending.INCONCLUSIVE, Stage.EXECUTION)
+    assert left.planned_query is not None and left.executed is None
     before = turn_state(await app.aget_state(thread_config(w.runtime, "t")))
     assert before.budget_decision is not None and before.final_result is None
     s = await resume_turn(app, w.runtime, "t")
