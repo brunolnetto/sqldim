@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `IcebergWriteIdSink` runs a `PipelineArtifact` write into an Iceberg table: an
+  append, or a merge that replaces the rows of one window. The rows and the
+  `write_id` are one commit, so a failed run changes nothing and a repeated one
+  writes nothing twice. A merge needs a merge-on-read table (#265).
 - `turn_trace` and `NLSession.trace` say what each stage of a natural-language
   question did, which query ran, and which stage stopped it. `dgm_query` returns
   the same in `ToolCallResult.trace`. A model that could not be reached is told

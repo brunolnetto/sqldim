@@ -421,16 +421,17 @@ SINK_PROFILES: Mapping[SinkTarget, Profile] = MappingProxyType(
         ),
         SinkTarget.ICEBERG: Profile(
             "ICEBERG",
-            "IcebergSink (PyIceberg append); Rule 8 write plan",
-            "PyIceberg 0.12.0 for IcebergSink; DuckDB 2.0 (documented, §6.2) "
-            "for the write plan",
+            "IcebergSink (PyIceberg); IcebergWriteIdSink (DuckDB) for MERGE",
+            "PyIceberg 0.12.0 for IcebergSink; DuckDB 2.0.1 iceberg extension "
+            "for IcebergWriteIdSink",
             {
                 Capability.APPEND: Declared(
                     P,
                     "IcebergSink appends through PyIceberg, matching columns by "
-                    "name. The statement that Rule 8 plans (INSERT INTO "
-                    "catalog.schema.table on the attached REST catalog) is not "
-                    "executed (#265); without an IcebergCatalog it is rejected",
+                    "name, not by the statement that Rule 8 plans (INSERT INTO "
+                    "catalog.schema.table on the attached REST catalog); "
+                    "IcebergWriteIdSink runs that one, for an ArtifactPlan. "
+                    "Without an IcebergCatalog the plan is rejected",
                 ),
                 Capability.SCD2_CLOSE: Declared(
                     P,
@@ -439,9 +440,10 @@ SINK_PROFILES: Mapping[SinkTarget, Profile] = MappingProxyType(
                 ),
                 Capability.MERGE: Declared(
                     P,
-                    "§6.2: Rule 10 plans it only for a merge-on-read table on a "
-                    "documented engine version (DuckDB 2.0, 2.0.1); not executed: "
-                    "no code runs an Iceberg MERGE (#265)",
+                    "§6.2: only for a merge-on-read table, on a documented engine "
+                    "version (DuckDB 2.0, 2.0.1); Rule 10 refuses any other, and the "
+                    "sink checks the table again. IcebergWriteIdSink replaces the window's rows and "
+                    "records the write_id in one commit of the table",
                 ),
             },
         ),

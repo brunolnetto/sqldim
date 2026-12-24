@@ -83,7 +83,16 @@ STORE_SQL = [
     "CREATE TABLE window_transitions(tid VARCHAR, wid VARCHAR, prev_tid VARCHAR, "
     "from_state VARCHAR, kind VARCHAR, to_state VARCHAR, occurred_at TIMESTAMP)",
 ]
-DATASETS = StaticDatasets(
+
+
+class _Datasets(StaticDatasets):
+    """``daily`` is of the mart in whatever schema a sink's test creates it."""
+
+    def dataset_of(self, relation: str) -> str | None:
+        return super().dataset_of(relation.rpartition(".")[2])
+
+
+DATASETS = _Datasets(
     {"events": "raw", "daily": "mart", "windows": "ops", "window_transitions": "log"}
 )
 CATALOG = StaticCatalog(base=frozenset({"events"}))
@@ -202,8 +211,9 @@ def write(
     op: WriteOperation = WriteOperation.APPEND,
     sink: SinkTarget = SinkTarget.DUCKDB,
     window_column: str | None = "ts",
+    relation: str = "daily",
 ) -> WritePlan:
-    return WritePlan(sink, "daily", op, window_column)
+    return WritePlan(sink, relation, op, window_column)
 
 
 def plan_for(rt: ArtifactRuntime, **kw: Any) -> ArtifactPlan:

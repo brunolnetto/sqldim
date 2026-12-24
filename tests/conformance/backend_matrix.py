@@ -103,11 +103,11 @@ SINK_ROWS: tuple[Row, ...] = (
         "yes — an empty Delta table created by DuckDB in a temporary "
         "directory, appended to through the `delta` extension and read back "
         "with `delta_scan` after `DETACH`", "DELTA"),
-    Row("Iceberg", _s(SinkTarget.ICEBERG), ("sink-iceberg", "dgm-write-plan"),
+    Row("Iceberg", _s(SinkTarget.ICEBERG), ("sink-iceberg", "artifact-iceberg", "dgm-write-plan"),
         "yes, against an `apache/iceberg-rest-fixture` catalog "
-        "(`SQLDIM_ICEBERG_URI`): `IcebergSink` writes through `pyiceberg` and the "
-        "rows are read back with `iceberg_scan`; skipped locally without a "
-        "catalog. No code executes an Iceberg MERGE (see *Reproducing* below)",
+        "(`SQLDIM_ICEBERG_URI`): `IcebergSink` writes through `pyiceberg`, "
+        "`IcebergWriteIdSink` through DuckDB on the attached catalog, and the rows "
+        "are read back; skipped locally without a catalog",
         "ICEBERG"),
 )  # fmt: skip
 
