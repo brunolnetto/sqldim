@@ -145,6 +145,28 @@ sink = DuckDBJobSink(connection, dataset_id="results", notify=deliver,
 to `record.callback`. Use one sink per database, and call `close()` before
 closing the connection. A cancelled or failed job leaves no rows.
 
+## Without a user
+
+The supervisor's `dgm_query` (`nl/supervisor/_tools_query.py`) runs the same
+graph with nobody to show the options to. It takes the top-ranked one, and its
+explanation names the others (§12.2).
+
+| The turn ends with | `dgm_query` returns |
+|---|---|
+| rows, or none after the query ran | `SUCCEEDED` |
+| an accepted `ASYNC` job | `SUCCEEDED` with `job` and no `rows` |
+| gate `REJECT` | `REJECTED`, `BUDGET_REJECTED` |
+| gate `CLARIFY` | `REJECTED`, `NEEDS_CLARIFICATION`, with the options in `context` |
+| no question that fits the utterance | `INVALID_ARGUMENTS`, with `unresolved` in `context` |
+| the call cancelled, or its time over | `CANCELLED` or `TIMEOUT`; the query is interrupted |
+| an agent that timed out or could not be reached | `TIMEOUT` or `TOOL_FAILURE`, both retryable |
+
+The gate decides on the call's child budget (§12.5). `cost_actual` is what
+DuckDB counted: the rows every operator produced (`cpu_ops`) and the rows the
+scans read (`io_ops`), the unit of the gate's estimate. It leaves out the
+loading of the dataset and, for an interrupted query, the operators that had
+not finished. Loading counts against the time limit.
+
 ## Limits
 
 - The host behind `sqldim nl ask` has no job sink and no result cache: a question too costly for

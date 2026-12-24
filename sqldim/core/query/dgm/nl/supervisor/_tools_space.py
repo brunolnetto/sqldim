@@ -59,8 +59,8 @@ __all__ = ["MapAnalyticalSpaceTool"]
 
 NAME = "dgm_map_analytical_space"
 GROUNDING_MISSING = (
-    "grounding check of §12.8: needs the reading of an utterance by the NL "
-    "interface (§11.10, run_ask_from_source), which is not implemented"
+    "grounding check of §12.8: NOT_GROUNDED, VIOLATES or MAPS_TO for the "
+    "utterance is not implemented"
 )
 
 

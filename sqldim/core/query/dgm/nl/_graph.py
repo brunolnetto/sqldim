@@ -20,7 +20,7 @@ template or LLM-authored SQL instead of DGM synthesis (D26), six of the nine
 deterministic nodes of §11.10, auto-confirmation instead of the HITL loop and
 passthrough stubs when no model is given.  It is built only when the caller
 selects demo mode explicitly; otherwise :func:`build_nl_graph` raises
-:class:`NLPipelineUnavailable` (``NOT_IMPLEMENTED``) naming what is missing.
+:class:`NLPipelineUnavailable` (``NOT_IMPLEMENTED``).
 Every state it produces carries ``demo = True``.  A node that cannot do its
 work sets ``error`` and the turn goes straight to explanation — no
 placeholder query, no "no results" for a failed execution.
@@ -73,36 +73,29 @@ _DECISION_KIND_MAP: dict[type, str] = {
 
 __all__ = [
     "NLPipelineUnavailable",
-    "CONTRACT_PIPELINE_MISSING",
     "route_after_confirmation",
     "route_budget_decision",
     "build_nl_graph",
 ]
 
 
-CONTRACT_PIPELINE_MISSING: tuple[str, ...] = (
-    "a turn without a user to pick an option, as `dgm_query` needs (#153)",
-)
-
-
 class NLPipelineUnavailable(RuntimeError):
     """No contract answer is available through this builder (``NOT_IMPLEMENTED``).
 
-    The §11.10 graph is :func:`sqldim.core.query.dgm.nl.pipeline.build_nl_pipeline`
-    and ``sqldim nl ask`` serves questions through it; this module holds only
-    the heuristic graph.  Raised at build time, before anything runs (ADR
-    0012).  ``missing`` names what the §11.10 pipeline itself still lacks.
+    The §11.10 graph is :func:`sqldim.core.query.dgm.nl.pipeline.build_nl_pipeline`;
+    ``sqldim nl ask --dataset`` and the ``dgm_query`` tool serve questions
+    through it.  This module holds only the heuristic graph.  Raised at build
+    time, before anything runs (ADR 0012).
     """
 
     kind = "NOT_IMPLEMENTED"
 
-    def __init__(self, missing: tuple[str, ...] = CONTRACT_PIPELINE_MISSING) -> None:
-        self.missing = missing
+    def __init__(self) -> None:
         super().__init__(
             "this builder has only the heuristic graph; the §11.10 pipeline "
-            "(build_nl_pipeline, `sqldim nl ask --dataset`) still lacks: "
-            + "; ".join(missing)
-            + ". Select demo mode explicitly to run the heuristic path (D47)."
+            "(build_nl_pipeline) answers over a dataset that declares a DGM "
+            "model (`sqldim nl ask --dataset`). Select demo mode explicitly to "
+            "run the heuristic path (D47)."
         )
 
 
@@ -220,9 +213,8 @@ def build_nl_graph(
     """Construct and compile the eleven-node heuristic NL graph (demo, D47).
 
     Raises :class:`NLPipelineUnavailable` unless ``demo=True``: the §11.10
-    contract graph is built by :func:`~.pipeline.build_nl_pipeline` and is not
-    served from here yet (#143), and nothing selects the heuristic path on the
-    caller's behalf.
+    contract graph is built by :func:`~.pipeline.build_nl_pipeline`, and
+    nothing selects the heuristic path on the caller's behalf.
 
     In demo mode, when *both* ``context`` and ``model`` are provided the
     five LLM nodes invoke Pydantic-AI agents; otherwise they are

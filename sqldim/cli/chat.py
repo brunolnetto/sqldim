@@ -1,8 +1,9 @@
 """CLI chat command — ``sqldim nl chat``.
 
 Interactive conversational REPL for the DGM Supervisor agent.  Answering a
-data question needs the explicit demo mode (``--demo``, D47): without it
-``dgm_query`` is NOT_IMPLEMENTED and only the available contract tools run.
+data question needs a language model (``--model-provider``): without one
+``dgm_query`` is NOT_IMPLEMENTED and only the other contract tools run.
+``--demo`` selects the heuristic path instead (D47).
 Uses rich for output rendering and prompt_toolkit for input handling,
 maintaining conversation history across turns within a session.
 """

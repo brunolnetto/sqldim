@@ -5,12 +5,13 @@ A tool without an implementation of its D43 contract is registered with
 returns ``NOT_IMPLEMENTED`` without running anything (D42, ADR 0012).  The
 knowledge-base tools (``_tools_kb``) are available only when the deployment
 configures a knowledge base (and, for retrieval, a move graph).
+``dgm_query`` (``_tools_query``) needs the language model of the NL interface.
 ``dgm_validate_invariant`` is implemented in ``_tools_invariants``.
 ``dgm_map_analytical_space`` is a contract tool (``_tools_space``), and so is
 ``dgm_what_can_i_answer`` (``_tools_lattice``).
 
 The explicit demo mode (D47, ADR 0013) adds one heuristic stand-in:
-``dgm_query`` answered by the current NL graph.  It is registered only by
+``dgm_query`` answered by the heuristic NL graph.  It is registered only by
 ``build_registry(demo=True)``, which the caller must select for the run, and
 every result it produces carries ``demo = True``.
 """
@@ -51,13 +52,13 @@ TOOL_VERSION = "0.1.0"
 
 # The component each tool still lacks (context of its NOT_IMPLEMENTED error).
 _MISSING: dict[str, str] = {
-    "dgm_query": "run_ask_from_source: the non-interactive NL turn of §11.10",
+    "dgm_query": "a language model for the five agents of §11.10; none is configured",
     "dgm_what_can_i_answer": "bounded enumeration of Q_valid skeletons (§8.11)",
     "dgm_correlate": "drill-across over conformed keys (§5.2.2, Rule 12)",
     "dgm_explore_from": "structural moves from a question key (§8.16.6)",
     "dgm_sensitivity_sweep": (
-        "contract dgm_query execution of the source question (#153), to run it "
-        "over Π(q) (§8.15)"
+        "execution of the source question at every value of a parameter in Π(q) "
+        "(§8.15, #134)"
     ),
     "dgm_validate_invariant": "invariant evaluators (§2.1, §3)",
     "dgm_store_finding": "tenant-partitioned knowledge base (§12.7)",
@@ -344,7 +345,8 @@ def build_registry(
     """The immutable registry for one run (§12.2, *Registry*).
 
     ``demo=True`` must come from the caller's explicit selection (D47); it is
-    never chosen because a component is missing.  The KB tools are available
+    never chosen because a component is missing.  ``dgm_query`` is available
+    only with *model*, the language model of its agents.  The KB tools are available
     only with a configured knowledge base *kb*; retrieval also needs the move
     graph *moves* of ADR 0007.  *skeletons* is the ``SkeletonIndex`` the
     enumeration fills so that the move graph can resolve its keys, and
@@ -372,6 +374,12 @@ def build_registry(
     )
     if demo:
         tools["dgm_query"] = DemoQueryTool(model=model)
+    elif model is not None:
+        from sqldim.core.query.dgm.nl.supervisor._tools_query import (
+            ContractQueryTool,
+        )
+
+        tools["dgm_query"] = ContractQueryTool(model)
     if kb is not None:
         from sqldim.core.query.dgm.nl.supervisor._tools_kb import kb_tools
 

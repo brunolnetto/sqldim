@@ -138,8 +138,12 @@ class DuckDBBackend:
         self._con = connection
         self._active: Any = None
 
+    def _cursor(self) -> Any:
+        """The cursor of the next statement."""
+        return self._con.cursor()
+
     def execute(self, sql: str, datasets: frozenset[str]) -> Cursor:
-        cur = self._con.cursor()
+        cur = self._cursor()
         self._active = cur
         cur.execute(sql)
         return cur

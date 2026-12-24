@@ -39,17 +39,6 @@ END = "<!-- END GENERATED -->"
 # --------------------------------------------------------------------------
 
 
-def nl_pipeline_missing() -> tuple[str, ...]:
-    """The components ``build_nl_graph()`` reports missing; ``()`` if it builds."""
-    from sqldim.core.query.dgm.nl._graph import NLPipelineUnavailable, build_nl_graph
-
-    try:
-        build_nl_graph()
-    except NLPipelineUnavailable as exc:
-        return tuple(exc.missing)
-    return ()
-
-
 def nl_commands() -> list[tuple[str, str]]:
     """``(name, help)`` of every ``sqldim nl`` subcommand, in parser order."""
     from sqldim.cli import build_parser
@@ -81,6 +70,8 @@ def registries() -> dict[str, Mapping[str, Any]]:
         "default": build_registry(),
         "kb": build_registry(kb=kb),
         "kb+moves": build_registry(kb=kb, moves=_ProbeMoves()),
+        "model": build_registry(model=object()),  # only checked to be there
+        "all": build_registry(kb=kb, moves=_ProbeMoves(), model=object()),
         "demo": build_registry(demo=True),
     }
 
@@ -99,7 +90,7 @@ def _avail(tool: Any) -> str:
 
 def _impl(regs: dict[str, Mapping[str, Any]], name: str) -> str:
     """The implementing class of the widest configuration, or what is missing."""
-    for key in ("kb+moves", "default"):
+    for key in ("all", "default"):
         tool = regs[key][name]
         if tool.capability_schema.available:
             return f"`{type(tool).__module__}.{type(tool).__name__}`"
@@ -107,22 +98,18 @@ def _impl(regs: dict[str, Mapping[str, Any]], name: str) -> str:
 
 
 def _nl_section() -> list[str]:
-    missing = nl_pipeline_missing()
-    lines = ["### Natural-language interface (§11)", ""]
-    if missing:
-        lines += [
-            "**Partly available.** `sqldim nl ask --dataset` answers through the "
-            "§11.10 graph ([NL pipeline](nl-pipeline.md)). The graph still lacks:",
-            "",
-            *(f"- {m}" for m in missing),
-            "",
-            "`build_nl_graph()` holds only the heuristic graph: it raises "
-            "`NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller "
-            "selects the demo mode (`demo=True`, `--demo`).",
-        ]
-    else:
-        lines.append("`build_nl_graph()` builds the §11.10 pipeline.")
-    lines += ["", "| Command | Help |", "|---|---|"]
+    lines = [
+        "### Natural-language interface (§11)",
+        "",
+        "`sqldim nl ask --dataset` and the supervisor's `dgm_query` answer "
+        "through the §11.10 graph ([NL pipeline](nl-pipeline.md)). "
+        "`build_nl_graph()` holds only the heuristic graph: it raises "
+        "`NLPipelineUnavailable` (`NOT_IMPLEMENTED`) unless the caller "
+        "selects the demo mode (`demo=True`, `--demo`).",
+        "",
+        "| Command | Help |",
+        "|---|---|",
+    ]
     lines += [f"| `sqldim nl {name}` | {text} |" for name, text in nl_commands()]
     return lines
 
@@ -136,16 +123,18 @@ def _tool_section() -> list[str]:
         "",
         "Columns are `build_registry()` with the default configuration, with a "
         "knowledge base (`kb=`), with a knowledge base and a move graph "
-        "(`kb=`, `moves=`), and with `demo=True`. A tool that is unavailable "
+        "(`kb=`, `moves=`), with a language model (`model=`), and with "
+        "`demo=True`. A tool that is unavailable "
         "returns `NOT_IMPLEMENTED` without running.",
         "",
         "| Tool | Default | With a knowledge base | With a knowledge base and a "
-        "move graph | Demo mode | Implementation |",
-        "|---|---|---|---|---|---|",
+        "move graph | With a model | Demo mode | Implementation |",
+        "|---|---|---|---|---|---|---|",
     ]
     for name in TOOL_SCHEMAS:
         cells = " | ".join(
-            _avail(regs[k][name]) for k in ("default", "kb", "kb+moves", "demo")
+            _avail(regs[k][name])
+            for k in ("default", "kb", "kb+moves", "model", "demo")
         )
         lines.append(f"| `{name}` | {cells} | {_impl(regs, name)} |")
     return lines

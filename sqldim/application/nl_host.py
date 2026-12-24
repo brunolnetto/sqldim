@@ -57,6 +57,7 @@ from sqldim.core.query.dgm.runtime import (
 
 __all__ = [
     "DuckDBCostModel",
+    "MeteredBackend",
     "NLSession",
     "alias_of",
     "local_runtime",
@@ -95,13 +96,46 @@ class DuckDBCostModel:
         rows = _cardinality(stack[0])
         while stack:
             op = stack.pop()
-            stack += op["children"]
+            stack += op.get("children", ())
             n = _cardinality(op)
             if n is None and _is_scan(op):
                 return PlanEstimate(None)
             total += n or 0
             scanned += (n or 0) if _is_scan(op) else 0
         return PlanEstimate(CostEstimate(cpu_ops=total, io_ops=scanned), rows)
+
+
+class MeteredBackend(DuckDBBackend):
+    """Also reports what its statements cost, in :class:`DuckDBCostModel`'s unit.
+
+    ``cpu_ops`` is the rows every operator produced and ``io_ops`` the rows
+    the scans read, as DuckDB counted them.  Of a statement that was stopped,
+    DuckDB has counted only the operators that had finished.
+    """
+
+    def __init__(self, connection: Any) -> None:
+        super().__init__(connection)
+        self._cursors: list[Any] = []
+
+    def _cursor(self) -> Any:
+        cur = super()._cursor()
+        cur.execute("PRAGMA enable_profiling='no_output'")
+        self._cursors.append(cur)
+        return cur
+
+    def observed_cost(self) -> CostEstimate:
+        """The cost of every statement so far; read it once they have ended."""
+        total = scanned = 0
+        for cur in self._cursors:
+            stack = list(
+                json.loads(cur.get_profiling_information()).get("operator", ())
+            )
+            while stack:
+                op = stack.pop()
+                stack += op.get("children", ())
+                total += op["intermediate_rows"]
+                scanned += op.get("rows_scanned", 0)
+        return CostEstimate(cpu_ops=total, io_ops=scanned, note="measured by DuckDB")
 
 
 def _is_scan(op: dict[str, Any]) -> bool:
@@ -153,8 +187,12 @@ def local_runtime(
     dataset: str,
     auth: AuthContext,
     budget: ExecutionBudget,
+    backend: DuckDBBackend | None = None,
 ) -> DGMRuntime:
-    """The runtime of *dataset*, whose declared *model* maps to *connection*."""
+    """The runtime of *dataset*, whose declared *model* maps to *connection*.
+
+    *backend* runs the queries; by default a plain one on *connection*.
+    """
     vocab = SchemaVocabulary(model)
     # `t_` keeps an alias such as `order` from being a reserved word.
     registry = GroundedEntityRegistry(
@@ -184,7 +222,7 @@ def local_runtime(
             auth=auth,
             datasets=StaticDatasets(dict.fromkeys(relations, dataset)),
             catalog=catalog,
-            backend=DuckDBBackend(connection),
+            backend=backend or DuckDBBackend(connection),
             job_sinks={},
             stream_batch_size=STREAM_BATCH,
         ),
@@ -204,6 +242,11 @@ class NLSession:
     app: Any
     runtime: DGMRuntime
     thread_id: str
+    backend: MeteredBackend
+
+    def observed_cost(self) -> CostEstimate:
+        """What the queries of this conversation have cost so far."""
+        return self.backend.observed_cost()
 
     async def ask(self, utterance: str) -> dict[str, Any] | NLInterfaceState:
         return await self._step({"utterance": utterance})
@@ -235,13 +278,16 @@ def open_session(
     declared = source.dgm_model()
     source.setup()
     try:
+        connection = source.get_connection()
+        backend = MeteredBackend(connection)
         runtime = local_runtime(
             declared,
-            source.get_connection(),
+            connection,
             dataset=dataset,
             auth=auth,
             budget=budget,
+            backend=backend,
         )
-        yield NLSession(app, runtime, f"nl-{uuid.uuid4().hex}")
+        yield NLSession(app, runtime, f"nl-{uuid.uuid4().hex}", backend)
     finally:
         source.teardown()

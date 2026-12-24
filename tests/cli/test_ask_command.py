@@ -592,9 +592,8 @@ class TestFailClosedWithoutDemo:
         assert rc == 2
         assert "NOT_CONFIGURED" in capsys.readouterr().out
 
-    def test_graph_without_demo_names_what_is_missing(self):
+    def test_graph_without_demo_names_the_pipeline(self):
         from sqldim.core.query.dgm.nl._graph import (
-            CONTRACT_PIPELINE_MISSING,
             NLPipelineUnavailable,
             build_nl_graph,
         )
@@ -602,8 +601,7 @@ class TestFailClosedWithoutDemo:
         with pytest.raises(NLPipelineUnavailable) as exc:
             build_nl_graph()
         assert exc.value.kind == "NOT_IMPLEMENTED"
-        assert exc.value.missing == CONTRACT_PIPELINE_MISSING
-        assert "#153" in str(exc.value) and "build_nl_pipeline" in str(exc.value)
+        assert "build_nl_pipeline" in str(exc.value)
 
     def test_demo_run_is_announced(self, monkeypatch, capsys):
         monkeypatch.setattr("sqldim.application.ask.make_model", lambda *a, **kw: None)
