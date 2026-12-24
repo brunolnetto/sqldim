@@ -328,11 +328,6 @@ class TestRegistration:
         assert schema.available is True
         assert "+demo" not in schema.version
 
-    def test_sweep_stays_unavailable_and_names_the_dependency(self) -> None:
-        tool = build_registry()["dgm_sensitivity_sweep"]
-        assert tool.capability_schema.available is False
-        assert "#134" in getattr(tool, "missing")
-
     def test_cost_is_never_guessed(self) -> None:
         with pytest.raises(CostNotEstimated):
             ValidateInvariantTool().cost_estimate({}, tool_context())

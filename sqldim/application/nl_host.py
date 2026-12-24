@@ -59,8 +59,10 @@ __all__ = [
     "DuckDBCostModel",
     "MeteredBackend",
     "NLSession",
+    "OpenDataset",
     "alias_of",
     "local_runtime",
+    "open_dataset",
     "open_session",
 ]
 
@@ -230,6 +232,41 @@ def local_runtime(
     )
 
 
+@dataclass(frozen=True)
+class OpenDataset:
+    """A loaded dataset and the runtime that queries it."""
+
+    runtime: DGMRuntime
+    backend: MeteredBackend
+
+    def observed_cost(self) -> CostEstimate:
+        """What the queries on this dataset have cost so far."""
+        return self.backend.observed_cost()
+
+
+@contextmanager
+def open_dataset(
+    source: Any, *, dataset: str, auth: AuthContext, budget: ExecutionBudget
+) -> Iterator[OpenDataset]:
+    """Load *source*, which declares a DGM model, and close it at the end."""
+    declared = source.dgm_model()
+    source.setup()
+    try:
+        connection = source.get_connection()
+        backend = MeteredBackend(connection)
+        runtime = local_runtime(
+            declared,
+            connection,
+            dataset=dataset,
+            auth=auth,
+            budget=budget,
+            backend=backend,
+        )
+        yield OpenDataset(runtime, backend)
+    finally:
+        source.teardown()
+
+
 # ---------------------------------------------------------------------------
 # Session
 # ---------------------------------------------------------------------------
@@ -275,19 +312,6 @@ def open_session(
     ``NotConfigured`` before any data is loaded.
     """
     app = build_nl_pipeline(model=model, checkpointer=InMemorySaver())
-    declared = source.dgm_model()
-    source.setup()
-    try:
-        connection = source.get_connection()
-        backend = MeteredBackend(connection)
-        runtime = local_runtime(
-            declared,
-            connection,
-            dataset=dataset,
-            auth=auth,
-            budget=budget,
-            backend=backend,
-        )
-        yield NLSession(app, runtime, f"nl-{uuid.uuid4().hex}", backend)
-    finally:
-        source.teardown()
+    with open_dataset(source, dataset=dataset, auth=auth, budget=budget) as opened:
+        thread = f"nl-{uuid.uuid4().hex}"
+        yield NLSession(app, opened.runtime, thread, opened.backend)

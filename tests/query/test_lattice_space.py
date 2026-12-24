@@ -6,6 +6,7 @@ Python with inner-join semantics (one tuple per path instance, §3.3).
 
 from __future__ import annotations
 
+import json
 import operator
 from collections import defaultdict
 from datetime import date
@@ -61,6 +62,7 @@ from sqldim.core.query.dgm.runtime import (
     decode_spec,
     read_value,
 )
+from sqldim.core.query.dgm.runtime._values import check_value
 from tests.query._nl_pipeline_fixtures import Conversation, Script, World, world
 from tests.query._runtime_fixtures import q_customers, q_eu, spec_of
 
@@ -629,6 +631,99 @@ class TestReadValue:
     ) -> None:
         with pytest.raises(InvalidValue, match=why):
             read_value(type_, op, words, value, text)
+
+
+class TestCheckValue:
+    """A value given as data, for a slot of a declared type (§8.15)."""
+
+    @pytest.mark.parametrize(
+        ("type_", "op", "value", "read"),
+        [
+            (INTEGER, "=", -1234567, -1234567),
+            (REAL, "<", 1e-7, 1e-7),
+            (REAL, "<", 1e20, 1e20),
+            (REAL, ">", 3, 3.0),
+            (STRING, "=", "New York", "New York"),
+            (PropType("Boolean"), "=", False, False),
+            (PropType("Enum", ("NEW", "OLD")), "=", "NEW", "NEW"),
+            (PropType("Date"), ">=", "2024-03-01", "2024-03-01"),
+            (PropType("Timestamp"), "<", "2024-03-01", "2024-03-01 00:00:00"),
+            (PropType("Timestamp"), "=", "2024-03-01 08:30", "2024-03-01 08:30:00"),
+        ],
+    )
+    def test_inside_the_domain(
+        self, type_: PropType, op: str, value: Any, read: Any
+    ) -> None:
+        got = check_value(type_, op, value)
+        assert (got, type(got)) == (read, type(read))
+
+    @pytest.mark.parametrize(
+        ("type_", "op", "value"),
+        [
+            (INTEGER, "=", 2.5),
+            (INTEGER, "=", "2"),
+            (INTEGER, "=", True),
+            (REAL, "<", float("inf")),
+            (REAL, "<", float("nan")),
+            (STRING, "=", 5),
+            (STRING, "=", None),
+            (STRING, "=", ["a"]),
+            (PropType("Boolean"), "<", True),
+            (PropType("Boolean"), "=", 1),
+            (PropType("Enum", ("NEW", "OLD")), "=", "new"),
+            (PropType("Date"), ">=", "2024-02-30"),
+            (PropType("Date"), ">=", "1 March 2024"),
+            (PropType("Timestamp"), "=", "2024-03-01"),  # a day is no instant
+            (PropType("Timestamp"), "<", "2024-03-01T08:30+02:00"),
+        ],
+    )
+    def test_outside_the_domain(self, type_: PropType, op: str, value: Any) -> None:
+        with pytest.raises(InvalidValue):
+            check_value(type_, op, value)
+
+
+class TestWithParameter:
+    GROUNDING = grounding(
+        "o.revenue",
+        "c.tier",
+        values=(V("c.region", "=", "EU"), V("o.revenue", ">", 5, "5")),
+    )
+
+    def test_the_same_question_at_another_value(self, con: Any) -> None:
+        s = space()
+        for q in s.questions(self.GROUNDING):
+            assert q.point is not None
+            point = json.loads(json.dumps(q.point))  # what a stored result holds
+            assert s.with_parameter(point, "Customer.region =", "EU").spec == q.spec
+            moved = s.with_parameter(point, "Customer.region =", "US")
+            asked = grounding(
+                "o.revenue",
+                "c.tier",
+                values=(V("c.region", "=", "US"), V("o.revenue", ">", 5, "5")),
+            )
+            assert moved.spec in [p.spec for p in s.questions(asked)]
+            assert moved.description == q.description.replace("'EU'", "'US'")
+            assert moved.point is not None
+            assert moved.point["skeleton"] == point["skeleton"]
+            assert moved.point["parameters"] == {
+                **point["parameters"],
+                "Customer.region =": "US",
+            }
+            assert run(con, moved) != run(con, q)
+
+    def test_refusals(self) -> None:
+        s = space()
+        point = s.questions(self.GROUNDING)[0].point
+        assert point is not None
+        with pytest.raises(UnknownIdentifier, match="Customer.region ="):
+            s.with_parameter(point, "Customer.region", "US")
+        with pytest.raises(InvalidValue, match="Customer.region ="):
+            s.with_parameter(point, "Customer.region =", 5)
+        skeleton = [["Nowhere"], *point["skeleton"][1:]]
+        with pytest.raises(InvalidRuntimeArgument, match="not a question"):
+            s.with_parameter({**point, "skeleton": skeleton}, "Customer.region =", "US")
+        with pytest.raises(UnsupportedOperation, match="no parameters"):
+            DeclaredQuestionSpace().with_parameter(point, "Customer.region =", "US")
 
 
 class TestDeclaredSpaceKeepsValues:

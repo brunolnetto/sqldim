@@ -19,9 +19,11 @@ no refinements either: a further Where atom would need one from the user.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+import json
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
 from itertools import islice
+from typing import Any
 
 from sqldim.core.query.dgm.lattice import (
     InvalidAnchors,
@@ -52,7 +54,13 @@ from sqldim.core.query.dgm.runtime._errors import (
 from sqldim.core.query.dgm.runtime._recommender import Grounding, ProposedQuestion
 from sqldim.core.query.dgm.runtime._registry import GroundedEntityRegistry
 from sqldim.core.query.dgm.runtime._spec import encode_spec
-from sqldim.core.query.dgm.runtime._values import OPS, Scalar, read_value
+from sqldim.core.query.dgm.runtime._values import (
+    OPS,
+    InvalidValue,
+    Scalar,
+    check_value,
+    read_value,
+)
 
 __all__ = ["MAX_JOINS", "MAX_JOINS_SCANNED", "LatticeQuestionSpace"]
 
@@ -62,6 +70,7 @@ MAX_JOINS_SCANNED = 512
 """Joins of the enumeration looked at to find them."""
 
 _MEASURE_FNS = ("SUM", "AVG", "MIN", "MAX")
+_SQL = {op: sql for sql, op in OPS.items()}
 _TOTALS = {"SUM": "total", "AVG": "average", "MIN": "lowest", "MAX": "highest"}
 
 Ref = tuple[str, str]  # (node type, property)
@@ -164,10 +173,7 @@ class LatticeQuestionSpace:
             why = "; ".join(dict.fromkeys(reasons)) or "the anchors have no simple path"
             raise NoCandidates(f"no question over {', '.join(req.types)}: {why}")
         ordered = sorted(shaped, key=lambda item: item[:2])
-        return [
-            ProposedQuestion(q.spec, q.description, rank)
-            for rank, (_, _, q) in enumerate(ordered)
-        ]
+        return [replace(q, rank=rank) for rank, (_, _, q) in enumerate(ordered)]
 
     def _over(self, ctx: JoinCtx, req: _Request) -> Iterator[ProposedQuestion]:
         """The questions of *req* over one Join; nothing of *req* is left out."""
@@ -184,13 +190,67 @@ class LatticeQuestionSpace:
             )
             if not self._lattice.contains(sk):
                 raise NoCandidates("Σ or the typing rules reject the question")
-            plan = lower_skeleton(ctx, sk, bindings)
-            text = _describe(ctx, keys, aggs, bindings)
-            yield ProposedQuestion(encode_spec(plan), text)
+            yield _proposal(ctx, sk, bindings)
+
+    # -- parametric moves -------------------------------------------------------
+
+    def with_parameter(
+        self, point: Mapping[str, Any], parameter: str, value: object
+    ) -> ProposedQuestion:
+        """The question of *point* with *parameter* at *value*, all else equal.
+
+        Raises :class:`UnknownIdentifier` for a name that is no slot of the
+        question and :class:`InvalidValue` for a value outside its domain.
+        """
+        sk = Skeleton.from_json(json.dumps(point["skeleton"]))
+        if not self._lattice.contains(sk):
+            raise InvalidRuntimeArgument("the point is not a question of this schema")
+        ctx = join_ctx(self._space(sk.anchors), sk.join)
+        slots = {
+            _slot_name(ctx, atom): atom
+            for atom in sk.where[0]
+            if atom[0] == "cmp" and atom[3][0] == "param"
+        }
+        if parameter not in slots:
+            raise UnknownIdentifier(
+                f"{parameter!r} is not a parameter of the question; it has "
+                f"{sorted(slots)}"
+            )
+        bindings = {slots[name]: v for name, v in point["parameters"].items()}
+        bindings[slots[parameter]] = self._valid(ctx, slots[parameter], value)
+        return _proposal(ctx, sk, bindings)
+
+    def _valid(self, ctx: JoinCtx, atom: Term, value: object) -> Scalar:
+        _, (_, alias, prop), op, _ = atom
+        node = self._model.node(ctx.alias_type[alias])
+        assert node is not None
+        try:
+            return check_value(node.properties[prop], _SQL[op], value)
+        except InvalidValue as exc:
+            raise InvalidValue(f"{_slot_name(ctx, atom)}: {exc}") from exc
 
     def refinements(self, ir: PlanIR) -> list[ProposedQuestion]:
         """None: a descent step adds a slot, and only the user has its value."""
         return []
+
+
+def _slot_name(ctx: JoinCtx, atom: Term) -> str:
+    """How a parameter is named: ``Customer.country_code =`` (D53)."""
+    _, (_, alias, prop), op, _ = atom
+    return f"{ctx.alias_type[alias]}.{prop} {_SQL[op]}"
+
+
+def _proposal(
+    ctx: JoinCtx, sk: Skeleton, bindings: dict[Term, Scalar]
+) -> ProposedQuestion:
+    """The question *sk* at the values *bindings*, with its plan and its point."""
+    plan = lower_skeleton(ctx, sk, bindings)
+    text = _describe(ctx, sk.group_by or (), sk.aggregates, bindings)
+    point = {
+        "skeleton": json.loads(sk.to_json()),
+        "parameters": {_slot_name(ctx, a): v for a, v in bindings.items()},
+    }
+    return ProposedQuestion(encode_spec(plan), text, point=point)
 
 
 def _refuse_intents(g: Grounding) -> None:

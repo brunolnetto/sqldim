@@ -5,7 +5,8 @@ A tool without an implementation of its D43 contract is registered with
 returns ``NOT_IMPLEMENTED`` without running anything (D42, ADR 0012).  The
 knowledge-base tools (``_tools_kb``) are available only when the deployment
 configures a knowledge base (and, for retrieval, a move graph).
-``dgm_query`` (``_tools_query``) needs the language model of the NL interface.
+``dgm_query`` (``_tools_query``) needs the language model of the NL interface, and
+``dgm_sensitivity_sweep`` (``_tools_sweep``) a ``dgm_query`` result to start from.
 ``dgm_validate_invariant`` is implemented in ``_tools_invariants``.
 ``dgm_map_analytical_space`` is a contract tool (``_tools_space``), and so is
 ``dgm_what_can_i_answer`` (``_tools_lattice``).
@@ -57,8 +58,7 @@ _MISSING: dict[str, str] = {
     "dgm_correlate": "drill-across over conformed keys (§5.2.2, Rule 12)",
     "dgm_explore_from": "structural moves from a question key (§8.16.6)",
     "dgm_sensitivity_sweep": (
-        "execution of the source question at every value of a parameter in Π(q) "
-        "(§8.15, #134)"
+        "a source question: dgm_query needs a language model and none is configured"
     ),
     "dgm_validate_invariant": "invariant evaluators (§2.1, §3)",
     "dgm_store_finding": "tenant-partitioned knowledge base (§12.7)",
@@ -346,7 +346,8 @@ def build_registry(
 
     ``demo=True`` must come from the caller's explicit selection (D47); it is
     never chosen because a component is missing.  ``dgm_query`` is available
-    only with *model*, the language model of its agents.  The KB tools are available
+    only with *model*, the language model of its agents, and so is
+    ``dgm_sensitivity_sweep``, whose source is a ``dgm_query``.  The KB tools are available
     only with a configured knowledge base *kb*; retrieval also needs the move
     graph *moves* of ADR 0007.  *skeletons* is the ``SkeletonIndex`` the
     enumeration fills so that the move graph can resolve its keys, and
@@ -379,7 +380,12 @@ def build_registry(
             ContractQueryTool,
         )
 
+        from sqldim.core.query.dgm.nl.supervisor._tools_sweep import (
+            SensitivitySweepTool,
+        )
+
         tools["dgm_query"] = ContractQueryTool(model)
+        tools["dgm_sensitivity_sweep"] = SensitivitySweepTool()
     if kb is not None:
         from sqldim.core.query.dgm.nl.supervisor._tools_kb import kb_tools
 
