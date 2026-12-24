@@ -1,4 +1,4 @@
-"""The natural-language pipeline of §11.10: five agents, nine deterministic nodes.
+"""The natural-language pipeline of §11.10: five agents, ten deterministic nodes.
 
 This is the contract graph.  The heuristic graph of ``nl/_graph.py`` is the
 explicit demo mode (D47) and shares no node with it.

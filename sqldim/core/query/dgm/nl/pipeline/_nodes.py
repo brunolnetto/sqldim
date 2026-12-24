@@ -1,4 +1,4 @@
-"""The fourteen nodes of §11.10: five agent calls, nine deterministic steps.
+"""The fifteen nodes of §11.10: five agent calls, ten deterministic steps.
 
 A node takes the validated state and a :class:`NodeContext` and returns the
 fields it changes.  It raises on failure; the graph (:mod:`._graph`) turns the
@@ -27,7 +27,7 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     QueryCandidate,
     Selection,
 )
-from sqldim.core.query.dgm.nl.pipeline._words import unused_words
+from sqldim.core.query.dgm.nl.pipeline._words import explained, unused_words
 from sqldim.core.query.dgm.planner._canon import canonical_hash
 from sqldim.core.query.dgm.planner._gate import (
     BudgetDecision,
@@ -181,7 +181,7 @@ async def explanation_rendering(s: NLInterfaceState, c: NodeContext) -> Update:
 
 
 # ---------------------------------------------------------------------------
-# Deterministic nodes (9)
+# Deterministic nodes (10)
 # ---------------------------------------------------------------------------
 
 
@@ -220,6 +220,56 @@ def _no_more(options: OptionSet) -> str:
         "There are no more options to show. Only the shortest routes between "
         "these records that can be run are listed, and others may exist."
     )
+
+
+def _read_selection(answer: object, actions: tuple[str, ...]) -> Selection | str:
+    """The user's answer, or why it is not one of *actions*."""
+    try:
+        sel = Selection.model_validate(answer)
+    except ValidationError as exc:
+        reasons = "; ".join(e["msg"] for e in exc.errors())
+        return f"That answer is not valid: {reasons}"
+    if sel.action not in actions:
+        return f"That answer is not valid: send one of {', '.join(actions)}"
+    return sel
+
+
+def _restart(s: NLInterfaceState, utterance: str) -> Update:
+    """New text: everything derived from the old one is discarded (§11.5)."""
+    return {
+        **_defaults(_DERIVED),
+        "utterance": utterance,
+        "utterance_version": s.utterance_version + 1,
+    }
+
+
+async def term_clarification(s: NLInterfaceState, c: NodeContext) -> Update:
+    """Ask what one term means and wait; the rest of the question is kept.
+
+    The meaning takes the place of the term, and the question is read again, so
+    whatever the user explains is checked like any words of theirs.
+    """
+    assert s.entity_result is not None
+    term, *others = s.entity_result.unresolved
+    answer = interrupt(
+        {
+            "type": "term",
+            "reason": "UNKNOWN_WORD",
+            "about": "word",
+            "term": term,
+            "other_terms": others,
+            "question": s.utterance,
+            "error": s.selection_error,
+            "prompt": f"What does {term!r} mean here? Explain it in words of the "
+            "data, or refine with a new question.",
+        }
+    )
+    sel = _read_selection(answer, ("explain", "refine"))
+    if isinstance(sel, str):
+        return {"selection_error": sel, "invalid_picks": s.invalid_picks + 1}
+    text = (sel.text or "").strip()
+    asked = explained(s.utterance, term, text) if sel.action == "explain" else text
+    return {**_restart(s, asked), "invalid_picks": 0}
 
 
 async def candidate_generation(s: NLInterfaceState, c: NodeContext) -> Update:
@@ -269,6 +319,7 @@ async def confirmation_loop(s: NLInterfaceState, c: NodeContext) -> Update:
     answer = interrupt(
         {
             "type": options.kind,
+            "question": s.utterance,
             "option_set_version": options.version,
             "options": [q.model_dump(include=shown) for q in options.items],
             "total": options.total,
@@ -280,11 +331,9 @@ async def confirmation_loop(s: NLInterfaceState, c: NodeContext) -> Update:
             "or ask for more.",
         }
     )
-    try:
-        sel = Selection.model_validate(answer)
-    except ValidationError as exc:
-        reasons = "; ".join(e["msg"] for e in exc.errors())
-        return _rejected(s, f"That answer is not valid: {reasons}")
+    sel = _read_selection(answer, ("select", "refine", "more"))
+    if isinstance(sel, str):
+        return _rejected(s, sel)
     picked = None
     if sel.action == "select":
         if sel.option_set_version == options.version:
@@ -303,11 +352,8 @@ async def apply_refinement(s: NLInterfaceState, c: NodeContext) -> Update:
     assert s.selection is not None
     if s.selection.action == "more":
         return {"option_page": s.option_page + 1}
-    return {
-        **_defaults(_DERIVED),
-        "utterance": s.selection.text,
-        "utterance_version": s.utterance_version + 1,
-    }
+    assert s.selection.text is not None
+    return _restart(s, s.selection.text)
 
 
 async def dag_construction(s: NLInterfaceState, c: NodeContext) -> Update:

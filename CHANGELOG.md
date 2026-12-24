@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   If the answers are equal it returns that answer, and if not it is `REJECTED`
   with `NEEDS_CLARIFICATION` and the readings (D58, ADR 0024). It can now run
   more queries per question, and it asks more often.
+- `sqldim nl ask --dataset` asks what an unknown word means and continues the
+  same question with the answer. It used to end with an error (D59). A host that
+  runs the graph itself must handle this new `term` question.
 
 ## [1.0.0] - 2026-03-17
 

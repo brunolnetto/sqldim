@@ -264,7 +264,8 @@ FIELDS: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
     ("the question", (_PIPE + "NLInterfaceState.utterance",
      _PIPE + "NLInterfaceState.utterance_version"), "reuse", ""),
     ("the context", (_NL + "supervisor._types:ToolContext.user_text",), "partial",
-     "the graph itself sees one text only (G7)"),
+     "the graph sees the question and the meaning of its terms, not the "
+     "questions before it"),
     ("`query`", (_PIPE + "QueryCandidate.spec", _PIPE + "QueryCandidate.point"),
      "reuse", ""),
     ("`words` for a value", (_PIPE + "ValueMention.words",), "reuse", ""),
@@ -275,8 +276,9 @@ FIELDS: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
      "the words are not checked: one that is not in the question is accepted"),
     ("`unused`", (_SUP + "NLTurnResult.unused_words",), "reuse", ""),
     ("`parameters`", (_PIPE + "QueryCandidate.point",), "reuse", ""),
-    ("`missing`", (_RUN + "_recommender:Neighbour.needs",), "implementation gap",
-     "the type exists for a move; a question needs the same field (G7)"),
+    ("`missing`", (_PIPE + "EntityResolutionResult.unresolved",
+     _RUN + "_recommender:Neighbour.needs"), "partial",
+     "only a part that the question has words for, such as “the period”"),
     ("`assumed`", (_PIPE + "QueryCandidate.assumed",
      _SUP + "NLTurnResult.unstated_values"), "reuse", ""),
     ("`violates`", (_PIPE + "TurnError.cause", _PIPE + "TurnError.rule"), "reuse", ""),
@@ -286,8 +288,9 @@ FIELDS: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
     ("the user's choice", (_PIPE + "Selection.candidate_id",), "reuse", ""),
     ("whether answers agree", (_SUP + "OtherReadings.agree",), "reuse", ""),
     ("`clarification`", (_PIPE + "OptionSet.items",
+     _PIPE + "Selection.text",
      _NL + "supervisor._compare:AskReason.ANSWERS_DIFFER"), "partial",
-     "a missing parameter and an unknown word are errors, not questions (G7)"),
+     "without a user, an unknown word is an error that names it"),
 )  # fmt: skip
 
 

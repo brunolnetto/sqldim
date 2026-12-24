@@ -19,6 +19,7 @@ __all__ = ["MAX_ROWS_SHOWN", "converse", "run_nl_question"]
 MAX_ROWS_SHOWN = 50
 PREFIX = "[sqldim ask]"
 _PROMPT = "Pick a number, type 'more' or 'quit', or rephrase the question: "
+_LEAVE = ("quit", "q", "exit")
 
 Read = Callable[[str], str]
 
@@ -48,7 +49,7 @@ def _selection(shown: dict[str, Any], read: Read) -> dict[str, Any] | None:
             text = read(_PROMPT).strip()
         except EOFError:
             return None
-        if text.lower() in ("quit", "q", "exit"):
+        if text.lower() in _LEAVE:
             return None
         if text.lower() == "more":
             return {"action": "more"}
@@ -63,6 +64,29 @@ def _selection(shown: dict[str, Any], read: Read) -> dict[str, Any] | None:
                 "candidate_id": options[int(text) - 1]["candidate_id"],
             }
         print(f"{PREFIX} There is no option {text}.")
+
+
+def _line(read: Read, prompt: str) -> str | None:
+    """What the user types, asked until there is something; ``None`` to leave."""
+    while True:
+        try:
+            text = read(prompt).strip()
+        except EOFError:
+            return None
+        if text:
+            return None if text.lower() in _LEAVE else text
+
+
+def _meaning(shown: dict[str, Any], read: Read) -> dict[str, Any] | None:
+    """What the unknown term means, or another question; ``None`` to leave."""
+    if shown["error"]:
+        print(f"{PREFIX} {shown['error']}")
+    print(f"{PREFIX} {shown['term']!r} is not in the data. What does it mean here?")
+    text = _line(read, "Explain it, or type 'new' for another question or 'quit': ")
+    action = "explain"
+    if text is not None and text.lower() == "new":
+        action, text = "refine", _line(read, "Question: ")
+    return None if text is None else {"action": action, "text": text}
 
 
 def _show_result(s: NLInterfaceState) -> None:
@@ -99,9 +123,15 @@ async def converse(session: NLSession, question: str, read: Read) -> int:
     """One question, from the options to the result."""
     shown = await session.ask(question)
     while not isinstance(shown, NLInterfaceState):
-        _show_options(shown)
+        if shown["question"] != question:
+            question = shown["question"]
+            print(f"{PREFIX} Question: {question}")
         # Blocking is fine here: the conversation waits for this answer only.
-        answer = _selection(shown, read)
+        if shown["type"] == "term":
+            answer = _meaning(shown, read)
+        else:
+            _show_options(shown)
+            answer = _selection(shown, read)
         if answer is None:
             print(f"{PREFIX} No option was picked; nothing was run.")
             return 1

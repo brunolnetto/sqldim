@@ -31,6 +31,7 @@ from sqldim.core.query.dgm.runtime import (
     InMemoryQuestionStore,
     NotConfigured,
 )
+from sqldim.core.query.dgm.nl.pipeline._words import explained
 from tests.query._nl_pipeline_fixtures import (
     QUESTIONS,
     Conversation,
@@ -183,6 +184,110 @@ class TestRefinement:
         assert "no more options" in past["error"]
         assert past["options"] == page["options"]
         assert (await c.pick(past, REVENUE)).outcome is TurnOutcome.ANSWERED
+
+
+# ---------------------------------------------------------------------------
+# A term the model has no counterpart for (D59)
+# ---------------------------------------------------------------------------
+
+
+def _terms(*unknown: str) -> Any:
+    """An entity agent that leaves each of *unknown* unresolved while it is there."""
+
+    def entity(prompt: str) -> dict[str, Any]:
+        left = [t for t in unknown if t in prompt]
+        return {
+            "resolved": [],
+            "values": [],
+            "unresolved": left,
+            "node_aliases": {} if left else {"x": "c"},
+        }
+
+    return entity
+
+
+class TestTerms:
+    async def test_the_meaning_continues_the_same_question(self) -> None:
+        c = Conversation(world(), Script(entity=_terms("churn")))
+        asked = await c.ask("churn of the EU")
+        assert (asked["type"], asked["reason"]) == ("term", "UNKNOWN_WORD")
+        assert (asked["term"], asked["about"]) == ("churn", "word")
+        assert (await c.state()).outcome is TurnOutcome.PENDING
+        assert c.script.prompts("temporal") == []  # the question is not read yet
+        shown = await c.answer(action="explain", text="  customers ")
+        assert (shown["type"], shown["question"]) == (
+            "candidates",
+            "customers of the EU",
+        )
+        assert c.script.prompts("entity") == ["churn of the EU", "customers of the EU"]
+        s = await c.pick(shown, EU)
+        assert s.outcome is TurnOutcome.ANSWERED and s.utterance_version == 1
+
+    async def test_one_term_is_asked_at_a_time(self) -> None:
+        c = Conversation(world(), Script(entity=_terms("churn", "ARR")))
+        first = await c.ask("churn and ARR")
+        assert (first["term"], first["other_terms"]) == ("churn", ["ARR"])
+        second = await c.answer(action="explain", text="customers")
+        assert (second["term"], second["other_terms"]) == ("ARR", [])
+        assert second["question"] == "customers and ARR"
+        shown = await c.answer(action="explain", text="revenue")
+        assert shown["question"] == "customers and revenue"
+
+    async def test_another_question_may_be_asked_instead(self) -> None:
+        c = Conversation(world(), Script(entity=_terms("churn")))
+        await c.ask("churn of the EU")
+        shown = await c.answer(action="refine", text="all customers")
+        assert (shown["type"], shown["question"]) == ("candidates", "all customers")
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            {"action": "more"},
+            {"action": "explain"},
+            {"action": "explain", "text": " "},
+            {"action": "select", "option_set_version": 1, "candidate_id": "x"},
+        ],
+    )
+    async def test_an_invalid_answer_does_not_advance(
+        self, answer: dict[str, Any]
+    ) -> None:
+        c = Conversation(world(), Script(entity=_terms("churn")))
+        await c.ask("churn")
+        again = await c.answer(**answer)
+        assert again["term"] == "churn" and "not valid" in again["error"]
+        await c.answer(**answer)
+        s = await c.answer(**answer)
+        assert s.outcome is TurnOutcome.ABANDONED
+        assert len(c.script.prompts("entity")) == 1 and s.options is None
+
+    async def test_an_option_cannot_be_explained(self) -> None:
+        c = Conversation(world())
+        shown = await c.ask()
+        again = await c.answer(action="explain", text="customers")
+        assert "not valid" in again["error"] and again["options"] == shown["options"]
+
+    async def test_a_new_turn_does_not_inherit_the_term(self) -> None:
+        c = Conversation(world(), Script(entity=_terms("churn")))
+        await c.ask("churn")
+        shown = await c.ask("all customers")
+        assert (shown["type"], shown["error"]) == ("candidates", None)
+
+
+@pytest.mark.parametrize(
+    ("utterance", "term", "meaning", "want"),
+    [
+        ("Churn  Rate by region", "churn rate", "revenue", "revenue by region"),
+        ("churners and churn", "churn", "loss", "churners and loss"),
+        ("total in the period", "the period", r"2023 \1", r"total in 2023 \1"),
+        ("revenue of whales", "big customers", "tier A", "revenue of whales, tier A"),
+        ("what is C++ worth", "C++", "price", "what is price worth"),
+    ],
+    ids=["spacing", "whole-word", "not-a-pattern", "not-quoted", "symbols"],
+)
+def test_the_meaning_takes_the_place_of_the_term(
+    utterance: str, term: str, meaning: str, want: str
+) -> None:
+    assert explained(utterance, term, meaning) == want
 
 
 # ---------------------------------------------------------------------------
@@ -393,15 +498,9 @@ class TestFailures:
         s = await Conversation(world(), script).ask()
         assert s.error.node == "temporal_classification" and s.explanation is None
 
-    async def test_unresolved_terms_are_asked_back(self) -> None:
-        reply = {
-            "resolved": [],
-            "values": [],
-            "unresolved": ["churn"],
-            "node_aliases": {},
-        }
-        c = Conversation(world(), Script(entity=reply))
-        s = await c.ask("churn")
+    async def test_unresolved_terms_without_a_user_end_the_turn(self) -> None:
+        c = Conversation(world(), Script(entity=_terms("churn")))
+        s = await c.send({"utterance": "churn", "use_defaults": True})
         assert (s.error.code, s.options) == ("NO_CANDIDATES", None)
         assert '"unresolved_terms": ["churn"]' in c.script.prompts("explanation")[0]
 

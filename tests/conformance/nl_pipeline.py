@@ -1,6 +1,6 @@
 """The §11.10 traceability page, generated from the topology tables (#221).
 
-``docs/reference/nl-pipeline.md`` maps each of the fourteen components to its
+``docs/reference/nl-pipeline.md`` maps each of the fifteen components to its
 callable, schema, state contract and test.  Everything but the test column is
 read from ``sqldim/core/query/dgm/nl/pipeline/_topology.py``, which the graph
 is assembled from.  Regenerate with::
@@ -33,6 +33,7 @@ EVIDENCE: dict[str, str] = {
     "compositional_detection": "TestFailures::test_invalid_agent_output_ends_the_turn",
     "candidate_ranking": "TestConfirmation::test_ranking_reorders_and_versions_the_list",
     "explanation_rendering": "TestFailures::test_failed_explanation_keeps_the_result",
+    "term_clarification": "TestTerms::test_the_meaning_continues_the_same_question",
     "candidate_generation": "TestRefinement::test_more_pages_without_resolving_again",
     "confirmation_loop": "TestConfirmation::test_stale_version_and_unknown_id_are_rejected",
     "apply_refinement": "TestRefinement::test_new_text_restarts_at_entity_resolution",

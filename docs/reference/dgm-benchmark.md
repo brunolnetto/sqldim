@@ -387,8 +387,8 @@ Capabilities by status:
 |---|---|---|---|---|---|
 | SEM | 7 | 9 | 9 | 6 | 31 |
 | DIS | 2 | 7 | 0 | 2 | 11 |
-| NL | 1 | 5 | 4 | 4 | 14 |
-| **All** | 10 | 21 | 13 | 12 | 56 |
+| NL | 1 | 7 | 2 | 4 | 14 |
+| **All** | 10 | 23 | 11 | 12 | 56 |
 
 Cases by family:
 
@@ -404,13 +404,13 @@ Cases by family:
 | DIS · question space | 14 | 5 | 5 | 0 | 24 |
 | DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
 | **DIS** | 21 | 6 | 9 | 0 | 36 |
-| NL · reading | 5 | 0 | 4 | 1 | 10 |
-| NL · dialogue | 1 | 0 | 6 | 0 | 7 |
+| NL · reading | 5 | 1 | 5 | 0 | 11 |
+| NL · dialogue | 4 | 0 | 5 | 0 | 9 |
 | NL · agentic | 5 | 1 | 3 | 0 | 9 |
-| **NL** | 11 | 1 | 13 | 1 | 26 |
-| **All** | 108 | 32 | 48 | 6 | 194 |
+| **NL** | 14 | 2 | 13 | 0 | 29 |
+| **All** | 111 | 33 | 48 | 5 | 197 |
 
-Cases by difficulty: 171 of level 1, 20 of level 2, 3 of level 3.
+Cases by difficulty: 174 of level 1, 20 of level 2, 3 of level 3.
 
 <!-- END GENERATED -->
 
@@ -483,11 +483,11 @@ expect a question back.
 
 | Capability | Family | What it is | Specification | Status | Evaluated | Limit, behaviour or reason | Evidence |
 |---|---|---|---|---|---|---|---|
-| `NL-GROUNDING` | reading | The words of a question are mapped to the model | §11.3, §11.8, §2.4 | **partial** | not yet: track closed | evidence with scripted agents only: that a name outside the model is refused is shown, that the right name is chosen is not | `test_nl_pipeline.py::TestFailures::test_invalid_agent_output_ends_the_turn`<br>`test_nl_pipeline.py::TestFailures::test_unresolved_terms_are_asked_back`<br>outside: `test_lattice_space.py::TestQuestions::test_a_numeric_attribute_is_a_measure_or_a_key` |
+| `NL-GROUNDING` | reading | The words of a question are mapped to the model | §11.3, §11.8, §2.4 | **partial** | not yet: track closed | evidence with scripted agents only: that a name outside the model is refused is shown, that the right name is chosen is not | `test_nl_pipeline.py::TestFailures::test_invalid_agent_output_ends_the_turn`<br>`test_nl_pipeline.py::TestTerms::test_the_meaning_continues_the_same_question`<br>outside: `test_lattice_space.py::TestQuestions::test_a_numeric_attribute_is_a_measure_or_a_key` |
 | `NL-VALUES` | reading | A filter value comes from the words of the user | §11.3, §11.8 | **partial** | not yet: track closed | evidence with scripted agents only. The value is read by code, but the agent says which words are a value | `test_lattice_space.py::TestReadValue::test_read`<br>`test_lattice_space.py::TestThroughThePipeline::test_the_filter_is_shown_then_applied`<br>`test_lattice_space.py::TestThroughThePipeline::test_a_value_the_user_did_not_state_fails`<br>outside: `test_lattice_space.py::TestReadValue::test_refused` |
 | `NL-CONFIRMATION` | dialogue | Nothing runs before the user picks a reading | §11.5, §11.10 | **supported** | not yet: track closed | — | `test_nl_pipeline.py::TestConfirmation::test_nothing_runs_before_the_user_picks`<br>`test_nl_pipeline.py::TestConfirmation::test_stale_version_and_unknown_id_are_rejected`<br>`test_nl_pipeline.py::TestDelivery::test_no_rows_is_empty_not_failed` |
-| `NL-AMBIGUITY` | dialogue | Readings with different answers are told apart and asked about | §11.6 | **unsupported** | no: listed as a gap | every question is answered with a list of options. No outcome says that the question was ambiguous, and no result is compared | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_turn_cannot_end_as_ambiguous_or_underspecified` |
-| `NL-UNDERSPECIFIED` | dialogue | A missing parameter is asked for, or filled by an authorised default | §11.6, §11.3 | **unsupported** | no: listed as a gap | a question without a value is offered with “no filter”; no outcome names the missing parameter | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_turn_cannot_end_as_ambiguous_or_underspecified` |
+| `NL-AMBIGUITY` | dialogue | Readings with different answers are told apart and asked about | §11.6 | **partial** | not yet: track closed | evidence with scripted agents only. Only the readings that the code builds are compared: the routes between the types and the functions of a measure. A word that could name two properties is settled by the agent, and nobody is told | `test_nl_audit.py::TestSeveralReadings::test_different_answers_are_asked_back`<br>`test_nl_audit.py::TestSeveralReadings::test_equal_answers_are_an_answer`<br>outside: `test_nl_audit.py::TestSeveralReadings::test_a_reading_that_is_not_listed_is_not_compared`; `test_nl_audit.py::TestSeveralReadings::test_an_open_grain_or_measure_is_not_asked_about` |
+| `NL-UNDERSPECIFIED` | dialogue | A missing parameter is asked for, or filled by an authorised default | §11.6, §11.3 | **partial** | not yet: track closed | evidence with scripted agents only. A part is asked only if the question has words for it, such as “the period”, and only when a user is there | `test_nl_pipeline.py::TestTerms::test_the_meaning_continues_the_same_question`<br>`test_functions.py::TestDefault::test_an_additive_measure_is_summed_and_this_is_said`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_a_turn_cannot_end_as_ambiguous_or_underspecified`; `test_functions.py::TestDefault::test_a_price_has_no_default` |
 | `NL-TEMPORAL` | reading | Words about time become a window or a temporal mode | §11.4 | **unsupported** | no: listed as a gap | the lattice space refuses a question with a window or a temporal mode | outside: `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
 | `NL-COMPOSED` | reading | “And also”, “but not”, “compared to” | §11.4 | **unsupported** | no: listed as a gap | the lattice space refuses a composed question; a host can only declare one in advance | outside: `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
 | `NL-QUERY-TOOL` | agentic | One question answered without a user (`dgm_query`) | §12.2, §12.3 | **partial** | not yet: track closed | evidence with scripted agents only. With several readings it answers only if all agree, and asks if not (§12.2). A question about one node type is refused | tool `dgm_query`<br>`test_query_tool.py::TestAnswer::test_the_result_is_the_exact_answer`<br>outside: `test_query_tool.py::TestAnswer::test_a_rank_does_not_pick_between_readings_that_differ`; `test_lattice_space.py::TestRefusals::test_refused_with_a_reason` |
@@ -681,16 +681,19 @@ the runtime does today with a declared gap.
 | `NL-GROUNDING` | `synonym` | a word that is not the name of the property | `successful` | — | — |
 | `NL-GROUNDING` | `no-rows` | a clear question whose answer has no rows | `empty` | — | — |
 | `NL-GROUNDING` | `unknown-term` | a question about something the model lacks | `uninterpretable` | — | — |
-| `NL-GROUNDING` | `forbidden-sum` | “total unit price”: other aggregates are offered, and nothing says why | `rejected` | no construct | — |
+| `NL-GROUNDING` | `forbidden-sum` | “total unit price”: a price cannot be summed | `rejected` | — | — |
+| `NL-GROUNDING` | `average-price` | “average unit price”: valid, and this build does not offer it | `successful` | refused with a typed error | — |
 | `NL-VALUES` | `stated-value` | a value that is stated is applied and shown | `successful` | — | — |
 | `NL-VALUES` | `two-values` | “North or South”: two values for one property | `successful` | refused with a typed error | — |
 | `NL-CONFIRMATION` | `picked` | the option picked is the one that runs | `successful` | — | — |
+| `NL-AMBIGUITY` | `route` | “revenue by region”: of who bought, or of who paid | `ambiguous` | — | — |
+| `NL-AMBIGUITY` | `same-answer` | two readings with the same answer | `successful` | — | — |
 | `NL-AMBIGUITY` | `measure` | “how are customers doing”: several measures | `ambiguous` | no construct | — |
 | `NL-AMBIGUITY` | `role` | “by date”: ordered or shipped | `ambiguous` | no construct | — |
 | `NL-AMBIGUITY` | `fact` | a question that two facts answer | `ambiguous` | no construct | — |
-| `NL-AMBIGUITY` | `same-answer` | two readings with the same answer | `successful` | no construct | — |
-| `NL-UNDERSPECIFIED` | `missing-period` | “sales in the period”, no period given | `underspecified` | no construct | — |
-| `NL-UNDERSPECIFIED` | `authorised-default` | the same, with a default that is authorised and disclosed | `successful` | no construct | — |
+| `NL-UNDERSPECIFIED` | `authorised-default` | “revenue by region”: the total, by a default that is disclosed | `successful` | — | — |
+| `NL-UNDERSPECIFIED` | `missing-period` | “sales in the period” without a user, no period given | `underspecified` | refused with a typed error | — |
+| `NL-UNDERSPECIFIED` | `missing-measure` | “and in the South?”: no word stands for the measure | `underspecified` | no construct | — |
 | `NL-TEMPORAL` | `year-to-date` | “this year” | `successful` | refused with a typed error | — |
 | `NL-TEMPORAL` | `always` | “has always been on time” | `successful` | refused with a typed error | — |
 | `NL-COMPOSED` | `and-also` | customers who bought and also returned | `successful` | refused with a typed error | — |

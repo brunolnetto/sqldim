@@ -141,7 +141,7 @@ def _connect(graph: StateGraph[Any, Any, Any, Any], name: str) -> None:
 def build_nl_pipeline(
     *, model: Any, checkpointer: Any, agent_timeout_s: float = AGENT_TIMEOUT_S
 ) -> Any:
-    """Compile the fourteen-node graph; a missing component is an error here.
+    """Compile the fifteen-node graph; a missing component is an error here.
 
     *model* backs the five agents and *checkpointer* holds the state between
     a question and its answer; neither has a default.  Invoke with

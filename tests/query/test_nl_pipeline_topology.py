@@ -65,10 +65,10 @@ def _implemented() -> Edges:
 
 
 class TestAgainstTheSpecification:
-    def test_same_fourteen_nodes(self, documented: dict[str, Any]) -> None:
+    def test_same_fifteen_nodes(self, documented: dict[str, Any]) -> None:
         assert set(COMPONENTS) == set(documented["graph"].nodes)
         kinds = [c.kind for c in COMPONENTS.values()]
-        assert (kinds.count("agent"), kinds.count("deterministic")) == (5, 9)
+        assert (kinds.count("agent"), kinds.count("deterministic")) == (5, 10)
 
     def test_same_edges_plus_the_failure_edges(
         self, documented: dict[str, Any]
@@ -135,6 +135,17 @@ class TestAgainstTheSpecification:
             {"utterance": "x"}, config=config, context=runtime
         )
         shown = asked["__interrupt__"][0].value
+        assert shown["type"] == "term"  # the fixed model leaves one unresolved
+        read = {n: [] for n in ("resolved", "values", "unresolved")}
+        read |= {"node_aliases": {}, "utterance_version": 1}
+        ns.entity_agent.model = FixedModel(call_tools=[], custom_output_args=read)
+        asked = await ns.nl_app.ainvoke(
+            Command(resume={"action": "explain", "text": "y"}),
+            config=config,
+            context=runtime,
+        )
+        shown = asked["__interrupt__"][0].value
+        assert shown["type"] == "candidates"
         answer = {
             "action": "select",
             "option_set_version": shown["option_set_version"],

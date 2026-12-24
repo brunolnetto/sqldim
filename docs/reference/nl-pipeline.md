@@ -2,7 +2,7 @@
 
 `sqldim.core.query.dgm.nl.pipeline` implements the graph of
 [§11.10](../motivation/dimensional_graph_modelling.md): five agent nodes and
-nine deterministic nodes. It is not the heuristic graph behind `--demo`
+ten deterministic nodes. It is not the heuristic graph behind `--demo`
 ([ADR 0013](../adr/0013-explicit-demo-mode.md)) and shares no node with it.
 
 **Status.** [`sqldim nl ask --dataset`](cli.md) answers through this graph;
@@ -37,11 +37,12 @@ graph that the code blocks of §11.10 build when executed.
 
 | Component | Kind | Callable | Schema | Needs | Writes | Next | Test |
 |---|---|---|---|---|---|---|---|
-| `entity_resolution` | agent (`NLAgents.entity`) | `pipeline._nodes.entity_resolution` | `EntityResolutionResult` | `utterance` | `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision`, `selection`, `invalid_picks`, `gate_rounds`, `job`, `submission_error`, `final_result`, `explanation`, `follow_up_suggestions`, `error` | `temporal_classification` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
+| `entity_resolution` | agent (`NLAgents.entity`) | `pipeline._nodes.entity_resolution` | `EntityResolutionResult` | `utterance` | `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision`, `selection`, `invalid_picks`, `gate_rounds`, `job`, `submission_error`, `final_result`, `explanation`, `follow_up_suggestions`, `error` | `route_after_entities`: resolved → `temporal_classification`; ask → `term_clarification` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
 | `temporal_classification` | agent (`NLAgents.temporal`) | `pipeline._nodes.temporal_classification` | `TemporalClassificationResult` | `entity_result` | `temporal_result` | `compositional_detection` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
 | `compositional_detection` | agent (`NLAgents.compositional`) | `pipeline._nodes.compositional_detection` | `CompositionalDetectionResult` | `temporal_result` | `compositional` | `candidate_generation` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
 | `candidate_ranking` | agent (`NLAgents.ranking`) | `pipeline._nodes.candidate_ranking` | `CandidateRankingResult` | `options` | `options` | `confirmation_loop` | `TestConfirmation::test_ranking_reorders_and_versions_the_list` |
 | `explanation_rendering` | agent (`NLAgents.explanation`) | `pipeline._nodes.explanation_rendering` | `ExplanationRenderResult` | `utterance` | `explanation`, `follow_up_suggestions` | end of the turn | `TestFailures::test_failed_explanation_keeps_the_result` |
+| `term_clarification` | deterministic | `pipeline._nodes.term_clarification` | `Selection` | `entity_result` | `utterance`, `utterance_version`, `invalid_picks`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision` | `route_after_term`: reresolve → `entity_resolution`; invalid → `term_clarification`; give_up → `explanation_rendering` | `TestTerms::test_the_meaning_continues_the_same_question` |
 | `candidate_generation` | deterministic | `pipeline._nodes.candidate_generation` | `OptionSet` | `entity_result`, `temporal_result`, `compositional` | `options`, `option_page`, `selection`, `selection_error` | `candidate_ranking` | `TestRefinement::test_more_pages_without_resolving_again` |
 | `confirmation_loop` | deterministic | `pipeline._nodes.confirmation_loop` | `Selection` | `options` | `selection`, `selected`, `selection_error`, `invalid_picks` | `route_after_confirmation`: confirmed → `dag_construction`; revise → `apply_refinement`; invalid → `confirmation_loop`; give_up → `explanation_rendering` | `TestConfirmation::test_stale_version_and_unknown_id_are_rejected` |
 | `apply_refinement` | deterministic | `pipeline._nodes.apply_refinement` | `NLInterfaceState` | `selection` | `utterance`, `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision` | `route_after_revision`: reresolve → `entity_resolution`; regenerate → `candidate_generation` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
@@ -77,6 +78,20 @@ a stated value, and each lattice option names its filter:
 
 > Total Order revenue for each Customer region; only where Store city =
 > 'Lyon'; through Customer placed Order, Store sold Order
+
+## Unknown terms
+
+A term that the entity agent leaves unresolved is asked, one at a time (D59).
+`turn_result` then gives `{"type": "term", "term": "churn", "question": ...}`:
+
+```python
+await app.ainvoke(Command(resume={"action": "explain", "text": "total revenue"}), ...)
+```
+
+The meaning takes the place of the term, so “churn by region” goes on as “total
+revenue by region”, and the words of the user are checked as always. To ask
+something else, send `{"action": "refine", "text": ...}`. With `use_defaults`
+nobody is there to answer, and the turn ends with `NO_CANDIDATES`.
 
 ## Failures
 
@@ -116,7 +131,7 @@ shows the same options, and a finished turn runs nothing. The rules are in
   answer there.
 
 `tests/query/test_nl_recovery.py` injects a failure before and after the work
-of each of the fourteen nodes, and kills a process during a query.
+of each of the fifteen nodes, and kills a process during a query.
 
 ## Background jobs
 
