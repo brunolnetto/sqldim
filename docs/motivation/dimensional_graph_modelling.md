@@ -5146,6 +5146,9 @@ class TurnError(BaseModel):                 # the typed failure that ended the t
     code:    str
     node:    str
     message: str
+    cause:   str | None = None              # why a question was refused: UNINTERPRETABLE |
+                                            # REJECTED | UNDERSPECIFIED | UNSUPPORTED
+    rule:    str | None = None              # the rule that it breaks, e.g. "AD3"
 
 class ExplanationRenderResult(BaseModel):
     explanation:           str
@@ -5742,7 +5745,7 @@ Where the interactive interface would ask the user to confirm a candidate, the n
 
 | Tool | Arguments | Executes | `data` on SUCCEEDED | Empty is legitimate when | Tool-specific failures |
 |---|---|---|---|---|---|
-| `dgm_query` | `dataset`, `utterance` | one non-interactive NL turn (`run_ask_from_source`) | `NLTurnResult`; for `ASYNC`, the accepted `job` and `rows = None` | the executed plan returned no row | utterance not grounded (§12.8) → `INVALID_ARGUMENTS`, unresolved terms in `context`; gate `REJECT`/`CLARIFY` → REJECTED |
+| `dgm_query` | `dataset`, `utterance` | one non-interactive NL turn (`run_ask_from_source`) | `NLTurnResult`; for `ASYNC`, the accepted `job` and `rows = None` | the executed plan returned no row | utterance not grounded (§12.8), or every reading breaks a rule → `INVALID_ARGUMENTS`, with the unresolved terms, the `cause` and the `rule` in `context`; a valid question that this build cannot run → `UNSUPPORTED`; gate `REJECT`/`CLARIFY` → REJECTED |
 | `dgm_what_can_i_answer` | `dataset`, `anchors` (required), `max_hops ≤ MAX_ENUM_HOPS`, `limit ≤ MAX_ENUM_QUESTIONS` | the enumeration of §8.11 (theorem, part 1) restricted to skeletons of `Q_valid(anchors)` whose connecting paths have at most `max_hops` edges; parameters are not enumerated | `questions` (`question_key` and a skeleton summary, in enumeration order), `complete` — true iff the bounded domain was exhausted before `limit` — and the bounds used | the bounded domain has no valid skeleton; then `complete = true` | `anchors` missing or not an anchor set (AS1–AS3) → `INVALID_ARGUMENTS`; no default anchor set is chosen and the domain is never widened |
 | `dgm_map_analytical_space` | `dataset`, `utterance?` | the vocabulary decomposition of §8.16 from `G_S`, `K_S` and `Σ`; with an utterance, the grounding check of §12.8 | the six vocabularies with members and sizes (`V_Par` as parameter families and their domains), the anchor sets admissible under AS1–AS3 up to `MAX_ANCHORS`, and the §12.8 answer if an utterance was given | never: a dataset with a schema has non-empty `V_N` | — |
 | `dgm_correlate` | `left`, `right` (call ids of SUCCEEDED `dgm_query` results), `keys` | a drill-across of the two results (§5.2.2, Rule 12): FULL OUTER JOIN on `keys` | the joined rows, with DA4 for a side that has no row, and the question key of each input | both inputs are empty | a question that measures no fact (DA1), results of two datasets, a key not declared `Conformed` for both results' fact types, a key that is not a GroupBy key of both, or different GroupBy key sets (grain) → `INVALID_ARGUMENTS` naming the DA rule; an input without rows (`ASYNC`) → `UNSUPPORTED`; no other key, grain or dataset is tried |

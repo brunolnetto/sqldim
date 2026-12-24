@@ -18,7 +18,7 @@ from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded
 
 from sqldim.core.query.dgm.planner._gate import AsyncNotConfigured
 from sqldim.core.query.dgm.planner._ir import PlanIRError
-from sqldim.core.query.dgm.runtime._errors import RuntimeAPIError
+from sqldim.core.query.dgm.runtime._errors import Refusal, RuntimeAPIError
 from sqldim.exceptions import SqldimError
 
 __all__ = [
@@ -50,13 +50,19 @@ class ExecutionFailed(RuntimeAPIError):
 
 
 class TurnError(BaseModel):
-    """The typed failure that ended a turn, as held in the state."""
+    """The typed failure that ended a turn, as held in the state.
+
+    ``cause`` and ``rule`` say why a question was refused; both are ``None``
+    for a failure of another kind.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     code: str
     node: str
     message: str
+    cause: Refusal | None = None
+    rule: str | None = None
 
 
 #: Exceptions a node records in the state instead of raising.
@@ -82,4 +88,8 @@ def turn_error(exc: Exception, node: str) -> TurnError:
     for kind, name in _CODES:
         if not code and isinstance(exc, kind):
             code = name
-    return TurnError(code=code, node=node, message=str(exc))
+    cause = getattr(exc, "cause", None)
+    if code == "UNSUPPORTED":
+        cause = Refusal.UNSUPPORTED
+    rule = getattr(exc, "rule", None)
+    return TurnError(code=code, node=node, message=str(exc), cause=cause, rule=rule)

@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   function. Without a user, an additive measure with no stated function is
   summed, and the answer says so. Words that changed nothing in the query are
   reported (D58, ADR 0024).
+- A question that `dgm_query` cannot answer now has a `cause` and, when it is
+  known, the `rule` it breaks. A valid question that this build cannot run is
+  `UNSUPPORTED`; it used to be `INVALID_ARGUMENTS`.
 
 ## [1.0.0] - 2026-03-17
 

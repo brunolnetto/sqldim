@@ -20,7 +20,9 @@ rows, or none after execution  SUCCEEDED
 an accepted ``ASYNC`` job      SUCCEEDED with ``job`` and no ``rows``
 gate ``REJECT``                REJECTED, ``BUDGET_REJECTED``
 gate ``CLARIFY``               REJECTED, ``NEEDS_CLARIFICATION``
-no question fits the text      FAILED, ``INVALID_ARGUMENTS`` with ``unresolved``
+no question fits the text      FAILED, ``INVALID_ARGUMENTS`` with ``unresolved``,
+                               ``cause`` and ``rule`` (:class:`Refusal`)
+valid, and not runnable here   FAILED, ``UNSUPPORTED``
 token set / time over          CANCELLED / FAILED ``TIMEOUT``, query stopped
 anything else                  FAILED with the kind of the failure
 =============================  ===============================================
@@ -66,7 +68,7 @@ from sqldim.core.query.dgm.nl.supervisor._types import (
 )
 from sqldim.core.query.dgm.planner._gate import BudgetDecisionKind
 from sqldim.core.query.dgm.planner._targets import CostEstimate
-from sqldim.core.query.dgm.runtime import NotConfigured, occurs
+from sqldim.core.query.dgm.runtime import NotConfigured, Refusal, occurs
 
 __all__ = ["ContractQueryTool"]
 
@@ -226,8 +228,10 @@ def _turn_failure(s: NLInterfaceState) -> CallFailed:
             ToolErrorKind.TOOL_FAILURE, f"the turn ended {s.outcome.value}"
         )
     kind = ERROR_KINDS.get(s.error.code, ToolErrorKind.TOOL_FAILURE)
-    context: dict[str, Any] = {"code": s.error.code, "node": s.error.node}
-    if (s.error.code, s.error.node) == ("NO_CANDIDATES", "candidate_generation"):
+    context: dict[str, Any] = s.error.model_dump(mode="json", exclude={"message"})
+    if s.error.cause is Refusal.UNSUPPORTED:
+        kind = ToolErrorKind.UNSUPPORTED
+    elif (s.error.code, s.error.node) == ("NO_CANDIDATES", "candidate_generation"):
         kind = ToolErrorKind.INVALID_ARGUMENTS
         context["unresolved"] = s.entity_result.unresolved if s.entity_result else []
     return CallFailed(kind, s.error.message, decision=d.type if d else None, **context)

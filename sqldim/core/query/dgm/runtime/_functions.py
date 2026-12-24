@@ -19,7 +19,11 @@ from dataclasses import dataclass
 
 from sqldim.core.query.dgm.annotations import AdditivityKind
 from sqldim.core.query.dgm.lattice._space import DEGENERATE, NUMERIC, Space
-from sqldim.core.query.dgm.runtime._errors import NoCandidates, UnsupportedOperation
+from sqldim.core.query.dgm.runtime._errors import (
+    NoCandidates,
+    Refusal,
+    UnsupportedOperation,
+)
 from sqldim.core.query.dgm.runtime._values import occurs
 
 __all__ = [
@@ -83,16 +87,17 @@ def is_additive(space: Space, type_: str, prop: str) -> bool:
     return space.measures.get((type_, prop)) == AdditivityKind.ADDITIVE.value
 
 
-def _rule(space: Space, type_: str, prop: str) -> str:
-    """The rule by which ``type_.prop`` admits only some functions."""
+def _rule(space: Space, type_: str, prop: str) -> tuple[str, str]:
+    """The rule by which ``type_.prop`` admits only some functions, and why."""
     if space.factless(type_):
-        return f"{type_} is a FactlessFact and has no measure"
+        return "FactlessFact", f"{type_} is a FactlessFact and has no measure"
     kind = space.measures.get((type_, prop))
     if kind is None:
-        return "a dimension attribute is never summed (§2.4)"
+        return "§2.4", "a dimension attribute is never summed"
     if kind == DEGENERATE:
-        return f"{type_}.{prop} is a Degenerate attribute, not a measure (§2.4)"
-    return f"{type_}.{prop} is {kind} (AD2, AD3)"
+        return "Degenerate", f"{type_}.{prop} is Degenerate, not a measure"
+    rule = "AD3" if kind == AdditivityKind.NON_ADDITIVE.value else "AD2"
+    return rule, f"{type_}.{prop} is {kind}"
 
 
 #: Valid under a condition or with a warning (AD2, AD3), and not offered here.
@@ -107,14 +112,17 @@ def refuse_function(space: Space, type_: str, prop: str, fn: str) -> None:
     what = f"{fn} of {type_}.{prop}"
     if space.prop_type(type_, prop) not in NUMERIC:
         if fn in ("SUM", "AVG"):
-            raise NoCandidates(f"{what}: the property is not a number (§4.2)")
+            raise NoCandidates(
+                f"{what}: the property is not a number", Refusal.REJECTED, "§4.2"
+            )
         raise UnsupportedOperation(f"{what}: only numbers are measured here")
     admitted = space.agg_fns(type_, prop) or frozenset()
     if fn in admitted and not space.factless(type_):
         return
+    rule, why = _rule(space, type_, prop)
     if (space.measures.get((type_, prop)), fn) in _NOT_OFFERED:
         raise UnsupportedOperation(
-            f"{what} is not offered: {_rule(space, type_, prop)}, so it needs a "
-            "condition or a warning that this build does not add"
+            f"{what} is not offered: {why}, so it needs a condition or a warning "
+            f"that this build does not add ({rule})"
         )
-    raise NoCandidates(f"{what} breaks a rule: {_rule(space, type_, prop)}")
+    raise NoCandidates(f"{what} breaks a rule: {why} ({rule})", Refusal.REJECTED, rule)
