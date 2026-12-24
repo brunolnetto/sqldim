@@ -104,7 +104,9 @@ class Profile:
 
     ``emitter`` names the code that produces its statements, or is ``None``
     when sqldim has none; ``min_version`` is the engine version the
-    declaration was verified against.
+    declaration was verified against.  ``SUPPORTED`` means that a conformance
+    case ran on the backend; what was only planned or read as SQL is
+    ``PARTIAL`` and its note says *not executed* (#264).
     """
 
     name: str
@@ -181,6 +183,16 @@ _DUCKDB_SQL: dict[Capability, Declared] = {
 }
 
 
+#: The same SQL as SQL_DUCKDB, with the same limits.  No query ran on MotherDuck,
+#: so nothing is declared supported; PARTIAL does not stop the planner.
+_MOTHERDUCK_SQL: dict[Capability, Declared] = {
+    c: Declared(
+        P, "the SQL and the limits of SQL_DUCKDB; not executed on MotherDuck (#264)"
+    )
+    for c in _DUCKDB_SQL
+}
+
+
 def _unsupported(reason: str) -> dict[Capability, Declared]:
     return {c: Declared(U, reason) for c in QUERY_CAPABILITIES}
 
@@ -195,8 +207,8 @@ QUERY_PROFILES: Mapping[QueryTarget, Profile] = MappingProxyType(
         QueryTarget.SQL_MOTHERDUCK: Profile(
             "SQL_MOTHERDUCK",
             "plan IR → DuckDB SQL (#148), the SQL_DUCKDB emitter",
-            "DuckDB 2.0.1",
-            _DUCKDB_SQL,
+            "not verified",
+            _MOTHERDUCK_SQL,
         ),
         QueryTarget.SQL_POSTGRESQL: Profile(
             "SQL_POSTGRESQL",
@@ -315,6 +327,11 @@ def require_ir(ir: "PlanIR", profile: Profile) -> None:
 
 
 _MERGE_RULE10 = "Rule 10 plans a MERGE WritePlan"
+_MERGE_NO_WRITER = (
+    f"{_MERGE_RULE10}; not executed: sqldim has no WriteIdSink for this sink, and "
+    "ArtifactRuntime raises UnsupportedOperation without one (D46)"
+)
+_NOT_ON_MOTHERDUCK = "not executed on MotherDuck: checked as captured SQL only (#264)"
 
 SINK_PROFILES: Mapping[SinkTarget, Profile] = MappingProxyType(
     {
@@ -325,17 +342,25 @@ SINK_PROFILES: Mapping[SinkTarget, Profile] = MappingProxyType(
             {
                 Capability.APPEND: Declared(S, "INSERT INTO the attached file"),
                 Capability.SCD2_CLOSE: Declared(S, "UPDATE in place"),
-                Capability.MERGE: Declared(S, _MERGE_RULE10),
+                Capability.MERGE: Declared(
+                    S,
+                    f"{_MERGE_RULE10}; ArtifactRuntime replaces the window's rows in "
+                    "the transaction that records the transition",
+                ),
             },
         ),
         SinkTarget.MOTHERDUCK: Profile(
             "MOTHERDUCK",
             "MotherDuckSink; Rule 8: CREATE TABLE AS / INSERT INTO",
-            "DuckDB 2.0.1",
+            "not verified",
             {
-                Capability.APPEND: Declared(S, "INSERT INTO the attached database"),
-                Capability.SCD2_CLOSE: Declared(S, "UPDATE in place"),
-                Capability.MERGE: Declared(S, _MERGE_RULE10),
+                Capability.APPEND: Declared(
+                    P, f"INSERT INTO the attached database; {_NOT_ON_MOTHERDUCK}"
+                ),
+                Capability.SCD2_CLOSE: Declared(
+                    P, f"UPDATE in place; {_NOT_ON_MOTHERDUCK}"
+                ),
+                Capability.MERGE: Declared(P, _MERGE_NO_WRITER),
             },
         ),
         SinkTarget.POSTGRESQL: Profile(
@@ -345,7 +370,11 @@ SINK_PROFILES: Mapping[SinkTarget, Profile] = MappingProxyType(
             {
                 Capability.APPEND: Declared(S, "INSERT INTO the attached database"),
                 Capability.SCD2_CLOSE: Declared(S, "UPDATE … FROM in place"),
-                Capability.MERGE: Declared(S, _MERGE_RULE10),
+                Capability.MERGE: Declared(
+                    S,
+                    f"{_MERGE_RULE10}; PostgreSQLWriteIdSink replaces the window's "
+                    "rows and records the write_id in one transaction",
+                ),
             },
         ),
         SinkTarget.PARQUET: Profile(
@@ -365,7 +394,7 @@ SINK_PROFILES: Mapping[SinkTarget, Profile] = MappingProxyType(
                     "(a remote URI raises SinkUnsupported), and not atomic for "
                     "a concurrent reader",
                 ),
-                Capability.MERGE: Declared(P, _MERGE_RULE10),
+                Capability.MERGE: Declared(P, _MERGE_NO_WRITER),
             },
         ),
         SinkTarget.DELTA: Profile(
@@ -399,13 +428,16 @@ SINK_PROFILES: Mapping[SinkTarget, Profile] = MappingProxyType(
                     P,
                     "§6.2: INSERT INTO catalog.schema.table on the attached REST "
                     "catalog declared with IcebergCatalog; without one Rule 8 "
-                    "rejects the plan",
+                    "rejects the plan; not executed (#265)",
                 ),
-                Capability.SCD2_CLOSE: Declared(P, "partition overwrite via PyIceberg"),
+                Capability.SCD2_CLOSE: Declared(
+                    P, "partition overwrite via PyIceberg; not executed (#265)"
+                ),
                 Capability.MERGE: Declared(
                     P,
                     "§6.2: Rule 10 plans it only for a merge-on-read table on a "
-                    "documented engine version (DuckDB 2.0, 2.0.1)",
+                    "documented engine version (DuckDB 2.0, 2.0.1); not executed: "
+                    "no code runs an Iceberg MERGE (#265)",
                 ),
             },
         ),

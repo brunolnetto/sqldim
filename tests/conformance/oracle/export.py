@@ -6,6 +6,10 @@
 * ``closed`` — closing SCD2 versions (§2.5, §2.6 M2): the *current* version of
   each listed natural key gets ``is_current = FALSE`` and ``valid_to`` set;
   historical versions and other keys are untouched.
+* ``merged`` — MERGE (§2.4 ``write_mode = REFRESH``, an atomic swap): the rows of
+  the window ``[start, end)`` are replaced by the window query's rows and no other
+  row changes.  A query row outside the window fails the run; δ takes a failed
+  refresh back to Stale with the prior result kept (§2.4).
 * ``emits_duckdb_sql`` — the statements a sink sends are DuckDB SQL.
 * ``write_plan`` — properties of the write plan that §6.2 states per sink.
 """
@@ -43,6 +47,18 @@ def closed(i: Mapping[str, Any]) -> list[tuple]:
             r["is_current"], r["valid_to"] = False, i["valid_to"]
         out.append(r)
     return rows_of(out, i["columns"])
+
+
+def merged(i: Mapping[str, Any]) -> tuple[str, list[tuple]]:
+    """The state the run ends in and the rows then stored."""
+
+    def inside(row: Mapping[str, Any]) -> bool:
+        return row["ts"] is not None and i["start"] <= row["ts"] < i["end"]
+
+    if not all(inside(r) for r in i["window_rows"]):
+        return "Stale", rows_of(i["before"], i["columns"])
+    kept = [r for r in i["before"] if not inside(r)]
+    return "Complete", rows_of([*kept, *i["window_rows"]], i["columns"])
 
 
 def emits_duckdb_sql(i: Mapping[str, Any]) -> bool:

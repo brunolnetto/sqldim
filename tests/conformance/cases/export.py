@@ -93,6 +93,46 @@ CLOSE = [
     _cl("SINK-CL-04", "a key with no current version changes nothing", ("h",)),
 ]
 
+MG_COLS = ("id", "qty", "ts")
+MG_START, MG_END = datetime(2024, 1, 1), datetime(2024, 1, 2)
+
+
+def _m(id_, qty, ts):
+    return dict(zip(MG_COLS, (id_, qty, ts)))
+
+
+MG_BEFORE = (
+    _m("day-before", 1, datetime(2023, 12, 31, 23, 59, 59)),
+    _m("at-start", 2, MG_START),
+    _m("inside", 3, datetime(2024, 1, 1, 9)),
+    _m("at-end", 4, MG_END),
+)
+MG_NEW = (
+    _m("inside", 30, datetime(2024, 1, 1, 9)),
+    _m("new", None, datetime(2024, 1, 1, 23, 59, 59)),
+)
+
+MG = "§2.4 write_mode REFRESH (MERGE, atomic swap); §6.2 Rule 10"
+
+
+def _mg(cid, rule, fixture, before, rows):
+    return Case(cid, "sink_merge", MG, rule, fixture,
+                {"columns": MG_COLS, "before": before, "window_rows": rows,
+                 "start": MG_START, "end": MG_END})  # fmt: skip
+
+
+MERGE = [
+    _mg("SINK-MG-01", "the window's rows are replaced; a row at its end stays, "
+        "one at its start does not", "stale_window", MG_BEFORE, MG_NEW),
+    _mg("SINK-MG-02", "a window query with no rows empties the window",
+        "stale_window_empty", MG_BEFORE, ()),
+    _mg("SINK-MG-03", "a window with no rows yet receives the query's rows",
+        "stale_window_new", (MG_BEFORE[0], MG_BEFORE[3]), MG_NEW),
+    _mg("SINK-MG-04", "a query row outside the window fails the run and the "
+        "stored rows stay as they were", "stale_window_outside", MG_BEFORE,
+        (*MG_NEW, _m("late", 9, MG_END))),
+]  # fmt: skip
+
 SQL = "§6.2 Rule 8, §6.4 sink write semantics: statements executed by DuckDB"
 
 SINK_SQL = [
@@ -169,4 +209,4 @@ WINDOW = [
           "qualify": (("w", ">", 60),)}),
 ]  # fmt: skip
 
-CASES = ROUNDTRIP + CLOSE + SINK_SQL + WRITE_PLAN + WINDOW
+CASES = ROUNDTRIP + CLOSE + MERGE + SINK_SQL + WRITE_PLAN + WINDOW
