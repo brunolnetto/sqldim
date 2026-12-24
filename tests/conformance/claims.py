@@ -320,6 +320,23 @@ CLAIMS: tuple[Claim, ...] = (
         "Joins of more than one hop",
     ),
     Claim(
+        "CLM-8.11-QH",
+        "§8.11 Outside the claim (each hypothesis is used)",
+        "Without any one of QH1–QH6 the set of questions has an infinite family "
+        "of distinct members, so part 1 fails.",
+        (W,),
+        Status.HOLDS,
+        ("check:test_claim_question_hypotheses_are_used",),
+        "the first members of one family per hypothesis — QH1: 0 … 3 Boolean "
+        "properties; QH2: paths of 1 … 6 hops, told apart by chains; QH3: sums "
+        "of 1 … 6 terms, told apart by x = 1; QH4: 1 … 6 aggregate functions; "
+        "QH5: x > c for six constants, told apart by the values of x; QH6: six "
+        "spellings p, NOT NOT p, … of one Boolean function",
+        "the check shows that the members compared are distinct (QH1 and QH4: "
+        "that their number grows). That each family continues for every n is "
+        "evident from its definition and is not checked",
+    ),
+    Claim(
         "CLM-8.13-WALK",
         "§8.13 Theorem 1 (key step) and Theorem 2",
         "For a one-hop body under Repeat(·, 0, UNBOUNDED), SIMPLE, TRAIL and walk "
@@ -341,6 +358,23 @@ CLAIMS: tuple[Claim, ...] = (
         ("check:test_claim_two_hop_body_breaks_walk_reading",),
         "one witness: (a·a)* from s to t on s→t, t→u, u→v, v→t; NP-completeness "
         "of the simple case is cited [19]",
+    ),
+    Claim(
+        "CLM-8.13-FD",
+        "§8.13 Why each condition of F_D is there",
+        "Without any one of D1–D6 a step of the proof of Theorem 1 fails.",
+        (W, C),
+        Status.HOLDS,
+        ("check:test_claim_fragment_conditions_are_used",),
+        "one witness per condition — D1, D2: SUM and × of the values 2 and 3 "
+        "give a value that no program derives; D3: EG φ on s ⇄ t → w holds for "
+        "walks and not for maximal simple traces; D4: the witness of "
+        "CLM-8.13-D4; D5: EF φ on s → t → u differs under ALL and SHORTEST; "
+        "D6: P = N EXCEPT P is refused as unstratified and has no solution",
+        "the witnesses show that the translation of the proof does not carry "
+        "over. Only for D1 and D2 does that rule out every program, by [20], "
+        "and for D2 only where the created value is part of the result. For "
+        "D3–D6 no claim is made that no program exists",
     ),
     Claim(
         "CLM-8.13-T1",

@@ -41,7 +41,7 @@ not exist, or when a check is not referenced by any claim.
 
 <!-- BEGIN GENERATED: tests/conformance/claims.py -->
 
-28 claims: 20 hold on their checked domain, 0 have a counterexample, 1 only cited, 7 are not independently evidenced.
+30 claims: 22 hold on their checked domain, 0 have a counterexample, 1 only cited, 7 are not independently evidenced.
 
 | Claim | Clause | Evidence | Status | Artifacts |
 |---|---|---|---|---|
@@ -64,8 +64,10 @@ not exist, or when a check is not referenced by any claim.
 | `CLM-8.10-ENTROPY` | §8.10 SIGNATURE_ENTROPY | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_entropy` |
 | `CLM-8.11-QC` | §8.11 Question completeness theorem | proof in the specification, not checked | not evidenced | — |
 | `CLM-8.11-ENUM` | §8.11 Question completeness, part 1; §12.3 `dgm_what_can_i_answer` enumeration | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_question_enumeration` |
+| `CLM-8.11-QH` | §8.11 Outside the claim (each hypothesis is used) | executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_question_hypotheses_are_used` |
 | `CLM-8.13-WALK` | §8.13 Theorem 1 (key step) and Theorem 2 | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_walk_equals_simple_one_hop` |
 | `CLM-8.13-D4` | §8.13 Why D4 is needed | executable witness (a single fixture); cited proof from the literature | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_two_hop_body_breaks_walk_reading` |
+| `CLM-8.13-FD` | §8.13 Why each condition of F_D is there | executable witness (a single fixture); cited proof from the literature | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_fragment_conditions_are_used` |
 | `CLM-8.13-T1` | §8.13 Theorem 1 (F_D ⊆ Datalog¬,≤) | proof in the specification, not checked | not evidenced | — |
 | `CLM-8.13-TRANSL` | §8.13 Theorem 1, the translation of its proof | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_datalog_translation` |
 | `CLM-8.13-PTIME` | §8.13 Corollary (data complexity of F_D) and table | cited proof from the literature | rests on the citation | — |
@@ -119,10 +121,16 @@ not exist, or when a check is not referenced by any claim.
 - **`CLM-8.11-ENUM`** — The construction (a)–(e) of §12.3, with its Σ rules, lists each skeleton of Q_valid(𝒜) exactly once and in non-decreasing grade.
   *Domain:* an enumeration written from §8.11, §12.3, §4.1, §4.2 and §5.2.3 in `tests/conformance/qvalid.py` (no `sqldim`), compared as a set and a count with the lattice's generator: every skeleton of grade ≤ 2 over two anchors and one edge type with h = 1 (one Join), for six schemas — no properties; a numeric dimension attribute; a String property on a BRONZE dimension and a Boolean; an ADDITIVE measure; a NON_ADDITIVE measure; a Degenerate attribute — 5,920 skeletons, none missing, none extra, none twice.
   *Note:* evidence that sqldim's enumeration meets the definition on this domain. Grade ≤ 2 keeps every filter to two atoms, where the reduced BDD size does not depend on the variable order that §8.14 leaves to the atoms' encoding. Outside the domain: properties of a FactlessFact, constellations (DA1–DA3), time-ordered bridges and Joins of more than one hop.
+- **`CLM-8.11-QH`** — Without any one of QH1–QH6 the set of questions has an infinite family of distinct members, so part 1 fails.
+  *Domain:* the first members of one family per hypothesis — QH1: 0 … 3 Boolean properties; QH2: paths of 1 … 6 hops, told apart by chains; QH3: sums of 1 … 6 terms, told apart by x = 1; QH4: 1 … 6 aggregate functions; QH5: x > c for six constants, told apart by the values of x; QH6: six spellings p, NOT NOT p, … of one Boolean function.
+  *Note:* the check shows that the members compared are distinct (QH1 and QH4: that their number grows). That each family continues for every n is evident from its definition and is not checked.
 - **`CLM-8.13-WALK`** — For a one-hop body under Repeat(·, 0, UNBOUNDED), SIMPLE, TRAIL and walk semantics (the Datalog rules of Theorem 1, as a least fixpoint) agree on EF φ, EX φ and E(φ U ψ).
   *Domain:* every one-label graph on 3 nodes (self-loops included for EF and EX, excluded for E(φ U ψ)), every two-valued labelling of φ, ψ, start node fixed by symmetry.
 - **`CLM-8.13-D4`** — For a body of two or more hops, walk and simple-path existence differ.
   *Domain:* one witness: (a·a)* from s to t on s→t, t→u, u→v, v→t; NP-completeness of the simple case is cited [19].
+- **`CLM-8.13-FD`** — Without any one of D1–D6 a step of the proof of Theorem 1 fails.
+  *Domain:* one witness per condition — D1, D2: SUM and × of the values 2 and 3 give a value that no program derives; D3: EG φ on s ⇄ t → w holds for walks and not for maximal simple traces; D4: the witness of CLM-8.13-D4; D5: EF φ on s → t → u differs under ALL and SHORTEST; D6: P = N EXCEPT P is refused as unstratified and has no solution.
+  *Note:* the witnesses show that the translation of the proof does not carry over. Only for D1 and D2 does that rule out every program, by [20], and for D2 only where the created value is part of the result. For D3–D6 no claim is made that no program exists.
 - **`CLM-8.13-T1`** — Every query in F_D has a stratified Datalog program computing it.
   *Note:* the translation is executed on a bounded sub-fragment (CLM-8.13-TRANSL) and its walk/simple step on its own (CLM-8.13-WALK); F_D as a whole — Joins over several anchors and PathJoins, IN, nested sub_filters, outer Refs, several edge labels, non-recursive WITH — is not.
 - **`CLM-8.13-TRANSL`** — The proof's translation — conditions in the T⁺ form with NULL as an absent fact, a fixed-length path or finite-max Repeat as a union of edge conjunctions with ≠ literals for SIMPLE and TRAIL, the recursion for an UNBOUNDED one-hop Repeat, a negated PathPred and EXCEPT as a negated IDB literal — is a safe, stratified Datalog¬,≤ program whose perfect model is the query's result.
@@ -196,8 +204,10 @@ claim of the register is missing from it or listed twice.
 | `CLM-8.10-ENTROPY` | awaiting | | | |
 | `CLM-8.11-QC` | awaiting | | | |
 | `CLM-8.11-ENUM` | awaiting | | | |
+| `CLM-8.11-QH` | awaiting | | | |
 | `CLM-8.13-WALK` | awaiting | | | |
 | `CLM-8.13-D4` | awaiting | | | |
+| `CLM-8.13-FD` | awaiting | | | |
 | `CLM-8.13-T1` | awaiting | | | |
 | `CLM-8.13-TRANSL` | awaiting | | | |
 | `CLM-8.13-PTIME` | awaiting | | | |

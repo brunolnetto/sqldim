@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import inspect
 import math
+import re
 import sys
 from collections import deque
 from fractions import Fraction
@@ -538,6 +539,10 @@ def test_claim_walk_equals_simple_one_hop() -> None:
 
 
 def test_claim_two_hop_body_breaks_walk_reading() -> None:
+    assert _two_hop_body_breaks_walk_reading()
+
+
+def _two_hop_body_breaks_walk_reading() -> bool:
     g = {
         "nodes": {v: {} for v in ("s", "t", "u", "v")},
         "edges": [("s", "t", "a"), ("t", "u", "a"), ("u", "v", "a"), ("v", "t", "a")],
@@ -555,7 +560,7 @@ def test_claim_two_hop_body_breaks_walk_reading() -> None:
         if x not in seen:
             seen.add(x)
             todo.extend(two[x])
-    assert "t" in seen and not even_simple  # walk s,t,u,v,t has length 4
+    return "t" in seen and not even_simple  # walk s,t,u,v,t has length 4
 
 
 # --------------------------------------------------------------------------
@@ -673,6 +678,89 @@ def test_claim_datalog_translation() -> None:
     graphs = _up_to_isomorphism(3, loops=False) + _up_to_isomorphism(2, loops=True)
     checked += _agree(graphs, _path_queries(), ("x",))
     assert checked > 0
+
+
+# --------------------------------------------------------------------------
+# §8.13 D1–D6: what fails without each condition
+# --------------------------------------------------------------------------
+
+SPEC = claims.DOC.parents[1] / "motivation" / "dimensional_graph_modelling.md"
+
+
+def _hypotheses(prefix: str) -> set[str]:
+    """The labels the spec states, so that a new one needs a counterexample."""
+    text = SPEC.read_text(encoding="utf-8")
+    return set(re.findall(rf"^({prefix}[0-9]+)  ", text, re.MULTILINE))
+
+
+def _constants(db: dict[str, set]) -> set:
+    return {c for facts in db.values() for fact in facts for c in fact}
+
+
+def _creates_a_value(create) -> bool:
+    """*create*(2, 3) is outside every constant a program can derive."""
+    g = {"nodes": {"u": {"x": 2}, "v": {"x": 3}}, "edges": [("u", "v", "e")]}
+    db = datalog.edb(g, ("x",))
+    tr = datalog.Translation()
+    for q in _path_queries():
+        tr.query(q)
+    model = datalog.Program(tr.rules).run(db)
+    assert _constants(model) == _constants(db)  # a safe program creates none
+    return create(2, 3) not in _constants(model)
+
+
+def _maximal_trace_is_not_a_walk() -> bool:
+    """EG φ on s ⇄ t → w, φ at s and t only.
+
+    The walk s, t, s, t, … stays in φ.  Every maximal simple trace ends at w.
+    """
+    p = {"s": True, "t": True, "w": False}
+    g = {
+        "nodes": {v: {"p": b} for v, b in p.items()},
+        "edges": [("s", "t", "e"), ("t", "s", "e"), ("t", "w", "e")],
+    }
+    succ = {v: {y for x, y, _l in g["edges"] if x == v} for v in p}
+    walks = {v for v, b in p.items() if b}  # greatest fixpoint of φ ∧ EX
+    while (kept := {v for v in walks if not succ[v] or succ[v] & walks}) != walks:
+        walks = kept
+    return "s" in walks and not _pp(g, "s", "EXISTS", "GLOBALLY", PHI, REPEAT_0)
+
+
+def _strategy_selects_before_the_mode() -> bool:
+    """EF φ on s → t → u, φ at u only: SHORTEST keeps s → t alone."""
+    g = {
+        "nodes": {"s": {"p": False}, "t": {"p": False}, "u": {"p": True}},
+        "edges": [("s", "t", "e"), ("t", "u", "e")],
+    }
+    case = {"quantifier": "EXISTS", "mode": "EVENTUALLY", "phi": PHI,
+            "pattern": REPEAT_1}  # fmt: skip
+    return ctl.evaluate(g, "s", case) and not ctl.evaluate(
+        g, "s", {**case, "strategy": ("SHORTEST",)}
+    )
+
+
+def _recursion_through_except() -> bool:
+    """P = N EXCEPT P is not stratified, and no set of nodes satisfies it."""
+    rule = (("p", ("?x",)), (("pos", "node", ("?x",)), ("neg", "p", ("?x",))))
+    with pytest.raises(ValueError, match="not stratifiable"):
+        datalog.Program([rule])
+    nodes = {"u", "v"}
+    subsets = [set(c) for k in range(3) for c in combinations(nodes, k)]
+    return all(s != nodes - s for s in subsets)
+
+
+def test_claim_fragment_conditions_are_used() -> None:
+    fails = {
+        "D1": lambda: _creates_a_value(lambda a, b: sum((a, b))),  # Agg SUM(x)
+        "D2": lambda: _creates_a_value(lambda a, b: a * b),  # ArithExpr
+        "D3": _maximal_trace_is_not_a_walk,
+        "D4": _two_hop_body_breaks_walk_reading,
+        "D5": _strategy_selects_before_the_mode,
+        "D6": _recursion_through_except,
+    }
+    assert set(fails) == _hypotheses("D")
+    for condition, witness in fails.items():
+        assert witness(), condition
 
 
 # --------------------------------------------------------------------------
@@ -923,6 +1011,95 @@ def test_claim_question_enumeration() -> None:
         assert not missing and not extra, (name, sorted(map(qvalid.key, missing))[:3],
                                            sorted(map(qvalid.key, extra))[:3])  # fmt: skip
         assert len(emitted) == len(expected), name
+
+
+# --------------------------------------------------------------------------
+# §8.11 QH1–QH6: an unbounded family without each hypothesis
+# --------------------------------------------------------------------------
+
+FAMILY = 6
+"""Members of each family that are compared; the family has one per n ≥ 1."""
+
+
+def _count(schema: dict) -> int:
+    return len(qvalid.Domain(schema).skeletons())
+
+
+def _by_properties() -> list[int]:
+    return [
+        _count(_schema({"A": ("dim", {f"b{i}": "Boolean" for i in range(k)}),
+                        "B": ("dim", {})}, ("A", "e", "B")))
+        for k in range(4)
+    ]  # fmt: skip
+
+
+def _by_operators() -> list[int]:
+    schema, fns = _QVALID_SCHEMAS["additive measure"], qvalid.AGG_FNS
+    with pytest.MonkeyPatch.context() as patch:
+        out = []
+        for k in range(1, len(fns) + 1):
+            patch.setitem(qvalid.MEASURE_FNS, "ADDITIVE", set(fns[:k]))
+            out.append(_count(schema))
+    return out
+
+
+def _by_hops() -> list[tuple]:
+    """Which chains have a path of exactly k hops of one self-edge type."""
+    chains = [
+        {"nodes": {f"v{i}": {} for i in range(n + 1)},
+         "edges": [(f"v{i}", f"v{i + 1}", "e") for i in range(n)]}
+        for n in range(FAMILY + 1)
+    ]  # fmt: skip
+    hop = ("hop", "e", "fwd", True)
+    return [
+        tuple(bool(paths.instances(g, "v0", (hop,) * k)) for g in chains)
+        for k in range(1, FAMILY + 1)
+    ]
+
+
+def _by_depth() -> list[int]:
+    """x, x + x, (x + x) + x, … at x = 1."""
+    values, v = [], 0
+    for _ in range(FAMILY):
+        v += 1
+        values.append(v)
+    return values
+
+
+def _by_constant() -> list[tuple]:
+    """x > c on the values 0 … FAMILY, with c part of the question."""
+    return [
+        tuple(kleene.is_true(kleene.compare(x, ">", c)) for x in range(FAMILY + 1))
+        for c in range(FAMILY)
+    ]
+
+
+def _by_spelling() -> tuple[list[tuple], set[tuple]]:
+    """p, NOT NOT p, …: the texts, and the functions they denote."""
+    texts: list[tuple] = [("atom", "p")]
+    while len(texts) < FAMILY:
+        texts.append(("not", ("not", texts[-1])))
+    return texts, {logic.truth_table(t, ("p",)) for t in texts}
+
+
+def test_claim_question_hypotheses_are_used() -> None:
+    def distinct(family: list) -> bool:
+        return len(family) == len(set(family)) == FAMILY
+
+    def grows(counts: list[int]) -> bool:
+        return all(a < b for a, b in zip(counts, counts[1:]))
+
+    texts, functions = _by_spelling()
+    unbounded = {
+        "QH1": grows(_by_properties()),
+        "QH2": distinct(_by_hops()),
+        "QH3": distinct(_by_depth()),
+        "QH4": grows(_by_operators()),
+        "QH5": distinct(_by_constant()),
+        "QH6": distinct(texts) and len(functions) == 1,
+    }
+    assert set(unbounded) == _hypotheses("QH")
+    assert all(unbounded.values()), unbounded
 
 
 # --------------------------------------------------------------------------

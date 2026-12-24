@@ -3182,6 +3182,7 @@ The algorithm iterates over (a)–(e) in nested loops in a fixed order. It emits
 - *Parameters.* `Π(q)` is not claimed finite: thresholds, `as_of` and damping factors range over infinite or continuous domains (§8.15). Enumeration over parameters requires a declared discretisation (§8.16.6).
 - *Data-dependent equivalence.* Two skeletons that happen to return the same result on the current data are distinct questions. The quotient by such equivalence depends on the instance and is not part of `Q_valid`.
 - *Without QH2 or QH3.* Unbounded path length or expression depth makes the set of skeletons infinite. The bounds are hypotheses, not consequences.
+- *Without another hypothesis.* The set is infinite as well. An infinite signature (QH1) or operator vocabulary (QH4) gives an atom or an aggregate per element. If constants belong to the question (QH5), `x > 1`, `x > 2`, … are all different questions. If identity is the written text (QH6 dropped), so are `p`, `NOT NOT p`, …
 
 **Corollary (Schema determinacy).** `Q_valid(A, B)` and its cardinality are functions of `(G_AB, K_S, Σ|_AB, k)` only. Two instance graphs typed over the same schema graph have the same `Q_valid(A, B)`; inserting or deleting instances changes query results, `GraphStatistics` and recommender scores (§8.12), never the question space. By the projection lemma (§3.4.5), every question in `Q_valid(A, B)` is well-typed for every pair of instances `(a, b)` with `h_N(a) = A`, `h_N(b) = B`.
 
@@ -3319,6 +3320,14 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
 ∎
 
 *Why D4 is needed.* For a body of two or more hops, cutting a cycle out of a walk can break the body's label sequence. Existence of a *simple* path whose labels match `(aa)*` is NP-complete [19], whereas walk existence is in PTIME. `Repeat(body, ·, UNBOUNDED)` with a multi-hop body under SIMPLE or TRAIL is therefore outside `F_D`; under WALK it is rejected by R4 (§3.2).
+
+*Why the other conditions are there.* Without each one, a step of the proof fails:
+- *D1, D2.* An aggregate or an `ArithExpr` can produce a value that is neither in the database nor in the program. A safe program derives no such value [20].
+- *D3.* EG speaks about a whole maximal trace, so cycles cannot be cut from its witness. On `s ⇄ t → w` with φ at `s` and `t` only, the endless walk between `s` and `t` stays in φ, but every maximal simple trace ends at `w`.
+- *D5.* A strategy other than ALL selects instances before the mode reads them, and the rules above read all instances.
+- *D6.* Recursion through EXCEPT, as in `P = N EXCEPT P`, is not stratified, and that equation has no solution.
+
+Only a created value in the result (D1, D2) rules out every `Datalog¬,≤` program. For D3–D6 the witnesses show that this translation does not apply, not that no program exists.
 
 **Theorem 2 (a class of Datalog programs expressible in Q_algebra).** Let a *path-recursive unary program* be a `Datalog¬,≤` program in which:
 - every IDB predicate is unary;
