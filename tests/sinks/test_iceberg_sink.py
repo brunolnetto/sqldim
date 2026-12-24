@@ -1,4 +1,7 @@
-"""Tests for IcebergSink — all external dependencies mocked."""
+"""IcebergSink without a catalog: its set-up, its refusals and what it calls.
+
+What it writes is checked on real storage in ``test_iceberg_storage.py``.
+"""
 
 import sys
 import types
@@ -34,6 +37,7 @@ def _mock_catalog(tables: dict):
             mock_table = MagicMock()
             mock_table.location.return_value = f"/tmp/iceberg/{table_name}"
             if arrow_data is not None:
+                mock_table.schema.return_value.as_arrow.return_value = arrow_data.schema
                 mock_table.scan.return_value.to_arrow.return_value = arrow_data
                 mock_table.scan.return_value.count.return_value = len(arrow_data)
             else:
@@ -89,7 +93,7 @@ def test_table_location_without_base():
 
     sink = IcebergSink("cat", "ns")
     mock_cat = MagicMock()
-    mock_cat.load_table.return_value.location.return_value = "/catalog/loc"
+    mock_cat.load_table.return_value.metadata_location = "/catalog/loc"
     sink._catalog = mock_cat
     loc = sink._table_location("my_table")
     assert loc == "/catalog/loc"
@@ -222,7 +226,7 @@ def test_close_versions_raises_on_missing_pyarrow(iceberg_sink):
     iceberg_sink._catalog = MagicMock()
     con = duckdb.connect()
     con.execute("CREATE OR REPLACE VIEW nk_view AS SELECT 1 AS nk")
-    with patch.dict(sys.modules, {"pyarrow.compute": None}):
+    with patch.dict(sys.modules, {"pyarrow": None}):
         with pytest.raises(ImportError, match="pyarrow"):
             iceberg_sink.close_versions(con, "dim_t", "nk", "nk_view", "2024-01-01")
 
@@ -238,6 +242,7 @@ def test_update_attributes():
             "nk": ["NK1", "NK2"],
             "name": ["Old", "Bob"],
             "score": [10, 20],
+            "is_current": [True, True],
         }
     )
     catalog = _mock_catalog({"dim_t": arrow_data})
@@ -273,6 +278,7 @@ def test_rotate_attributes():
             "nk": ["NK1"],
             "city": ["Boston"],
             "prev_city": pa.array([None], type=pa.string()),
+            "is_current": [True],
         }
     )
     catalog = _mock_catalog({"dim_addr": arrow_data})

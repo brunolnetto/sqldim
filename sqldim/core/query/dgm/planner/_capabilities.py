@@ -422,16 +422,20 @@ SINK_PROFILES: Mapping[SinkTarget, Profile] = MappingProxyType(
         SinkTarget.ICEBERG: Profile(
             "ICEBERG",
             "IcebergSink (PyIceberg append); Rule 8 write plan",
-            "DuckDB 2.0 (documented, §6.2 Iceberg writes)",
+            "PyIceberg 0.12.0 for IcebergSink; DuckDB 2.0 (documented, §6.2) "
+            "for the write plan",
             {
                 Capability.APPEND: Declared(
                     P,
-                    "§6.2: INSERT INTO catalog.schema.table on the attached REST "
-                    "catalog declared with IcebergCatalog; without one Rule 8 "
-                    "rejects the plan; not executed (#265)",
+                    "IcebergSink appends through PyIceberg, matching columns by "
+                    "name. The statement that Rule 8 plans (INSERT INTO "
+                    "catalog.schema.table on the attached REST catalog) is not "
+                    "executed (#265); without an IcebergCatalog it is rejected",
                 ),
                 Capability.SCD2_CLOSE: Declared(
-                    P, "partition overwrite via PyIceberg; not executed (#265)"
+                    P,
+                    "the whole table is read into memory and overwritten in one "
+                    "commit through PyIceberg; refused above max_python_rows",
                 ),
                 Capability.MERGE: Declared(
                     P,

@@ -336,11 +336,8 @@ class TestIcebergSinkSizeGuard:
             pytest.skip("pyarrow not installed")
 
         sink = self._make_sink_with_large_table(row_count=10)
-        con = MagicMock()
-        # Return an empty set of NKs to close (fast-path return 0)
-        import pandas as pd  # type: ignore[import-untyped]
-
-        con.execute.return_value.fetchdf.return_value = pd.DataFrame({"id": []})
+        con = duckdb.connect()
+        con.execute("CREATE VIEW nk_view AS SELECT 1 AS id WHERE FALSE")
         # Should not raise
         result = sink.close_versions(con, "dim_t", "id", "nk_view", "2099-12-31")
         assert result == 0

@@ -114,7 +114,7 @@ Declared support per capability, from the profiles the planner reads. A target w
 | Parquet | `PARQUET` | ParquetSink; Rule 8: COPY TO (FORMAT PARQUET) | supported | partial | partial | yes — temporary directory |
 | MotherDuck | `MOTHERDUCK` | MotherDuckSink; Rule 8: CREATE TABLE AS / INSERT INTO | partial | partial | partial | captured SQL and write plan only; storage **not executed** (needs `MOTHERDUCK_TOKEN`) |
 | Delta | `DELTA` | DeltaLakeSink; Rule 8 write plan | supported | unsupported | unsupported | yes — an empty Delta table created by DuckDB in a temporary directory, appended to through the `delta` extension and read back with `delta_scan` after `DETACH` |
-| Iceberg | `ICEBERG` | IcebergSink (PyIceberg append); Rule 8 write plan | partial | partial | partial | write plan only; storage **not executed**: `IcebergSink` writes through `pyiceberg`, not DuckDB, and needs an Iceberg REST catalog whose warehouse the runner also reaches; no code executes an Iceberg MERGE (see *Reproducing* in `dgm-backend-matrix.md`) |
+| Iceberg | `ICEBERG` | IcebergSink (PyIceberg append); Rule 8 write plan | partial | partial | partial | yes, against an `apache/iceberg-rest-fixture` catalog (`SQLDIM_ICEBERG_URI`): `IcebergSink` writes through `pyiceberg` and the rows are read back with `iceberg_scan`; skipped locally without a catalog. No code executes an Iceberg MERGE (see *Reproducing* in `dgm-backend-matrix.md`) |
 
 ### Theoretical claims
 

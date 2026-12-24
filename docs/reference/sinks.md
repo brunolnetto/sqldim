@@ -50,8 +50,8 @@ Sinks are the write boundary between sqldim's DuckDB execution engine and your s
 
 This table says what each sink implements. What was *executed* against real
 storage is in the generated [backend matrix](dgm-backend-matrix.md): DuckDB,
-PostgreSQL, Parquet and Delta are written and read back in CI. MotherDuck is
-checked only as captured SQL, and Iceberg only as a write plan. A sink never
+PostgreSQL, Parquet, Delta and Iceberg are written and read back in CI.
+MotherDuck is checked only as captured SQL. A sink never
 degrades in silence: an operation it cannot execute exactly raises
 `SinkUnsupported` before anything is written. The
 [capability page](capabilities.md) gives the declared support per sink.
@@ -188,7 +188,9 @@ A file without the partition columns takes their values from its `key=value` dir
 
 ### IcebergSink
 
-Apache Iceberg via PyIceberg for catalog management + DuckDB's `iceberg_scan()` for reads. Writes go through PyIceberg's `Table.append()` (Arrow-backed) to keep the Iceberg commit chain consistent.
+Apache Iceberg via PyIceberg for writes and DuckDB's `iceberg_scan()` for reads. `write()` appends to a table that already exists in the catalog. Columns are matched by name and take the table's types: a column that the table lacks raises `SchemaError`, one that the rows lack is `NULL`.
+
+`current_state_sql()` names the metadata file that the catalog points to, so it reads one committed snapshot. Ask for it again after a write.
 
 ```python
 from sqldim.sinks import IcebergSink
@@ -206,12 +208,12 @@ with IcebergSink(
 | `catalog_name` | `str` | required | PyIceberg catalog name |
 | `namespace` | `str` | required | Iceberg namespace (database) |
 | `catalog_config` | `dict` | `{}` | Catalog properties (URI, S3 creds, etc.) |
-| `table_location_base` | `str` | `None` | Base URI for table warehouse locations |
+| `table_location_base` | `str` | `None` | Read `<base>/<table>` instead of the catalog's metadata file. DuckDB accepts it only when the directory holds a `version-hint.text`, which a REST catalog does not write |
 | `max_python_rows` | `int` | `500,000` | Safety limit for mutation operations |
 
 **Strengths**: Full ACID transactions via Iceberg, time-travel queries, compatible with Spark/Trino/Flink.
 
-**Limitations**: Mutation operations (`close_versions`, `update_attributes`, `rotate_attributes`, `update_milestones`) use a **read-modify-write pattern** — the full table is loaded into Arrow, modified in Python, and overwritten. This is gated by `max_python_rows` (raises `MemoryError` if exceeded). No `write_named`, `prefetch_hashes`, or `upsert`.
+**Limitations**: Mutation operations (`close_versions`, `update_attributes`, `rotate_attributes`, `update_milestones`) use a **read-modify-write pattern** — the full table is loaded into Arrow, changed by DuckDB, and overwritten in one commit. This is gated by `max_python_rows` (raises `MemoryError` if exceeded). If another writer commits in between, the change fails and nothing is lost. An update that gives one key different values raises `SinkUnsupported`. Like the other sinks, `close_versions`, `update_attributes` and `rotate_attributes` change only the current versions. No `write_named`, `prefetch_hashes`, or `upsert`.
 
 **Dependencies**: `pip install "pyiceberg[hive,s3]" pyarrow`
 

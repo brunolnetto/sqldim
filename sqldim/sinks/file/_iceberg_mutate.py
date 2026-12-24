@@ -1,23 +1,168 @@
-"""IcebergSink rotation and milestone helper methods.
+"""How IcebergSink changes rows that are already written.
 
-Extracted from iceberg.py to keep file sizes manageable.
-These methods are mixed into :class:`IcebergSink` via inheritance.
+Iceberg files are immutable, so every change is a read-modify-write: the table
+is read with PyIceberg, the new rows are computed by DuckDB, and
+``Table.overwrite`` commits them.  PyIceberg checks the commit against the
+snapshot that was read: when another writer changed the table meanwhile it
+raises, and what the other writer committed stays.  The methods are mixed into
+:class:`~sqldim.sinks.file.iceberg.IcebergSink`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 import duckdb
 
+from sqldim.exceptions import SchemaError
+from sqldim.sinks._errors import SinkUnsupported
+
+#: The rows of the update that a stored row matches carry this column.
+_HIT = "sqldim_hit"
+
+
+def _require_pyarrow() -> None:
+    try:
+        import pyarrow  # type: ignore[import-not-found]  # noqa: F401
+    except ImportError as exc:
+        raise ImportError(
+            "IcebergSink requires pyarrow. Install it with: pip install pyarrow"
+        ) from exc
+
+
+@contextmanager
+def _registered(con: duckdb.DuckDBPyConnection, rows: Any) -> Generator[str]:
+    """An Arrow table readable from *con* under a name of its own."""
+    name = f"sqldim_ice_{uuid4().hex}"
+    con.register(name, rows)
+    try:
+        yield name
+    finally:
+        con.unregister(name)
+
+
+def _count(con: duckdb.DuckDBPyConnection, sql: str) -> int:
+    # fetchall: a result that is not read to its end blocks con.unregister()
+    return int(con.execute(sql).fetchall()[0][0])
+
+
+def shaped(con: duckdb.DuckDBPyConnection, iceberg_table: Any, query: str) -> Any:
+    """The rows of *query* with the columns and types of the Iceberg table.
+
+    Columns are matched by name, as ``INSERT INTO … BY NAME`` does: one that
+    the table lacks raises :class:`SchemaError`, one that the rows lack is NULL.
+    """
+    schema = iceberg_table.schema().as_arrow()
+    found = [str(r[0]) for r in con.execute(f"DESCRIBE {query}").fetchall()]
+    known = {n.lower() for n in schema.names}
+    if extra := [c for c in found if c.lower() not in known]:
+        raise SchemaError(f"the Iceberg table has no columns {extra}")
+    with _registered(con, schema.empty_table()) as empty:
+        stage = f"{empty}_stage"
+        con.execute(f"CREATE TEMP TABLE {stage} AS SELECT * FROM {empty}")
+        try:
+            con.execute(f"INSERT INTO {stage} BY NAME {query}")
+            rows: Any = con.execute(f"SELECT * FROM {stage}").to_arrow_table()
+        finally:
+            con.execute(f"DROP TABLE {stage}")
+    return rows.cast(schema)
+
 
 class _IcebergMutateMixin:
-    """Column-rotation and milestone update helpers for IcebergSink."""
+    """The four operations that change stored rows."""
 
     if TYPE_CHECKING:
-        _catalog: Any
-        _namespace: Any
+        _load_table: Any
         _check_table_row_count: Any
+
+    def _change(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        table_name: str,
+        keys: str | Sequence[str],
+        incoming: str,
+        columns: dict[str, str],
+        *,
+        current_only: bool,
+    ) -> int:
+        """Rewrite the stored rows ``t`` that match a row ``u`` of *incoming*.
+
+        *columns* gives the new value of each changed column, in SQL over ``t``
+        and ``u``.  Every other row is kept as it was.  Returns the rows
+        changed; without any, nothing is committed.
+        """
+        _require_pyarrow()
+        iceberg_table = self._load_table(table_name)
+        self._check_table_row_count(iceberg_table, table_name)
+        keys = [keys] if isinstance(keys, str) else keys
+        on = " AND ".join(f"t.{k} = u.{k}" for k in keys)
+        on += " AND t.is_current = TRUE" if current_only else ""
+        with _registered(con, iceberg_table.scan().to_arrow()) as old:
+            joined = (
+                f"{old} t LEFT JOIN (SELECT DISTINCT *, TRUE AS {_HIT} "
+                f"FROM ({incoming})) u ON {on}"
+            )
+            changed = _count(con, f"SELECT count(*) FROM {joined} WHERE u.{_HIT}")
+            if not changed:
+                return 0
+            exprs = ", ".join(
+                f"CASE WHEN u.{_HIT} THEN {new} ELSE t.{c} END AS {c}"
+                for c, new in columns.items()
+            )
+            rows = shaped(
+                con, iceberg_table, f"SELECT t.* REPLACE ({exprs}) FROM {joined}"
+            )
+            if len(rows) != _count(con, f"SELECT count(*) FROM {old}"):
+                raise SinkUnsupported(
+                    f"{table_name}: the update gives one key different values in "
+                    "several rows. Nothing was written"
+                )
+        iceberg_table.overwrite(rows)
+        return changed
+
+    def close_versions(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        table_name: str,
+        nk_col: str | list[str],
+        nk_view: str,
+        valid_to: str,
+    ) -> int:
+        """Close the current version of each key in *nk_view*; returns rows closed.
+
+        Supports both single-column and composite natural keys.
+        """
+        keys = nk_col if isinstance(nk_col, str) else ", ".join(nk_col)
+        literal = "'" + str(valid_to).replace("'", "''") + "'"
+        return self._change(
+            con,
+            table_name,
+            nk_col,
+            f"SELECT {keys} FROM {nk_view}",
+            {"is_current": "FALSE", "valid_to": literal},
+            current_only=True,
+        )
+
+    def update_attributes(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        table_name: str,
+        nk_col: str,
+        updates_view: str,
+        update_cols: list[str],
+    ) -> int:
+        """Overwrite *update_cols* on the current rows matched in *updates_view*."""
+        return self._change(
+            con,
+            table_name,
+            nk_col,
+            f"SELECT {nk_col}, {', '.join(update_cols)} FROM {updates_view}",
+            {c: f"u.{c}" for c in update_cols},
+            current_only=True,
+        )
 
     def rotate_attributes(
         self,
@@ -27,84 +172,18 @@ class _IcebergMutateMixin:
         rotations_view: str,
         column_pairs: list[tuple[str, str]],
     ) -> int:
-        """Rotate SCD3 current/previous column pairs via Iceberg overwrite."""
-        try:
-            import pyarrow as pa  # type: ignore[import-not-found]
-
-            # pyarrow creates its compute functions at import, so ty does not see them.
-            import pyarrow.compute as pc  # type: ignore[import-not-found]
-        except ImportError as exc:
-            raise ImportError("IcebergSink requires pyarrow") from exc
-
-        iceberg_table = self._catalog.load_table(f"{self._namespace}.{table_name}")
-        self._check_table_row_count(iceberg_table, table_name)
-        existing = iceberg_table.scan().to_arrow()
-
-        curr_cols = [curr for curr, _ in column_pairs]
-        rotations_df = con.execute(
-            f"SELECT {nk_col}, {', '.join(curr_cols)} FROM {rotations_view}"
-        ).fetchdf()
-        rot_map = {
-            row[nk_col]: {c: row[c] for c in curr_cols}
-            for _, row in rotations_df.iterrows()
-        }
-        nk_list = list(rot_map.keys())
-        mask = pc.is_in(existing[nk_col], value_set=pa.array(nk_list))  # ty: ignore[missing-attribute]
-        to_rot = existing.filter(mask)
-        unchanged = existing.filter(pc.invert(mask))  # ty: ignore[missing-attribute]
-
-        updated_cols = self._build_rotation_cols(to_rot, nk_col, column_pairs, rot_map)
-        new_table = pa.concat_tables([unchanged, pa.table(updated_cols)])
-        iceberg_table.overwrite(new_table)
-        return len(to_rot)
-
-    @staticmethod
-    def _rotation_col_value(col: str, nk_list: list, to_rot, rot_map: dict) -> list:
-        """Return a PyArrow array with the rotated values for a single column.
-
-        For each row keyed by *nk_list*, the new value comes from *rot_map* if
-        present; otherwise the existing value from *to_rot* is preserved.
-        """
-        import pyarrow as pa  # type: ignore[import-not-found]
-
-        return pa.array(
-            [
-                rot_map.get(nk, {}).get(col, to_rot.column(col)[i].as_py())
-                for i, nk in enumerate(nk_list)
-            ]
+        """Rotate SCD3 current → previous columns on the current rows matched."""
+        columns = {prev: f"t.{curr}" for curr, prev in column_pairs}
+        columns |= {curr: f"u.{curr}" for curr, _ in column_pairs}
+        currents = ", ".join(curr for curr, _ in column_pairs)
+        return self._change(
+            con,
+            table_name,
+            nk_col,
+            f"SELECT {nk_col}, {currents} FROM {rotations_view}",
+            columns,
+            current_only=True,
         )
-
-    @staticmethod
-    def _rotation_name_maps(column_pairs: list[tuple[str, str]]) -> tuple[set, dict]:
-        """Derive lookup structures from *column_pairs* for SCD3 rotation.
-
-        Returns a set of current column names and a dict mapping each previous
-        column name to its corresponding current column name.
-        """
-        curr_names = {curr for curr, _ in column_pairs}
-        prev_names = {prev: curr for curr, prev in column_pairs}
-        return curr_names, prev_names
-
-    def _build_rotation_cols(
-        self, to_rot, nk_col: str, column_pairs: list[tuple[str, str]], rot_map: dict
-    ) -> dict:
-        """Build a column dict that applies SCD3 rotations to *to_rot*.
-
-        Previous columns receive the old value of their paired current column;
-        current columns receive the fresh value from *rot_map*; all other
-        columns are passed through unchanged.
-        """
-        curr_names, prev_names = self._rotation_name_maps(column_pairs)
-        nk_list = to_rot.column(nk_col).to_pylist()
-        updated: dict = {}
-        for col in to_rot.schema.names:
-            if col in prev_names:
-                updated[col] = to_rot.column(prev_names[col])
-            elif col in curr_names:
-                updated[col] = self._rotation_col_value(col, nk_list, to_rot, rot_map)
-            else:
-                updated[col] = to_rot.column(col)
-        return updated
 
     def update_milestones(
         self,
@@ -114,68 +193,12 @@ class _IcebergMutateMixin:
         updates_view: str,
         milestone_cols: list[str],
     ) -> int:
-        """Fill NULL milestone timestamps for accumulating snapshots."""
-        try:
-            import pyarrow as pa  # type: ignore[import-not-found]
-
-            # pyarrow creates its compute functions at import, so ty does not see them.
-            import pyarrow.compute as pc  # type: ignore[import-not-found]
-        except ImportError as exc:
-            raise ImportError("IcebergSink requires pyarrow") from exc
-
-        iceberg_table = self._catalog.load_table(f"{self._namespace}.{table_name}")
-        self._check_table_row_count(iceberg_table, table_name)
-        existing = iceberg_table.scan().to_arrow()
-
-        updates_df = con.execute(
-            f"SELECT {match_col}, {', '.join(milestone_cols)} FROM {updates_view}"
-        ).fetchdf()
-        upd_map = {
-            row[match_col]: {c: row[c] for c in milestone_cols}
-            for _, row in updates_df.iterrows()
-        }
-        match_list = list(upd_map.keys())
-        mask = pc.is_in(existing[match_col], value_set=pa.array(match_list))  # ty: ignore[missing-attribute]
-        to_upd = existing.filter(mask)
-        unchanged = existing.filter(pc.invert(mask))  # ty: ignore[missing-attribute]
-
-        updated_cols = self._build_milestone_cols(
-            to_upd, match_col, milestone_cols, upd_map
-        )
-        new_table = pa.concat_tables([unchanged, pa.table(updated_cols)])
-        iceberg_table.overwrite(new_table)
-        return len(to_upd)
-
-    def _build_milestone_cols(
-        self, to_upd, match_col: str, milestone_cols: list[str], upd_map: dict
-    ) -> dict:
-        """Build a column dict patching NULL milestone values in *to_upd*.
-
-        For each row keyed by *match_col*, milestone columns receive the new
-        value from *upd_map* only when the existing value is ``None``; already-
-        stamped columns and non-milestone columns are passed through intact.
-        """
-        import pyarrow as pa  # type: ignore[import-not-found]
-
-        mk_list = to_upd.column(match_col).to_pylist()
-        updated: dict = {}
-        for col in to_upd.schema.names:
-            if col in milestone_cols:
-                updated[col] = pa.array(
-                    [
-                        self._milestone_val(
-                            to_upd.column(col)[i].as_py(), upd_map.get(mk, {}).get(col)
-                        )
-                        for i, mk in enumerate(mk_list)
-                    ]
-                )
-            else:
-                updated[col] = to_upd.column(col)
-        return updated
-
-    @staticmethod
-    def _milestone_val(existing_val, new_val):
-        """Return *new_val* only when *existing_val* is None, else keep *existing_val*."""
-        return (
-            new_val if (existing_val is None and new_val is not None) else existing_val
+        """Fill the milestones that are still NULL on the rows matched."""
+        return self._change(
+            con,
+            table_name,
+            match_col,
+            f"SELECT {match_col}, {', '.join(milestone_cols)} FROM {updates_view}",
+            {c: f"COALESCE(t.{c}, u.{c})" for c in milestone_cols},
+            current_only=False,
         )
