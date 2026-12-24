@@ -14,12 +14,14 @@ the supervisor — can report the failure without parsing a message:
 ``NOT_CONFIGURED``  a dependency the host must supply is missing (no default)
 ``NOT_EXECUTABLE``  a decision or mode that does not execute a plan
 ``SUBMISSION``      an ASYNC submission that was not accepted
-``NO_CANDIDATES``   a candidate request with nothing to offer
+``NO_CANDIDATES``   a candidate request with nothing to offer; ``cause`` says why
 ``NO_RESULT``       a job that has no result (``NoJobResult``, in ``_jobs``)
 ==================  ==========================================================
 """
 
 from __future__ import annotations
+
+from enum import Enum
 
 from sqldim.core.query.dgm.nl.supervisor._auth import NOT_AUTHORIZED_OR_NOT_FOUND
 from sqldim.exceptions import SemanticError
@@ -35,6 +37,7 @@ __all__ = [
     "NotExecutable",
     "SubmissionFailed",
     "NoCandidates",
+    "Refusal",
 ]
 
 
@@ -86,5 +89,25 @@ class SubmissionFailed(RuntimeAPIError):
     code = "SUBMISSION"
 
 
+class Refusal(str, Enum):
+    """Why a question has no candidate: the outcomes of the interpretation
+    contract (``docs/reference/nl-interpretation-contract.md``)."""
+
+    UNINTERPRETABLE = "UNINTERPRETABLE"  # a word has no counterpart in the model
+    REJECTED = "REJECTED"  # every reading breaks a rule
+    UNDERSPECIFIED = "UNDERSPECIFIED"  # a reading lacks something not stated
+    UNSUPPORTED = "UNSUPPORTED"  # valid, and this build cannot run it
+
+
 class NoCandidates(RuntimeAPIError):
+    """Nothing to offer.  ``cause`` is ``None`` when it is none of
+    :class:`Refusal`, and ``rule`` names the broken rule when it is known."""
+
     code = "NO_CANDIDATES"
+
+    def __init__(
+        self, message: str, cause: Refusal | None = None, rule: str | None = None
+    ) -> None:
+        super().__init__(message)
+        self.cause = cause
+        self.rule = rule

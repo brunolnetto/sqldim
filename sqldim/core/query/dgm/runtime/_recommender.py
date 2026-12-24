@@ -55,6 +55,7 @@ from sqldim.core.query.dgm.runtime._dag import CostModel, PlanRefLike, QueryDAG
 from sqldim.core.query.dgm.runtime._errors import (
     InvalidRuntimeArgument,
     NoCandidates,
+    Refusal,
     NotConfigured,
     UnsupportedOperation,
 )
@@ -301,7 +302,8 @@ def _grounding(
     unresolved = list(_field(entity, "unresolved"))
     if unresolved:
         raise NoCandidates(
-            f"terms {unresolved} are unresolved; they are asked back, not guessed"
+            f"terms {unresolved} are unresolved; they are asked back, not guessed",
+            Refusal.UNINTERPRETABLE,
         )
     resolved = tuple(
         (str(_field(r, "alias")), str(_field(r, "prop")))
@@ -460,7 +462,10 @@ class RuntimeRecommender:
             )
         g = _grounding(entity_result, temporal_result, compositional, use_defaults)
         if not g.aliases:
-            raise NoCandidates("nothing was resolved; there is no question to propose")
+            raise NoCandidates(
+                "nothing was resolved; there is no question to propose",
+                Refusal.UNINTERPRETABLE,
+            )
         proposed = self._space.questions(g)
         ranked = self._ranked(proposed)
         items = ranked[page * k : (page + 1) * k]

@@ -169,7 +169,8 @@ say so. `unused_words` lists the words that changed nothing.
 | an accepted `ASYNC` job | `SUCCEEDED` with `job` and no `rows` |
 | gate `REJECT` | `REJECTED`, `BUDGET_REJECTED` |
 | gate `CLARIFY` | `REJECTED`, `NEEDS_CLARIFICATION`, with the options in `context` |
-| no question that fits the utterance | `INVALID_ARGUMENTS`, with `unresolved` in `context` |
+| no question that fits the utterance | `INVALID_ARGUMENTS`, with `unresolved`, `cause` and `rule` in `context` |
+| a valid question that this build cannot run | `UNSUPPORTED` |
 | the call cancelled, or its time over | `CANCELLED` or `TIMEOUT`; the query is interrupted |
 | an agent that timed out or could not be reached | `TIMEOUT` or `TOOL_FAILURE`, both retryable |
 

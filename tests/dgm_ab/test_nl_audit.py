@@ -513,6 +513,8 @@ class TestWords:
         result = answer("total unit price by region", PRICE_SUMMED)
         assert result.error is not None and result.data is None
         assert "NON_ADDITIVE" in result.error.message
+        assert result.error.context["cause"] == "REJECTED"
+        assert result.error.context["rule"] == "AD3"
 
     async def test_the_user_is_told_that_a_reading_was_invalid(self) -> None:
         with session(Script(entity=PRICE_SUMMED)) as s:
@@ -541,24 +543,34 @@ HISTORY = model(VERSIONED, SCDType("Customer", SCDKind.SCD2))
 
 class TestQuestionsBack:
     @pytest.mark.parametrize(
-        ("reading", "declared", "why"),
+        ("reading", "declared", "cause", "rule", "why"),
         [
-            (entity(unresolved=["churn"]), None, "unresolved"),
-            (entity(customers="t_customer"), None, "at least two anchors"),
-            (TWO_VALUES, None, "two values"),
-            (BY_REGION, BRONZE, "Σ"),
-            (BY_REGION, HISTORY, "versioned"),
+            (entity(unresolved=["churn"]), None, "UNINTERPRETABLE", None, "unresolved"),
+            (entity(customers="t_customer"), None, "UNSUPPORTED", None, "two anchors"),
+            (TWO_VALUES, None, "UNSUPPORTED", None, "two values"),
+            (BY_REGION, BRONZE, "REJECTED", "MedallionLayer", "BRONZE"),
+            (BY_REGION, HISTORY, "UNSUPPORTED", None, "versioned"),
         ],
         ids=["no-reading", "one-type", "two-values", "breaks-a-rule", "unsupported"],
     )
-    def test_five_different_causes_have_one_code(
-        self, reading: dict[str, Any], declared: DGMModel | None, why: str
+    def test_the_cause_of_a_refusal_is_stated(
+        self,
+        reading: dict[str, Any],
+        declared: DGMModel | None,
+        cause: str,
+        rule: str | None,
+        why: str,
     ) -> None:
+        """One code, and a cause that tells the five apart."""
         result = answer("customers of North or South, churn", reading, Shop(declared))
         assert result.error is not None
-        assert result.error.kind is ToolErrorKind.INVALID_ARGUMENTS
-        assert result.error.context["code"] == "NO_CANDIDATES"
-        assert why in result.error.message  # only the text tells them apart
+        context = result.error.context
+        assert context["code"] == "NO_CANDIDATES"
+        assert (context["cause"], context["rule"]) == (cause, rule)
+        assert why in result.error.message
+        unsupported = result.error.kind is ToolErrorKind.UNSUPPORTED
+        assert unsupported == (cause == "UNSUPPORTED")
+        assert unsupported or result.error.kind is ToolErrorKind.INVALID_ARGUMENTS
 
     async def test_an_unresolved_term_ends_the_turn(self) -> None:
         """Nothing waits for the term; the next question starts from nothing."""

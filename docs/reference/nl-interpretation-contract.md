@@ -183,7 +183,7 @@ uses it. The gaps G1 to G8 are those of the audit.
 | `parameters` | `QueryCandidate.point` | reuse |  |
 | `missing` | `Neighbour.needs` | implementation gap | the type exists for a move; a question needs the same field (G7) |
 | `assumed` | `QueryCandidate.assumed`, `NLTurnResult.unstated_values` | reuse |  |
-| `violates` | `NoCandidates` | contract gap | a cause and the rule, as data and not as text (G5) |
+| `violates` | `TurnError.cause`, `TurnError.rule` | reuse |  |
 | the other readings | `OtherReadings.descriptions`, `OtherReadings.total`, `OtherReadings.complete` | reuse |  |
 | the order | `CandidateRankingResult.order` | reuse |  |
 | the user's choice | `Selection.candidate_id` | reuse |  |
@@ -196,16 +196,17 @@ uses it. The gaps G1 to G8 are those of the audit.
 
 | Outcome | Today |
 |---|---|
-| `uninterpretable` | `NO_CANDIDATES`, with the words that the language model listed |
-| `rejected` | `NO_CANDIDATES`; the message names the rule when a function is stated (G5) |
-| `unsupported` | `UNSUPPORTED` for time and composition, `NO_CANDIDATES` for the rest (G5) |
-| `underspecified`, `ambiguous` | no outcome. Without a user the first reading runs (G1b) |
+| `uninterpretable` | cause `UNINTERPRETABLE`, with the words that the language model listed |
+| `rejected` | cause `REJECTED`, with the rule when the code can name it |
+| `unsupported` | cause `UNSUPPORTED` |
+| `underspecified` | cause `UNDERSPECIFIED`, only when two roles of one type are not told apart (G7) |
+| `ambiguous` | no outcome. Without a user the first reading runs (G1b) |
 | `inconclusive` | a typed error: `TIMEOUT` or `TOOL_FAILURE` |
 
 ### New types
 
-The contract needs three additions. Nothing else is justified. The first exists
-now as `FunctionMention`:
+The contract needs three additions. Nothing else is justified. The first and the
+second exist now, as `FunctionMention` and `Refusal`:
 
 | Addition | Why the types before it were not enough |
 |---|---|
@@ -220,7 +221,7 @@ A type for “reading” is not needed: `QueryCandidate` gains the fields that i
 1. **G2 and G3**, done: the function, the words that nothing used, and the refusal
    of an invalid function. Before this, every question about a measure had about
    four readings.
-2. **G5**: the cause of a refusal, as data.
+2. **G5**, done: the cause of a refusal, as data.
 3. **G1b**: the comparison, and the question back.
 4. **G7**: the answer to a question back continues the same question.
 

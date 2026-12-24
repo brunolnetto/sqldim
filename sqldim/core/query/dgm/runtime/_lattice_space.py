@@ -56,6 +56,7 @@ from sqldim.core.query.dgm.planner._ir import (
 from sqldim.core.query.dgm.runtime._errors import (
     InvalidRuntimeArgument,
     NoCandidates,
+    Refusal,
     UnknownIdentifier,
     UnsupportedOperation,
 )
@@ -160,7 +161,8 @@ class LatticeQuestionSpace:
             if slots.setdefault((ref, OPS[v.op]), value) != value:
                 raise NoCandidates(
                     f"two values for {ref[0]}.{v.prop} {v.op}: a question has one "
-                    "slot per property and operator, and no 'one of' condition"
+                    "slot per property and operator, and no 'one of' condition",
+                    Refusal.UNSUPPORTED,
                 )
         return slots
 
@@ -187,7 +189,9 @@ class LatticeQuestionSpace:
         if len(set(types)) != len(types):
             raise NoCandidates(
                 f"two aliases stand for one node type ({', '.join(sorted(types))}); "
-                "which role each one plays was not stated (AS2)"
+                "which role each one plays was not stated (AS2)",
+                Refusal.UNDERSPECIFIED,
+                "AS2",
             )
         slots = self._slots(g)
         stated = self._stated(g)
@@ -207,7 +211,7 @@ class LatticeQuestionSpace:
         try:
             return self._lattice.space(types)
         except InvalidAnchors as exc:
-            raise NoCandidates(f"no question over {', '.join(types)}: {exc}") from exc
+            raise _no_anchor_set(types, exc.problems) from exc
         except (LatticeUnsupported, AnnotationNotDeclared) as exc:
             raise UnsupportedOperation(str(exc)) from exc
 
@@ -221,7 +225,7 @@ class LatticeQuestionSpace:
         space = self._space(req.types)
         _refuse_functions(space, req)
         shaped: list[tuple[int, int, ProposedQuestion]] = []
-        reasons: list[str] = []
+        refused: list[UnsupportedConstruct | NoCandidates] = []
         routes, every = _simple_joins(space)
         for i, join in enumerate(routes):
             ctx = join_ctx(space, join)
@@ -229,10 +233,9 @@ class LatticeQuestionSpace:
                 for shape, q in enumerate(self._over(ctx, req)):
                     shaped.append((shape, i, q))
             except (UnsupportedConstruct, NoCandidates) as exc:
-                reasons.append(str(exc))
+                refused.append(exc)
         if not shaped:
-            why = "; ".join(dict.fromkeys(reasons)) or "the anchors have no simple path"
-            raise NoCandidates(f"no question over {', '.join(req.types)}: {why}")
+            raise _no_question(req.types, refused)
         ordered = sorted(shaped, key=lambda item: item[:2])
         return Listing(
             (replace(q, rank=rank) for rank, (_, _, q) in enumerate(ordered)),
@@ -253,8 +256,11 @@ class LatticeQuestionSpace:
             sk = Skeleton(
                 ctx.space.anchor_names, ctx.join, where, (keys, aggs, TRUE_FILTER)
             )
+            _refuse_keys(ctx, keys)
             if not self._lattice.contains(sk):
-                raise NoCandidates("Σ or the typing rules reject the question")
+                raise NoCandidates(
+                    "Σ or the typing rules reject the question", Refusal.REJECTED
+                )
             assumed = [_aggregate(ctx, a) for a in aggs if a[2] in choice.summed]
             yield replace(_proposal(ctx, sk, bindings), assumed=tuple(assumed))
 
@@ -485,6 +491,44 @@ def _measure_fns(ctx: JoinCtx, ref: Term) -> list[str]:
     return [fn for fn in _MEASURE_FNS if ctx.agg_ok(("agg", fn, ref))]
 
 
+def _no_anchor_set(types: Sequence[str], problems: Sequence[str]) -> NoCandidates:
+    """An unconnected set or an unstated role breaks AS1 or AS2.  One type
+    alone and more than MAX_ANCHORS (AS3) are limits of this space."""
+    text = f"no question over {', '.join(types)}: {'; '.join(problems)}"
+    for p in problems:
+        if (rule := p.partition(":")[0]) in ("AS1", "AS2"):
+            return NoCandidates(text, Refusal.REJECTED, rule)
+    return NoCandidates(text, Refusal.UNSUPPORTED)
+
+
+def _no_question(
+    types: Sequence[str], refused: Sequence[UnsupportedConstruct | NoCandidates]
+) -> NoCandidates:
+    """Why no Join has a question: rejected only if each one breaks a rule."""
+    why = "; ".join(dict.fromkeys(map(str, refused)))
+    text = f"no question over {', '.join(types)}: "
+    text += why or "the anchors have no simple path"
+    broken = [e for e in refused if getattr(e, "cause", None) is Refusal.REJECTED]
+    if not broken or len(broken) < len(refused):
+        return NoCandidates(text, Refusal.UNSUPPORTED)
+    return NoCandidates(text, Refusal.REJECTED, getattr(broken[0], "rule", None))
+
+
+def _refuse_keys(ctx: JoinCtx, keys: Iterable[Term]) -> None:
+    for key in keys:
+        if not ctx.key_ok(key):
+            bronze = ctx.space.bronze(ctx.alias_type[key[1]])
+            rule = "MedallionLayer" if bronze else "DA2"
+            why = (
+                "its type is BRONZE" if bronze else "it is not conformed for the facts"
+            )
+            raise NoCandidates(
+                f"{_phrase(ctx, key)} is no GroupBy key: {why} ({rule})",
+                Refusal.REJECTED,
+                rule,
+            )
+
+
 def _refuse_functions(space: Space, req: _Request) -> None:
     for (type_, prop), fns in req.stated.items():
         for fn in fns:
@@ -500,7 +544,9 @@ def _summed(ctx: JoinCtx, refs: Iterable[Term]) -> frozenset[Term]:
 def _require_valid(ctx: JoinCtx, aggs: Iterable[Term]) -> None:
     for term in aggs:
         if not ctx.agg_ok(term):
-            raise NoCandidates(f"the {_aggregate(ctx, term)} is not valid here")
+            raise NoCandidates(
+                f"the {_aggregate(ctx, term)} is not valid here", Refusal.REJECTED
+            )
 
 
 def _choice(ctx: JoinCtx, req: _Request, free: Sequence[Term]) -> _Choice:

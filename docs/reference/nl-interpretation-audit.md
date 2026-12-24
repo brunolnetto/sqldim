@@ -15,7 +15,7 @@ The words *reading*, *admissible*, *sufficient*, *material* and the outcomes
 
 ## Closed since
 
-The diagnosis below is kept as it was written. Six gaps were closed after it
+The diagnosis below is kept as it was written. Seven gaps were closed after it
 (#216), so the text of those findings no longer describes the code. The tests
 they name now show the new behaviour.
 
@@ -25,10 +25,11 @@ they name now show the new behaviour.
 | **G2** | The entity agent quotes the words of a function, and code checks them: “average” gives an average or no answer. Without a user, an additive measure with no stated function is summed, and `assumed` says so. The words that changed nothing are listed in `unused_words`, and shown to a user with the options. |
 | **G3** | A function that the measure does not admit is refused with its rule. No other function answers in its place. |
 | **G4** | A filter value that the user did not write is listed in `unstated_values`. The reply names it, and shows the text that was asked. The query still runs. |
+| **G5** | A refusal has a `cause` (`UNINTERPRETABLE`, `REJECTED`, `UNDERSPECIFIED`, `UNSUPPORTED`) and the `rule` when it is known. The code is still `NO_CANDIDATES`. |
 | **G6** | The options of a clarification are shown to the planner, and to the user unless the question is answered. |
 | **G8** | When routes were left out, the last page and `dgm_query` say that others may exist. |
 
-G1b, G5 and G7 are open. The
+G1b and G7 are open. The
 [interpretation contract](nl-interpretation-contract.md) says what each must do.
 
 ## Decision
@@ -255,7 +256,7 @@ question. So rewriting cannot simply be forbidden.
 `NO_CANDIDATES` covers a term with no meaning, a question about one node type,
 two values for one property, a question that breaks a rule of Σ, and one that
 the runtime cannot lower. `dgm_query` reports all five as `INVALID_ARGUMENTS`
-(`TestQuestionsBack::test_five_different_causes_have_one_code`). The protocol
+(`TestQuestionsBack::test_the_cause_of_a_refusal_is_stated`). The protocol
 separates them as `uninterpretable`, `rejected` and `unsupported`. Only the text
 of the message tells them apart. No code can say `ambiguous` or
 `underspecified`
@@ -346,7 +347,7 @@ The audit also looked for failures it did not find.
 | Defaults are authorised and disclosed | budget substitutions only; “no filter” is stated | `TestWords::test_the_default_budget_allows_no_substitution` | partial: no defaults for a parameter |
 | Numbers that are missing are filled in | the demo's keyword rules | `TestDemo::test_missing_numbers_are_filled_in_silence` | demo-only, and not wanted |
 | `rejected` names the rule | the message text, if no other reading is left | `TestWords::test_an_invalid_reading_is_refused` | partial |
-| `unsupported` is stated | code `UNSUPPORTED` for time and composition; `NO_CANDIDATES` for the rest | `TestQuestionsBack::test_five_different_causes_have_one_code` | partial |
+| `unsupported` is stated | code `UNSUPPORTED` for time and composition; `NO_CANDIDATES` for the rest | `TestQuestionsBack::test_the_cause_of_a_refusal_is_stated` | partial |
 | `ambiguous`, `underspecified` | no outcome | `tests/dgm_ab/test_runtime_probes.py::TestOutsideSupport::test_a_turn_cannot_end_as_ambiguous_or_underspecified` | absent |
 | `uninterpretable` names the terms | `EntityResolutionResult.unresolved` | `TestGrounding::test_one_unresolved_term_stops_the_question` | partial: only if the agent lists them |
 | Clarification of cost | `nl/pipeline/_nodes.py:clarification` | `tests/query/test_nl_pipeline.py::TestDelivery::test_clarify_offers_refinements_and_gates_the_choice` | reusable; not offered by the local host |

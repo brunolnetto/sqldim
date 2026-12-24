@@ -57,6 +57,7 @@ from sqldim.core.query.dgm.runtime import (
     InvalidValue,
     LatticeQuestionSpace,
     NoCandidates,
+    Refusal,
     SchemaVocabulary,
     UnknownIdentifier,
     UnsupportedOperation,
@@ -328,6 +329,10 @@ class TestQuestions:
         assert space().refinements(decode_spec(q.spec).ir) == []
 
 
+def _why(refused: Any) -> tuple[Any, Any]:
+    return refused.value.cause, refused.value.rule
+
+
 class TestRefusals:
     @pytest.mark.parametrize(
         ("g", "error", "why"),
@@ -365,12 +370,19 @@ class TestRefusals:
             space().questions(g)
 
     def test_one_type_under_two_aliases_needs_roles(self) -> None:
-        with pytest.raises(NoCandidates, match="AS2"):
+        with pytest.raises(NoCandidates, match="AS2") as refused:
             space(b="Customer").questions(grounding(nodes="cbo"))
+        assert _why(refused) == (Refusal.UNDERSPECIFIED, "AS2")
 
     def test_unconnected_anchors(self) -> None:
-        with pytest.raises(NoCandidates, match="AS1"):
+        with pytest.raises(NoCandidates, match="AS1") as refused:
             space(hops=1).questions(grounding(nodes="cs"))
+        assert _why(refused) == (Refusal.REJECTED, "AS1")
+
+    def test_one_type_alone_is_valid_and_not_offered(self) -> None:
+        with pytest.raises(NoCandidates, match="at least two anchors") as refused:
+            space().questions(grounding(nodes="c"))
+        assert _why(refused) == (Refusal.UNSUPPORTED, None)
 
     def test_undeclared_annotations(self) -> None:
         m = DGMModel(NODES, EDGES, (), frozenset())
@@ -379,16 +391,18 @@ class TestRefusals:
 
     def test_a_bronze_key_is_rejected(self) -> None:
         m = model(sigma=(*SIGMA, MedallionLayer("Customer", MedallionLayerKind.BRONZE)))
-        with pytest.raises(NoCandidates, match="Σ"):
+        with pytest.raises(NoCandidates, match="BRONZE") as refused:
             space(m).questions(grounding("c.region", nodes="o"))
+        assert _why(refused) == (Refusal.REJECTED, "MedallionLayer")
 
     def test_a_property_without_a_column(self) -> None:
         table = NodeTable("customers", ("id",), {})
         customer = NodeType("Customer", NodeKind.DIM, {"region": STRING}, table)
-        with pytest.raises(NoCandidates, match="no column"):
+        with pytest.raises(NoCandidates, match="no column") as refused:
             space(model((customer, *NODES[1:]))).questions(
                 grounding("c.region", nodes="o")
             )
+        assert _why(refused) == (Refusal.UNSUPPORTED, None)
 
     def test_a_registry_is_required(self) -> None:
         with pytest.raises(InvalidRuntimeArgument):

@@ -17,6 +17,7 @@ from sqldim.core.query.dgm.runtime._errors import (  # noqa: F401
     NotExecutable,
     SubmissionFailed,
     NoCandidates,
+    Refusal,
 )
 from sqldim.core.query.dgm.runtime._spec import (  # noqa: F401
     SPEC_FORMAT,
