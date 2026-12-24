@@ -100,16 +100,6 @@ def _branch_of(refs: Iterable[str], branches) -> set[int]:
     return {i for i, b in enumerate(branches) if b & refs}
 
 
-def _conjuncts(pred: object) -> list[object]:
-    from sqldim.core.query.dgm.preds import AND
-
-    if pred is None:
-        return []
-    if isinstance(pred, AND):
-        return [c for p in pred.preds for c in _conjuncts(p)]
-    return [pred]
-
-
 class _Constellation:
     """The branches of *q* and its DA1–DA3 checks."""
 
@@ -137,9 +127,11 @@ class _Constellation:
 
     def _where(self) -> list[list[object]]:
         """Where conjuncts per branch (DA3)."""
+        from sqldim.core.query.dgm._query_helpers import conjuncts
+
         out: list[list[object]] = [[] for _ in self.branches]
-        for c in _conjuncts(self.q._where_pred):
-            hit = _branch_of(self.refs(c.to_sql()), self.branches)  # type: ignore[attr-defined]
+        for c in conjuncts(self.q._where_pred):
+            hit = _branch_of(self.refs(c.to_sql()), self.branches)
             if len(hit) > 1:
                 raise SemanticError(
                     "DA3: a Where predicate references two fact branches; it would "

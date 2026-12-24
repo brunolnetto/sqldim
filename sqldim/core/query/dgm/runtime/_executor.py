@@ -259,13 +259,13 @@ def _resolve_delivery(
 
 @contextmanager
 def _typed_errors() -> Iterator[None]:
-    """Re-raise an ENTITIES conflict of the backend as its typed error (§4.2)."""
-    from sqldim.core.query.dgm._entities import entity_conflict
+    """Re-raise a refusal that the SQL carries as its typed error (§2.5, §4.2)."""
+    from sqldim.core.query.dgm._query_helpers import typed_refusal
 
     try:
         yield
     except Exception as exc:
-        typed = entity_conflict(exc)
+        typed = typed_refusal(exc)
         if typed is None:
             raise
         raise typed from exc

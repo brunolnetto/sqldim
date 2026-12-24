@@ -13,15 +13,17 @@ in a relation read that is not a declared :class:`Scan`: ``deps(plan)`` of a
 decoded spec is as exact as that of a lowered query.  Unknown keys, unknown
 tags and missing fields are errors, never ignored.
 
-Three formats, chosen by what the question holds and never by the caller.  A
+Four formats, chosen by what the question holds and never by the caller.  A
 question that ``dgm-question/1`` can carry is always written in it, so its spec
 and the ids computed from it do not change.  ``dgm-question/2`` adds Repeat
 (§3.2) and the path strategies and modes of §3.3 (:mod:`._spec_paths`), and
 ``dgm-question/3`` a PathJoin that drops a tuple with no instance (D57).  A join
-without that mark keeps the tuple, as it always did in formats 1 and 2.  A
+without that mark keeps the tuple, as it always did in formats 1 and 2.
+``dgm-question/4`` adds what a dimension join does with a missing version (D60);
+one stored without it keeps the fact with NULL attributes, as it was planned.  A
 spec whose format is not the one of its parts is refused::
 
-    {"format": "dgm-question/1",      # or /2, or /3
+    {"format": "dgm-question/1",      # or /2, /3 or /4
      "nodes":  [<node>, ...],          # topological order; children by index
      "root":   <index>,
      "ctes":   [[<name>, <index>], ...],
@@ -62,6 +64,8 @@ from sqldim.core.query.dgm.planner._ir import (
 from sqldim.core.query.dgm.runtime._spec_checks import (
     InvalidSpec,
     enum_in,
+    guard_in,
+    guard_out,
     list_in,
     obj_in,
     scan_in,
@@ -81,6 +85,7 @@ __all__ = [
     "SPEC_FORMAT",
     "SPEC_FORMAT_2",
     "SPEC_FORMAT_3",
+    "SPEC_FORMAT_4",
     "InvalidSpec",
     "QuestionSpec",
     "encode_spec",
@@ -94,7 +99,8 @@ __all__ = [
 SPEC_FORMAT = "dgm-question/1"
 SPEC_FORMAT_2 = "dgm-question/2"
 SPEC_FORMAT_3 = "dgm-question/3"  # a required PathJoin (D57)
-_FORMATS = {1: SPEC_FORMAT, 2: SPEC_FORMAT_2, 3: SPEC_FORMAT_3}
+SPEC_FORMAT_4 = "dgm-question/4"  # the check of a dimension join (D60)
+_FORMATS = {1: SPEC_FORMAT, 2: SPEC_FORMAT_2, 3: SPEC_FORMAT_3, 4: SPEC_FORMAT_4}
 
 _OPS = frozenset(
     {"=", "!=", "<>", "<", "<=", ">", ">=", "LIKE", "NOT LIKE", "ILIKE",
@@ -118,11 +124,12 @@ class QuestionSpec:
 
 
 def _join_out(j: Join | RepeatJoin) -> dict:
-    mark = {"required": True} if j.required else {}
+    mark: dict = {"required": True} if j.required else {}
     if not isinstance(j, Join):
         return repeat_out(j.repeat) | mark
     v = j.version
     ver = None if v is None else {"kind": v.kind.value, "as_of": v.as_of}
+    mark |= guard_out(j.guard)
     return {"scan": scan_out(j.scan), "on": j.on.sql, "version": ver, **mark}
 
 
@@ -221,6 +228,7 @@ def encode_spec(ir: PlanIR, params: Mapping[str, object] | None = None) -> dict:
 
 
 _JOIN_KEYS = frozenset({"scan", "on", "version"})
+_JOIN_MARKS = frozenset({"required", "missing_version"})
 _BAND_KEYS = frozenset(
     {"type", "anchor", "joins", "where", "group_by", "aggregates", "having",
      "windows", "qualify"}
@@ -323,8 +331,8 @@ def _joins_in(value: object, scope: _Scope) -> tuple[Join | RepeatJoin, ...]:
             scope.bind(join.repeat.end)
             joins.append(join)
             continue
-        required = isinstance(raw, dict) and required_in(raw)
-        d = obj_in(raw, _JOIN_KEYS | ({"required"} if required else set()), "join")
+        marks = _JOIN_MARKS & set(raw) if isinstance(raw, dict) else set()
+        d = obj_in(raw, _JOIN_KEYS | marks, "join")
         scan = scan_in(d["scan"])
         if scan.role not in (ReadRole.PATH_JOIN, ReadRole.VERSIONED_JOIN):
             raise InvalidSpec(f"a join scan cannot have role {scan.role.value}")
@@ -334,7 +342,8 @@ def _joins_in(value: object, scope: _Scope) -> tuple[Join | RepeatJoin, ...]:
                 scan,
                 check_fragment(d["on"], visible),
                 _version_in(d["version"]),
-                required,
+                required_in(d),
+                guard_in(d, scan.alias, visible),
             )
         )
     return tuple(joins)

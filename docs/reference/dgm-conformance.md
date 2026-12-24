@@ -67,7 +67,7 @@ implement the area.
 | §2.5 SCD2 versions; §2.6 M2 (a closed version has valid_to set) | `SINK-CL-01`, `SINK-CL-02`, `SINK-CL-03`, `SINK-CL-04` | — | — | — | — | — | — | — | — | — | — | — | 4 pass | 4 pass | 4 pass | — | 4 refused |
 | §2.6 Declared model (well-formedness at construction); §2.4 argument kinds | `MOD-01` … `MOD-07` (7) | — | — | — | — | — | 7 pass | — | — | — | — | — | — | — | — | — | — |
 | §2.6 Declared model: §2.1 invariants are not construction checks | `MOD-12` | — | — | — | — | — | 1 pass | — | — | — | — | — | — | — | — | — | — |
-| §2.6 Version and validity at an instant (half-open windows) | `SCD-V-01` … `SCD-E-06` (13) | 11 pass, 2 refused | 11 pass, 2 refused | — | — | — | — | — | — | 11 pass, 2 refused | 13 refused | — | — | — | — | — | — |
+| §2.6 Version and validity at an instant (half-open windows) | `SCD-V-01` … `SCD-E-06` (13) | 13 pass | 13 pass | — | — | — | — | — | — | 13 pass | 13 refused | — | — | — | — | — | — |
 | §3.2 Alias uniqueness (C ∩ L ≠ ∅ rejected) | `PP-ALIAS-04` | 1 pass | 1 pass | — | — | — | — | — | — | 1 pass | 1 refused | — | — | — | — | — | — |
 | §3.2 Repeat well-formedness | `CON-R2-01` … `CON-R-02` (7) | 7 pass | 7 pass | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | §3.2 Repetition and RepeatMode; PathJoin under ALL | `RJ-01` … `RJ-06` (6) | 6 refused | 6 pass | — | — | — | — | — | — | 6 pass | 6 refused | — | — | — | — | — | — |
@@ -374,13 +374,7 @@ implement the area.
 | `SCD-03` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
 | `SCD-04` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
 | `SCD-05` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
-| `SCD-V-01` | `duckdb-dgmquery` | refused | DGMQuery.to_sql() raises UnsupportedConstruct for a TemporalContext (fail-closed, as the plan IR) |
-| `SCD-V-01` | `duckdb-plan-ir` | refused | the plan IR refuses TemporalContext (node_resolution cannot be stated) |
-| `SCD-V-01` | `pg-duckdb-plan-ir` | refused | the plan IR refuses TemporalContext (node_resolution cannot be stated) |
 | `SCD-V-01` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
-| `SCD-V-02` | `duckdb-dgmquery` | refused | rejected only because DGMQuery.to_sql() refuses TemporalContext, not because the version is missing |
-| `SCD-V-02` | `duckdb-plan-ir` | refused | rejected only because the plan IR refuses TemporalContext, not because the version is missing |
-| `SCD-V-02` | `pg-duckdb-plan-ir` | refused | rejected only because the plan IR refuses TemporalContext, not because the version is missing |
 | `SCD-V-02` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
 | `SCD-V-03` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
 | `SCD-V-04` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
@@ -394,8 +388,8 @@ implement the area.
 | `SCD-E-05` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
 | `SCD-E-06` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
 | `SCD-TAU-01` | `duckdb-dgmquery` | refused | DGMQuery.to_sql() raises UnsupportedConstruct for a TemporalContext (fail-closed, as the plan IR) |
-| `SCD-TAU-01` | `duckdb-plan-ir` | refused | the plan IR refuses TemporalContext (node_resolution cannot be stated) |
-| `SCD-TAU-01` | `pg-duckdb-plan-ir` | refused | the plan IR refuses TemporalContext (node_resolution cannot be stated) |
+| `SCD-TAU-01` | `duckdb-plan-ir` | refused | the plan IR refuses TemporalContext (edge_resolution cannot be stated) |
+| `SCD-TAU-01` | `pg-duckdb-plan-ir` | refused | the plan IR refuses TemporalContext (edge_resolution cannot be stated) |
 | `SCD-TAU-01` | `planner-refusals` | refused | every target without an emitter (SQL_POSTGRESQL, CYPHER, SPARQL, DGM_JSON, DGM_YAML) raises UnsupportedCapability |
 | `ADD-03` | `dgm-planner-model` | n/e | DGMQuery has no LATEST or EARLIEST aggregate (§4.2) |
 | `ADD-07` | `dgm-annotations` | refused | the question lattice does not offer AVG over a NON_ADDITIVE measure: AD3 accepts it only with a warning, and a skeleton of the enumeration has no field to carry one (§12.3) |

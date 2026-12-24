@@ -24,6 +24,7 @@ of the lowered plan is defined.
 from __future__ import annotations
 
 from sqldim.core.query.dgm._dim_joins import valid_at
+from sqldim.core.query.dgm._missing_version import guarded_where
 from sqldim.core.query.dgm.algebra import ComposeOp
 from sqldim.core.query.dgm.planner._ir import (
     BandQuery,
@@ -492,14 +493,27 @@ def _select_list(q: BandQuery) -> list[str]:
     return parts
 
 
+def _conjuncts(p: Pred | None) -> list[Pred]:
+    if p is None:
+        return []
+    return [c for x in p.preds for c in _conjuncts(x)] if isinstance(p, Conj) else [p]
+
+
+def _where_sql(q: BandQuery) -> str | None:
+    guards = [j.guard for j in q.joins if isinstance(j, Join) and j.guard is not None]
+    if not guards:
+        return None if q.where is None else emit_pred(q.where)
+    return guarded_where([f"({emit_pred(c)})" for c in _conjuncts(q.where)], guards)
+
+
 def _band_sql(q: BandQuery) -> str:
     lines = [
         "SELECT " + ", ".join(_select_list(q)),
         f"FROM {q.anchor.relation} {q.anchor.alias}",
     ]
     lines += [_join_sql(j) for j in q.joins]
-    if q.where is not None:
-        lines.append("WHERE " + emit_pred(q.where))
+    if (where := _where_sql(q)) is not None:
+        lines.append("WHERE " + where)
     if q.group_by:
         lines.append("GROUP BY " + ", ".join(g.sql for g in q.group_by))
     if q.having is not None:

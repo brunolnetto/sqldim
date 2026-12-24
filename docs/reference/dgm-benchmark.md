@@ -397,11 +397,11 @@ Cases by family:
 |---|---|---|---|---|---|
 | SEM · model | 4 | 1 | 0 | 2 | 7 |
 | SEM · aggregation | 12 | 4 | 3 | 0 | 19 |
-| SEM · time | 10 | 1 | 9 | 3 | 23 |
+| SEM · time | 11 | 3 | 8 | 1 | 23 |
 | SEM · drill-across | 8 | 4 | 2 | 0 | 14 |
 | SEM · paths | 32 | 8 | 12 | 0 | 52 |
 | SEM · query structure | 10 | 7 | 0 | 1 | 18 |
-| **SEM** | 76 | 25 | 26 | 6 | 133 |
+| **SEM** | 77 | 27 | 25 | 4 | 133 |
 | DIS · question space | 14 | 5 | 5 | 0 | 24 |
 | DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
 | **DIS** | 21 | 6 | 9 | 0 | 36 |
@@ -409,7 +409,7 @@ Cases by family:
 | NL · dialogue | 4 | 0 | 5 | 0 | 9 |
 | NL · agentic | 5 | 1 | 3 | 0 | 9 |
 | **NL** | 14 | 2 | 13 | 0 | 29 |
-| **All** | 111 | 33 | 48 | 6 | 198 |
+| **All** | 112 | 35 | 47 | 4 | 198 |
 
 Cases by difficulty: 175 of level 1, 20 of level 2, 3 of level 3.
 
@@ -436,7 +436,7 @@ expect a question back.
 | `SEM-CLOSING-VALUE` | aggregation | Closing and opening value of a period (LATEST, EARLIEST) | §4.2, §2.4 | **unsupported** | no: listed as a gap | `TemporalWindow` has neither member | outside: `test_runtime_probes.py::TestOutsideSupport::test_the_construct_does_not_exist` |
 | `SEM-ALLOCATION` | aggregation | A measure allocated along weighted paths (PathAgg) | §4.2 | **unsupported** | no: listed as a gap | `PathAgg` renders the aggregate without its path | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_path_aggregate_renders_no_path` |
 | `SEM-SCD` | time | Which version of a dimension a fact reads (AS_WAS, AS_IS) | §2.5, §2.6 | **supported** | yes | — | cases `SCD-0*` on `duckdb-plan-ir`: 5 pass<br>`test_dgm_query_semantics.py::test_as_was_over_entity_key_needs_event_time` |
-| `SEM-VALIDITY` | time | Versions and edges valid at the reference instant | §2.6, §5.1 | **partial** | within its limit | `TemporalContext` is refused, so STRICT and LAX cannot be asked for. A dimension join then keeps a fact without a version, with NULL attributes, and does not say so. The instant is stated with `as_of`, which fails if a table on the path has no validity columns | cases `SCD-E-*,SCD-V-03,SCD-V-04,SCD-V-05,SCD-V-06,SCD-V-07` on `duckdb-plan-ir`: 11 pass<br>outside: cases `SCD-V-01,SCD-V-02,SCD-TAU-01` on `duckdb-plan-ir`: 3 refused; `test_dgm_plan_ir.py::TestUnsupportedConstructsFailClosed::test_temporal_context`; `test_runtime_probes.py::TestOutsideSupport::test_an_instant_needs_a_validity_window_on_every_hop`; `test_runtime_probes.py::TestOutsideSupport::test_a_missing_version_is_answered_under_null` |
+| `SEM-VALIDITY` | time | Versions and edges valid at the reference instant | §2.6, §5.1 | **partial** | within its limit | STRICT and LAX are stated for each dimension join. `TemporalContext`, which states them for the whole query and for edges, is refused. The instant is stated with `as_of`, which fails if a table on the path has no validity columns | cases `SCD-E-*,SCD-V-*` on `duckdb-plan-ir`: 13 pass<br>`test_runtime_probes.py::TestRejectedByTheModel::test_a_missing_version_without_a_policy`<br>outside: cases `SCD-TAU-01` on `duckdb-plan-ir`: 1 refused; `test_dgm_plan_ir.py::TestUnsupportedConstructsFailClosed::test_temporal_context`; `test_runtime_probes.py::TestOutsideSupport::test_an_instant_needs_a_validity_window_on_every_hop` |
 | `SEM-ORDERING` | time | Order of events and intervals along a path (Allen relations) | §3.2, §8.8 | **unsupported** | no: listed as a gap | each relation has correct SQL on its own (`TO-*` cases), but no query can use one: the planner refuses it | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_temporal_ordering_is_refused` |
 | `SEM-TIME-WINDOW` | time | Windows relative to τ (ROLLING, TRAILING, PERIOD, YTD, QTD, MTD) | §4.2, §5.1 | **unsupported** | no: listed as a gap | the window is rendered as text that is not SQL, which the planner refuses | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_time_window_is_refused` |
 | `SEM-SCD-3-6` | time | Previous value (SCD3) and mixed policies (SCD6) | §2.5 | **out of scope** | no | the reference model has only SCD2 dimensions (#202); the runtime has no executable form either (*Not covered*, conformance suite) | — |
@@ -547,9 +547,9 @@ the runtime does today with a declared gap.
 | `SEM-VALIDITY` | `end-exclusive` | an edge whose `valid_to` is τ is not valid | `successful` | — | — |
 | `SEM-VALIDITY` | `open-bound` | a NULL bound is open | `successful` | — | — |
 | `SEM-VALIDITY` | `nothing-valid` | no edge is valid at τ | `empty` | — | — |
-| `SEM-VALIDITY` | `missing-lax` | no version at τ under LAX: the row is dropped | `successful` | refused with a typed error | — |
-| `SEM-VALIDITY` | `missing-strict` | no version at τ under STRICT | `rejected` | refused with a typed error | — |
-| `SEM-VALIDITY` | `missing-unstated` | no version at τ, and the question states neither STRICT nor LAX | `rejected` | answered wrongly, without a warning | — |
+| `SEM-VALIDITY` | `missing-lax` | no version at τ under LAX: the row is dropped | `successful` | — | — |
+| `SEM-VALIDITY` | `missing-strict` | no version at τ under STRICT | `rejected` | — | — |
+| `SEM-VALIDITY` | `missing-unstated` | no version at τ, and the question states neither STRICT nor LAX | `rejected` | — | — |
 | `SEM-VALIDITY` | `undated-hop` | an instant over a path whose fact has no validity window | `successful` | fails in the backend | `SEM-FANOUT` |
 | `SEM-ORDERING` | `event-before-event` | deliveries with an exception before the arrival | `successful` | refused with a typed error | `SEM-PATHPRED` |
 | `SEM-ORDERING` | `intervals-meet` | two intervals that meet | `successful` | refused with a typed error | — |

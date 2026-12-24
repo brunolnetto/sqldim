@@ -113,11 +113,13 @@ def _path_item(h: PathHop | PathRepeat) -> tuple:
 
 def _join(j: Join | RepeatJoin) -> tuple:
     # stated only when set: a join that keeps its tuple hashes as it always did
-    mark = ("required",) if j.required else ()
+    mark: tuple = ("required",) if j.required else ()
     if isinstance(j, RepeatJoin):
         return ("repeat_join", _repeat(j.repeat), *mark)
     v = j.version
     ver = None if v is None else ("version", v.kind.value, v.as_of)
+    if (g := j.guard) is not None:
+        mark += (("missing_version", g.reference, g.key, g.policy),)
     return ("join", _scan(j.scan), _frag(j.on), ver, *mark)
 
 

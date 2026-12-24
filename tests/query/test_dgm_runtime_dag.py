@@ -33,6 +33,7 @@ from sqldim.core.query.dgm.runtime import (
     SPEC_FORMAT,
     SPEC_FORMAT_2,
     SPEC_FORMAT_3,
+    SPEC_FORMAT_4,
     GroundedEntityRegistry,
     InMemoryQuestionStore,
     InvalidRuntimeArgument,
@@ -437,6 +438,46 @@ class TestSpecLimits:
             decode_spec({**spec, "format": SPEC_FORMAT_2})
         spec["nodes"][0]["joins"][0]["required"] = False
         with pytest.raises(InvalidSpec, match="true or absent"):
+            decode_spec(spec)
+
+    @staticmethod
+    def dated_spec(policy: str | None) -> tuple[PlanIR, dict]:
+        from sqldim.core.query.dgm import DGMQuery
+
+        q = DGMQuery("sale").join_dim(
+            "customer", "customer_id", mode="AS_IS", node_resolution=policy
+        )
+        ir = plan_of(q.where("f.revenue > 0")).ir
+        assert ir is not None
+        return ir, encode_spec(ir)
+
+    @pytest.mark.parametrize("policy", ["STRICT", "LAX", None])
+    def test_the_check_of_a_dimension_join_is_kept(self, policy: str | None) -> None:
+        """D60: a stored question fails on a missing version as a new one does."""
+        ir, spec = self.dated_spec(policy)
+        assert spec["format"] == SPEC_FORMAT_4
+        assert decode_spec(json.loads(json.dumps(spec))).ir == ir
+        with pytest.raises(InvalidSpec, match="format"):
+            decode_spec({**spec, "format": SPEC_FORMAT})
+
+    def test_the_policies_are_different_questions(self) -> None:
+        hashes = {spec_hash(self.dated_spec(p)[1]) for p in ("STRICT", "LAX", None)}
+        assert len(hashes) == 3
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("policy", "KEEP"),
+            ("reference", "customer_id"),
+            ("reference", "d_customer.id"),
+            ("key", "f.id"),
+            ("key", "d_customer.id) OR (1"),
+        ],
+    )
+    def test_a_check_with_other_names_is_refused(self, name: str, value: str) -> None:
+        _, spec = self.dated_spec("LAX")
+        spec["nodes"][0]["joins"][0]["missing_version"][name] = value
+        with pytest.raises(UnsupportedConstruct):
             decode_spec(spec)
 
     def test_an_optional_path_join_stays_in_format_1(self) -> None:

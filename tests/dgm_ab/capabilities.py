@@ -137,7 +137,6 @@ _S, _P, _U, _O = (
     Status.OUT_OF_SCOPE,
 )
 _REFUSED, _FAILS, _ABSENT = Gap.REFUSED, Gap.FAILS, Gap.ABSENT
-_SILENT = Gap.SILENT
 
 # Evidence prefixes
 _IR = "duckdb-plan-ir"
@@ -367,16 +366,17 @@ SEMANTIC: tuple[Capability, ...] = (
         "Versions and edges valid at the reference instant",
         ("2.6", "5.1"),
         _P,
-        (f"cases:SCD-E-*,SCD-V-03,SCD-V-04,SCD-V-05,SCD-V-06,SCD-V-07@{_IR}",),
         (
-            f"cases:SCD-V-01,SCD-V-02,SCD-TAU-01@{_IR}",
+            f"cases:SCD-E-*,SCD-V-*@{_IR}",
+            _REJ + "a_missing_version_without_a_policy",
+        ),
+        (
+            f"cases:SCD-TAU-01@{_IR}",
             _PLAN + "temporal_context",
             _OUT + "an_instant_needs_a_validity_window_on_every_hop",
-            _OUT + "a_missing_version_is_answered_under_null",
         ),
-        "`TemporalContext` is refused, so STRICT and LAX cannot be asked for. A "
-        "dimension join then keeps a fact without a version, with NULL attributes, "
-        "and does not say so. The instant is stated with `as_of`, which fails if a table on the path has no "
+        "STRICT and LAX are stated for each dimension join. `TemporalContext`, which "
+        "states them for the whole query and for edges, is refused. The instant is stated with `as_of`, which fails if a table on the path has no "
         "validity columns",
         (
             _ok("inside", "τ inside one version"),
@@ -384,20 +384,16 @@ SEMANTIC: tuple[Capability, ...] = (
             _ok("end-exclusive", "an edge whose `valid_to` is τ is not valid"),
             _ok("open-bound", "a NULL bound is open"),
             _empty("nothing-valid", "no edge is valid at τ"),
-            _gap(
-                "missing-lax", "no version at τ under LAX: the row is dropped", _REFUSED
-            ),
+            _ok("missing-lax", "no version at τ under LAX: the row is dropped"),
             _no(
                 "missing-strict",
                 "no version at τ under STRICT",
                 "STRICT: reject missing versions",
-                _REFUSED,
             ),
             _no(
                 "missing-unstated",
                 "no version at τ, and the question states neither STRICT nor LAX",
                 "neither field has a default",
-                _SILENT,
             ),
             _gap(
                 "undated-hop",

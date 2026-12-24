@@ -461,7 +461,7 @@ def _dim_joins(
             scan = Scan(
                 check_relation_name(step.table), step.alias, ReadRole.VERSIONED_JOIN
             )
-            out.append(Join(scan, on, versions[step.version]))
+            out.append(Join(scan, on, versions[step.version], guard=step.guard))
     return out
 
 

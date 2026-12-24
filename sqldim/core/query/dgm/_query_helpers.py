@@ -7,10 +7,16 @@ public API.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Iterator
+from typing import TYPE_CHECKING, Any, Iterator
 
 from sqldim.exceptions import SemanticError
-from sqldim.core.query.dgm._entities import ENTITIES, PATHS, entity_aggregate
+from sqldim.core.query.dgm._entities import (
+    ENTITIES,
+    PATHS,
+    entity_aggregate,
+    entity_conflict,
+)
+from sqldim.core.query.dgm._missing_version import guarded_where, missing_version
 from sqldim.core.query.dgm._dim_joins import (
     dim_join_steps,
     quote,
@@ -302,6 +308,30 @@ def _scd2_join_lines(q: "DGMQuery", anchor_alias: str) -> list[str]:
         for j in q._scd2_joins
         for st in dim_join_steps(j, anchor_alias, q._as_of)
     ]
+
+
+def conjuncts(pred: object) -> list[Any]:
+    """The conditions that a Where predicate joins with AND."""
+    if pred is None:
+        return []
+    if isinstance(pred, AND):
+        return [c for p in pred.preds for c in conjuncts(p)]
+    return [pred]
+
+
+def _where_sql(q: "DGMQuery") -> "str | None":
+    """The Where condition, with the check of each dimension join (§2.5)."""
+    if not q._scd2_joins:
+        return None if q._where_pred is None else q._where_pred.to_sql()
+    anchor = q._anchor_alias or q._anchor_table or ""
+    steps = [st for j in q._scd2_joins for st in dim_join_steps(j, anchor, q._as_of)]
+    guards = [st.guard for st in steps if st.guard is not None]
+    return guarded_where([f"({c.to_sql()})" for c in conjuncts(q._where_pred)], guards)
+
+
+def typed_refusal(exc: BaseException) -> "SemanticError | None":
+    """The typed error of a refusal that the emitted SQL raises, if it is one."""
+    return entity_conflict(exc) or missing_version(exc)
 
 
 def _build_from_joins(q: "DGMQuery") -> str:

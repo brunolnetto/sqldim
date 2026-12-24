@@ -70,13 +70,9 @@ _add(R, _LEG_STRATEGY, (LEG,), "PP-STR-01", "PP-STR-03", "PP-STR-04", "CTL-STR-*
 _add(R, _LEG_PAST, (LEG,), "CTL-PAST-ONCE-*", "CTL-PAST-PREV-*", "CTL-PAST-SINCE-*")
 
 # --- SCD and validity -------------------------------------------------------
-_add(R, _LEG_CONTEXT, (LEG,), "SCD-V-01", "SCD-TAU-01")
-_add(R, "rejected only because DGMQuery.to_sql() refuses TemporalContext, not "
-        "because the version is missing", (LEG,), "SCD-V-02")  # fmt: skip
-_add(R, "the plan IR refuses TemporalContext (node_resolution cannot be stated)",
-     (IR,), "SCD-V-01", "SCD-TAU-01")  # fmt: skip
-_add(R, "rejected only because the plan IR refuses TemporalContext, not because the "
-        "version is missing", (IR,), "SCD-V-02")  # fmt: skip
+_add(R, _LEG_CONTEXT, (LEG,), "SCD-TAU-01")
+_add(R, "the plan IR refuses TemporalContext (edge_resolution cannot be stated)",
+     (IR,), "SCD-TAU-01")  # fmt: skip
 
 # --- TemporalOrdering -------------------------------------------------------
 _add(N, "arguments are untyped SQL text: Date and Timestamp cannot be told apart",
