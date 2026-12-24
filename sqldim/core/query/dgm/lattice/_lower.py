@@ -6,8 +6,7 @@ and columns come from the ``NodeTable`` and edge mappings of the model, never
 from names.
 
 * A PathJoin puts one tuple in C per path instance (§3.3), so a start with no
-  instance has no tuple.  The IR joins are LEFT JOINs; the end of each path is
-  therefore required to exist by its entity key.
+  instance has no tuple: every join is ``required``.
 * An aggregate counts ENTITIES (§4.2), each identified by its entity key.
 
 What has no faithful form here is refused with :class:`UnsupportedConstruct`:
@@ -139,7 +138,8 @@ class _Lowering:
     ) -> None:
         on = " AND ".join(f"{a} = {b}" for a, b in pairs)
         scan = Scan(check_relation_name(relation), alias, ReadRole.PATH_JOIN)
-        self.joins.append(Join(scan, check_fragment(on, self.scope | {bridge})))
+        fragment = check_fragment(on, self.scope | {bridge})
+        self.joins.append(Join(scan, fragment, required=True))
 
     def hop(self, hop: Hop, start: str, end: str, bridge: str) -> None:
         source, label, target, direction = hop
@@ -179,18 +179,14 @@ class _Lowering:
                 f"edge {label!r} references a version key (§2.5)"
             )
 
-    def paths(self) -> list[Pred]:
-        """Join every path; one existence condition per path end."""
-        ends: list[Pred] = []
+    def paths(self) -> None:
+        """Join every path."""
         for t, (start, hops) in enumerate(self.ctx.join):
             end = start
             for j, hop in enumerate(hops):
                 last = j == len(hops) - 1
                 here, end = end, anchor_alias(t + 1) if last else f"p{t + 2}_{j + 1}"
                 self.hop(hop, here, end, f"b{t + 2}_{j + 1}")
-            present = check_fragment(self.key(end)[0], self.scope)
-            ends.append(Compare(present, "IS NOT", Literal(None)))
-        return ends
 
     def filter(
         self,
@@ -266,7 +262,7 @@ def lower_skeleton(
     anchor = Scan(
         check_relation_name(low.tables[first].relation), first, ReadRole.ANCHOR
     )
-    ends = low.paths()
+    low.paths()
     where = low.filter(
         sk.where, bindings, lambda r: check_fragment(low.ref(r), low.scope)
     )
@@ -280,6 +276,4 @@ def lower_skeleton(
             "aggregates": tuple(zip(names, (low.aggregate(a) for a in aggs))),
             "having": _conj(low.filter(flt, bindings, by_term.__getitem__)),
         }
-    return PlanIR(
-        root=BandQuery(anchor, tuple(low.joins), _conj([*where, *ends]), **band2)
-    )
+    return PlanIR(root=BandQuery(anchor, tuple(low.joins), _conj(where), **band2))

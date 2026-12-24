@@ -444,7 +444,7 @@ def _recursive(r: PathRepeat, cols: list[tuple[str, str, str]]) -> str:
     )
 
 
-def _recursive_join_sql(r: PathRepeat) -> str:
+def _recursive_join_sql(r: PathRepeat, join: str) -> str:
     """A PathJoin over *r* under ALL: one row per instance, its end node."""
     _recursive_check(r)
     hop = r.body[0]
@@ -453,22 +453,23 @@ def _recursive_join_sql(r: PathRepeat) -> str:
         f"{_recursive(r, [])}\nSELECT {y}.* FROM {_W} JOIN {rel} {y} ON "
         f"{_key(y, hop.key)} = {_W}.__dgm_end WHERE {_W}.__dgm_k >= {r.min}"
     )
-    return f"LEFT JOIN LATERAL (\n{body}\n) {y} ON TRUE"
+    return f"{join} LATERAL (\n{body}\n) {y} ON TRUE"
 
 
-def _repeat_join_sql(j: RepeatJoin) -> str:
+def _repeat_join_sql(j: RepeatJoin, join: str) -> str:
     r = j.repeat
     if unroll_refusal(r) is not None:
-        return _recursive_join_sql(r)
+        return _recursive_join_sql(r, join)
     assert r.max is not None
     body = "\nUNION ALL\n".join(_repeat_branch(r, k) for k in range(r.min, r.max + 1))
-    return f"LEFT JOIN LATERAL (\n{body}\n) {r.end} ON TRUE"
+    return f"{join} LATERAL (\n{body}\n) {r.end} ON TRUE"
 
 
 def _join_sql(j: Join | RepeatJoin) -> str:
+    join = "JOIN" if j.required else "LEFT JOIN"
     if isinstance(j, RepeatJoin):
-        return _repeat_join_sql(j)
-    return f"LEFT JOIN {j.scan.relation} {j.scan.alias} ON {j.on.sql}{_version_sql(j)}"
+        return _repeat_join_sql(j, join)
+    return f"{join} {j.scan.relation} {j.scan.alias} ON {j.on.sql}{_version_sql(j)}"
 
 
 def _version_sql(j: Join) -> str:

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Behaviour change:** `DGMQuery.path_join` drops a node that has no path
+  instance, as the specification says (§5.2.1, ADR 0023). It used to keep the
+  node with NULLs, so a query can now return fewer rows. Pass `optional=True`
+  to keep it. Plans and question specs stored before this keep their answers.
+
 ## [1.0.0] - 2026-03-17
 
 ### Added

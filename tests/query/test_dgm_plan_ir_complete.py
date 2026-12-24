@@ -786,17 +786,17 @@ class TestRepeatEmission:
         plan = planner().plan_query(
             managers(Repeat(reports_to(), 1, 3, mode=RepeatMode.WALK))
         )
-        assert "LEFT JOIN LATERAL" in plan.query_text
+        assert "\nJOIN LATERAL" in plan.query_text
         assert plan.query_text.count("UNION ALL") == 2
         rows = dict(employee_db().execute(plan.query_text).fetchall())
         # chain: up to three levels; cycle: a walk revisits 6 and 7
-        assert rows == {1: 0, 2: 1, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3}
+        assert rows == {2: 1, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3}
         # ENTITIES (the default) counts each manager once, however many walks reach it
         entities = planner().plan_query(
             managers(Repeat(reports_to(), 1, 3, mode=RepeatMode.WALK), "ENTITIES")
         )
         rows = dict(employee_db().execute(entities.query_text).fetchall())
-        assert rows == {1: 0, 2: 1, 3: 2, 4: 3, 5: 3, 6: 2, 7: 2}
+        assert rows == {2: 1, 3: 2, 4: 3, 5: 3, 6: 2, 7: 2}
         assert plan.deps(CATALOG) == (Dependency("employee"),)
 
     def test_bounds_select_iteration_counts(self) -> None:
@@ -804,7 +804,7 @@ class TestRepeatEmission:
             managers(Repeat(reports_to(), 2, 2, mode=RepeatMode.WALK))
         )
         rows = dict(employee_db().execute(plan.query_text).fetchall())
-        assert rows == {1: 0, 2: 0, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1}
+        assert rows == {3: 1, 4: 1, 5: 1, 6: 1, 7: 1}
 
     def test_emitted_sql_reads_only_deps(self) -> None:
         from tests.query.test_dgm_plan_ir import referenced_tables
