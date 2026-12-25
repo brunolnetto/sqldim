@@ -14,7 +14,9 @@ Band 1 queries anchored on one node type, read literally:
 * a fixed-length path is a conjunction of edge literals, with the
   distinctness of SIMPLE (nodes) or TRAIL (edges) as ``≠`` literals; a
   Repeat with a finite max is the union over its admitted lengths;
-* ``Repeat(hop_e, ·, UNBOUNDED)`` is the recursion of the proof's table;
+* ``Repeat(hop_e, 0, UNBOUNDED)`` is the unary recursion of the proof's table;
+  with ``min = m ≥ 1`` the first *m* iterations are literals and the recursion
+  starts after them, avoiding what the mode forbids it to revisit;
 * a negated PathPred, and EXCEPT, is a negated IDB literal in a higher stratum.
 
 Nothing here imports ``sqldim``.  Queries are data:
@@ -256,8 +258,8 @@ class Translation:
         self._n += 1
         return f"{tag}{self._n}"
 
-    def _rule(self, head: str, body: Iterable[Lit], var: str = "?x") -> None:
-        self.rules.append(((head, (var,)), tuple(body)))
+    def _rule(self, head: str, body: Iterable[Lit], *args: str) -> None:
+        self.rules.append(((head, args or ("?x",)), tuple(body)))
 
     # -- conditions (T⁺ form: sign True is "TRUE", False is "FALSE") ----------
 
@@ -321,22 +323,57 @@ class Translation:
 
     def _recursive(self, mode: Any, phi: tuple, elem: tuple) -> str:
         _, label, direction, lo, _hi, mode_ = elem
-        assert direction == "fwd" and mode_ in ("SIMPLE", "TRAIL") and lo in (0, 1)
+        assert direction == "fwd" and mode_ in ("SIMPLE", "TRAIL")
+        if mode == "NEXT":  # Succ(s) is one hop, whatever min is (§4.1)
+            return self._unfolded(mode, phi, (("hop", label, direction, True),))
+        if mode != "EVENTUALLY" and mode[0] != "UNTIL":
+            raise ValueError(f"not in F_D here: {mode!r}")
+        if lo == 0:
+            return self._walk(mode, phi, label)
+        return self._after_prefix(mode, phi, label, lo, mode_)
+
+    def _walk(self, mode: Any, phi: tuple, label: str) -> str:
+        """min = 0: walks agree with SIMPLE and TRAIL instances."""
         e = ("pos", f"e_{label}", ("?x", "?y"))
         r = self._fresh("r")
         if mode == "EVENTUALLY":  # Rφ(x) :- φ(x).  Rφ(x) :- E(x, y), Rφ(y).
             self._rule(r, [("pos", self.pred(phi), ("?x",))])
             self._rule(r, [e, ("pos", r, ("?y",))])
-        elif mode[0] == "UNTIL":  # Rφψ(x) :- ψ(x).  Rφψ(x) :- φ(x), E(x, y), Rφψ(y).
+        else:  # Rφψ(x) :- ψ(x).  Rφψ(x) :- φ(x), E(x, y), Rφψ(y).
             self._rule(r, [("pos", self.pred(mode[1]), ("?x",))])
             self._rule(r, [("pos", self.pred(phi), ("?x",)), e, ("pos", r, ("?y",))])
-        else:
-            raise ValueError(f"not in F_D here: {mode!r}")
-        if lo == 0:
-            return r
-        r1 = self._fresh("r")  # min 1: the start is not a position
-        self._rule(r1, [e, ("pos", r, ("?y",))])
-        return r1
+        return r
+
+    def _after_prefix(
+        self, mode: Any, phi: tuple, label: str, lo: int, mode_: str
+    ) -> str:
+        """min = m ≥ 1: B holds the first *m* iterations, S the walks after them
+        that avoid what B visited.  A witness is a position of B or of S."""
+        r, b, s = self._fresh("r"), self._fresh("b"), self._fresh("s")
+        nodes = tuple(f"?x{i}" for i in range(lo + 1))
+        hops = list(zip(nodes, nodes[1:]))
+        path = [("pos", f"e_{label}", h) for h in hops]
+        for neq in _shape([("rep", label, lo, mode_, False)])[2]:
+            self._rule(b, [*path, *neq], *nodes)
+        until = mode != "EVENTUALLY"
+        goal = self.pred(mode[1] if until else phi)
+
+        def before(*over: str) -> list[Lit]:
+            """Before the witness, UNTIL requires φ; EVENTUALLY nothing."""
+            return [("pos", self.pred(phi), (v,)) for v in over] if until else []
+
+        for i in range(1, lo + 1):  # the witness is iteration i ≤ m
+            self._rule(
+                r,
+                [("pos", b, nodes), ("pos", goal, (nodes[i],)), *before(*nodes[1:i])],
+                nodes[0],
+            )
+        self._rule(s, [("pos", b, nodes), *before(*nodes[1:])], *nodes, nodes[-1])
+        step = [("pos", s, (*nodes, "?y")), ("pos", f"e_{label}", ("?y", "?z"))]
+        for fresh in _avoids(hops, mode_):
+            self._rule(s, [*step, *fresh, *before("?z")], *nodes, "?z")
+            self._rule(r, [*step, *fresh, ("pos", goal, ("?z",))], nodes[0])
+        return r
 
     def _unfolded(self, mode: Any, phi: tuple, pattern: tuple) -> str:
         r = self._fresh("u")
@@ -418,6 +455,16 @@ def _shapes(pattern: tuple):
             ]
     for steps in options:
         yield _shape(steps)
+
+
+def _avoids(hops: list[tuple[str, str]], mode: str) -> list[list[Lit]]:
+    """The hop (?y, ?z) revisits nothing of *hops*: under SIMPLE no node but
+    the last, from which the walk continues; under TRAIL no edge, one
+    conjunction per choice of the end in which two edges differ."""
+    if mode == "SIMPLE":
+        return [[("cmp", "≠", "?z", a) for a, _b in hops]]
+    per = [[("cmp", "≠", "?y", a), ("cmp", "≠", "?z", b)] for a, b in hops]
+    return [list(c) for c in product(*per)]
 
 
 def _shape(steps: list[tuple]):

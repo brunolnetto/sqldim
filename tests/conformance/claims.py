@@ -341,13 +341,20 @@ CLAIMS: tuple[Claim, ...] = (
         "§8.13 Theorem 1 (key step) and Theorem 2",
         "For a one-hop body under Repeat(·, 0, UNBOUNDED), SIMPLE, TRAIL and walk "
         "semantics (the Datalog rules of Theorem 1, as a least fixpoint) agree on "
-        "EF φ, EX φ and E(φ U ψ).",
-        (E,),
+        "EF φ, EX φ and E(φ U ψ); with min = 1 SIMPLE and walks differ.",
+        (E, W),
         Status.HOLDS,
-        ("check:test_claim_walk_equals_simple_one_hop",),
+        (
+            "check:test_claim_walk_equals_simple_one_hop",
+            "check:test_claim_walk_min_one_counterexample",
+        ),
         "every one-label graph on 3 nodes (self-loops included for EF and EX, "
         "excluded for E(φ U ψ)), every two-valued labelling of φ, ψ, start node "
-        "fixed by symmetry",
+        "fixed by symmetry; min = 1 by the witness s ⇄ t",
+        "",
+        "the proof used the agreement for every min, which s ⇄ t with φ at s only "
+        "refutes under SIMPLE; the spec now starts the recursion after the first "
+        "min iterations (#282)",
     ),
     Claim(
         "CLM-8.13-D4",
@@ -385,7 +392,8 @@ CLAIMS: tuple[Claim, ...] = (
         (),
         note="the translation is executed on a bounded sub-fragment "
         "(CLM-8.13-TRANSL) and its walk/simple step on its own (CLM-8.13-WALK); "
-        "F_D as a whole — Joins over several anchors and PathJoins, IN, nested "
+        "F_D as a whole — Joins over several anchors and PathJoins, an UNBOUNDED "
+        "Repeat inside a longer pattern, IN, nested "
         "sub_filters, outer Refs, several edge labels, non-recursive WITH — "
         "is not",
     ),
@@ -395,28 +403,36 @@ CLAIMS: tuple[Claim, ...] = (
         "The proof's translation — conditions in the T⁺ form with NULL as an "
         "absent fact, a fixed-length path or finite-max Repeat as a union of "
         "edge conjunctions with ≠ literals for SIMPLE and TRAIL, the recursion "
-        "for an UNBOUNDED one-hop Repeat, a negated PathPred and EXCEPT as a "
+        "after the first min iterations for an UNBOUNDED one-hop Repeat, a negated PathPred and EXCEPT as a "
         "negated IDB literal — is a safe, stratified Datalog¬,≤ program whose "
         "perfect model is the query's result.",
         (E,),
         Status.HOLDS,
-        ("check:test_claim_datalog_translation",),
+        (
+            "check:test_claim_datalog_translation",
+            "check:test_claim_datalog_translation_after_min_iterations",
+            "check:test_claim_walk_min_one_counterexample",
+        ),
         "unary queries anchored on one node type, against the reference "
         "semantics: 392 conditions (comparison with a constant and of two "
         "properties under all six operators, IsNull, NOT, AND, OR to depth 2) "
-        "on a node with x, y ∈ {NULL, 0, 1, 2}; 35 queries — EXISTS with "
-        "EVENTUALLY, UNTIL and NEXT over one hop, two hops, Repeat(e, 0|1, "
-        "UNBOUNDED, SIMPLE|TRAIL) and Repeat(e, 0|1, 2, SIMPLE|TRAIL|WALK), with "
+        "on a node with x, y ∈ {NULL, 0, 1, 2}; 51 queries — EXISTS with "
+        "EVENTUALLY, UNTIL and NEXT over one hop, two hops, Repeat(e, 0|1|2, "
+        "UNBOUNDED, SIMPLE|TRAIL), Repeat(e, 0, 2, SIMPLE|WALK) and "
+        "Repeat(e, 1, 2, TRAIL), with "
         "a sub_filter that is UNKNOWN on NULL, their negations, two mixed "
         "conditions, UNION, INTERSECT and EXCEPT — on every graph with one edge "
         "label and x ∈ {NULL, 0, 1}, on 3 nodes without self-loops and on 2 "
-        "with them, up to isomorphism (406 graphs). The stratified evaluator "
+        "with them, up to isomorphism (406 graphs); 18 queries — EVENTUALLY, "
+        "UNTIL and NEXT over Repeat(e, 1|2|3, UNBOUNDED, SIMPLE|TRAIL) — on "
+        "every graph of 4 edges that touches 4 nodes, x ∈ {0, 1}, up to "
+        "renaming of the unlabelled graph (368 graphs). The stratified evaluator "
         "is `tests/conformance/datalog.py`, which refuses an unsafe or "
         "unstratified program",
-        "TRAIL distinctness of two edges is a disjunction (source or target "
-        "differs), so it gives one conjunction of ≠ literals per choice — a "
-        "union of conjunctions, still Datalog, where the proof writes 'a "
-        "conjunction'",
+        "",
+        "the recursion was the same for every min and the domain named "
+        "Repeat(e, 1, UNBOUNDED, SIMPLE) without testing it; there it differed "
+        "from the reference in 157 of 812 cases (#282)",
     ),
     Claim(
         "CLM-8.13-PTIME",
