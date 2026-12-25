@@ -28,6 +28,7 @@ import os
 import duckdb
 
 from sqldim.sinks._connection import OwnsConnection, make_connection
+from sqldim.sinks._names import insert_by_name, key_is_in
 from sqldim.sinks._updates import (
     attributes_per_key,
     milestones_per_key,
@@ -114,20 +115,21 @@ class MotherDuckSink(OwnsConnection):
     ) -> int:
         """Insert all rows from *view_name* into the MotherDuck table.
 
-        The ``INSERT INTO … SELECT *`` flows from the local DuckDB session into
-        MotherDuck via the ATTACH connection without Python-side serialisation.
+        The ``INSERT INTO … BY NAME SELECT *`` flows from the local DuckDB session
+        into MotherDuck via the ATTACH connection without Python-side
+        serialisation.  Columns are matched by name, never by position (#288): a
+        target column the view lacks takes its default, and a view column the
+        target lacks raises :class:`~sqldim.exceptions.SchemaError` before
+        anything is written.
         """
-        con.execute(
-            f"INSERT INTO {self._alias}.{self._schema}.{table_name} "
-            f"SELECT * FROM {view_name}"
-        )
+        insert_by_name(con, view_name, f"{self._alias}.{self._schema}.{table_name}")
         return (con.execute(f"SELECT count(*) FROM {view_name}").fetchone() or (0,))[0]
 
     def close_versions(
         self,
         con: duckdb.DuckDBPyConnection,
         table_name: str,
-        nk_col: str,
+        nk_col: str | list[str],
         nk_view: str,
         valid_to: str,
     ) -> int:
@@ -135,12 +137,13 @@ class MotherDuckSink(OwnsConnection):
 
         Performs an ``UPDATE`` against MotherDuck via the ATTACH connection;
         sets ``is_current = FALSE`` and ``valid_to`` for matching rows.
+        Supports both single-column and composite natural keys.
         """
         tbl = f"{self._alias}.{self._schema}.{table_name}"
         con.execute(f"""
             UPDATE {tbl}
                SET is_current = FALSE, valid_to = '{valid_to}'
-             WHERE {nk_col} IN (SELECT {nk_col} FROM {nk_view})
+             WHERE {key_is_in(nk_col, nk_view)}
                AND is_current = TRUE
         """)
         return (con.execute(f"SELECT count(*) FROM {nk_view}").fetchone() or (0,))[0]

@@ -84,6 +84,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
+- **Wrong data:** a type 2 load into `ParquetSink` or `MotherDuckSink` closed the
+  current version of every key when one key changed, and so did the metadata
+  variant into `ParquetSink`. Only the keys that changed are closed now. The
+  versions closed by mistake are still in the table: they end at a moment when no
+  other version of their key starts (#288).
+- **Wrong data:** `PostgreSQLSink.write` and `MotherDuckSink.write` stored the
+  columns by position, so a table with its columns in another order got values in
+  the wrong columns. They insert by name, as `DuckDBSink` does. A column that the
+  table lacks raises `SchemaError` and nothing is written: rows with other names
+  than the table, which were stored by position before, are now refused (#288).
 - The lazy SCD processors store a change from NULL to an empty text or back, and
   one that only moves a `|` from a column to the next. The `checksum` is equal in
   both cases, so they reported the row as unchanged. The formula of the `checksum`

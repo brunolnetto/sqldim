@@ -91,13 +91,14 @@ class SinkAdapter(Protocol):
         self,
         con: duckdb.DuckDBPyConnection,
         table_name: str,
-        nk_col: str,
+        nk_col: str | list[str],
         nk_view: str,
         valid_to: str,
     ) -> int:
         """
         Mark current rows as historical.
-        `nk_view` is a DuckDB view name containing the NKs to close.
+        `nk_view` is a DuckDB view name containing the NKs to close, and
+        `nk_col` the column of the key, or the list of its columns.
 
         Mutable sinks (PG, DuckDB):  UPDATE in place.
         Immutable sinks (Parquet, Iceberg): overwrite partition.

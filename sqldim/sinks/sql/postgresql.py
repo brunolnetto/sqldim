@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import duckdb
 
 from sqldim.sinks._connection import OwnsConnection, make_connection
+from sqldim.sinks._names import insert_by_name
 from sqldim.sinks._updates import (
     attributes_per_key,
     milestones_per_key,
@@ -121,6 +122,10 @@ class PostgreSQLSink(OwnsConnection):
         ``current_hashes``, ``classified``) are already spill-eligible DuckDB
         TABLEs, so memory pressure is bounded regardless of row count.
 
+        Columns are matched by name, never by position (#288): a target column
+        the view lacks takes its default, and a view column the target lacks
+        raises :class:`~sqldim.exceptions.SchemaError` before anything is written.
+
         *batch_size* is accepted for the ``SinkAdapter`` contract; the insert is
         one statement.
         """
@@ -135,7 +140,7 @@ class PostgreSQLSink(OwnsConnection):
         target = f"{self._alias}.{self._schema}.{table_name}"
         _log.info(f"[sqldim] {table_name}: inserting {total:,} rows …")
         t0 = time.perf_counter()
-        con.execute(f"INSERT INTO {target} SELECT * FROM {view_name}")
+        insert_by_name(con, view_name, target)
         _log.info(
             f"[sqldim] {table_name}: {total:,} rows written "
             f"in {time.perf_counter() - t0:.1f}s"

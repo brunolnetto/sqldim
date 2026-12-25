@@ -34,6 +34,7 @@ from uuid import uuid4
 import duckdb
 
 from sqldim.sinks._errors import SinkUnsupported
+from sqldim.sinks._names import key_is_in
 from sqldim.sinks._updates import (
     attributes_per_key,
     milestones_per_key,
@@ -197,7 +198,7 @@ class ParquetSink:
         self,
         con: duckdb.DuckDBPyConnection,
         table_name: str,
-        nk_col: str,
+        nk_col: str | list[str],
         nk_view: str,
         valid_to: str,
     ) -> int:
@@ -205,9 +206,10 @@ class ParquetSink:
 
         Every other row — historical versions and other keys — is kept as
         it was.  The table is rewritten inside DuckDB, never in Python.
+        Supports both single-column and composite natural keys.
         """
         src = self.current_state_sql(table_name)
-        match = f"({nk_col} IN (SELECT {nk_col} FROM {nk_view}) AND is_current = TRUE)"
+        match = f"({key_is_in(nk_col, nk_view)} AND is_current = TRUE)"
         closed = _count(con, f"SELECT count(*) FROM {src} WHERE {match}")
         if not closed:
             return 0
