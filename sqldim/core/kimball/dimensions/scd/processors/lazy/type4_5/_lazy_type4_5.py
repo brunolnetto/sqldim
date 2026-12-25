@@ -5,6 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from sqldim.sinks._connection import connection_for
+from sqldim.sinks._updates import (
+    equal_rows_once,
+    one_row_per_key,
+    refuse_repeated_keys,
+    repeats_a_key,
+)
 
 from datetime import datetime, timezone
 
@@ -63,6 +69,18 @@ class LazyType4Processor:
         self.sink = sink
         self.batch_size = batch_size
         self._con = connection_for(sink, con)
+
+    def _register_batch(self, source: str) -> None:
+        """Register *source* as ``incoming``, with one row per natural key.
+
+        Checked here because the mini-dimension is written before the base one.
+        """
+        view = "CREATE OR REPLACE VIEW incoming AS"
+        self._con.execute(f"{view} SELECT * FROM {source}")
+        keys = [self.natural_key]
+        if repeats_a_key(self._con, "incoming", keys):
+            self._con.execute(f"{view} {equal_rows_once(source, keys)}")
+            refuse_repeated_keys(self._con, self.base_dim_table, "incoming", keys)
 
     def _upsert_mini_dim(self) -> int:
         """Step 1 — upsert distinct profile combos and resolve profile SKs."""
@@ -123,6 +141,7 @@ class LazyType4Processor:
             LEFT JOIN current_checksums c
                    ON cast(i.{nk} as varchar) = cast(c.{nk} as varchar)
         """)
+        one_row_per_key(self._con, self.base_dim_table, [nk])
         self._con.execute(f"""
             CREATE OR REPLACE VIEW new_rows AS
             SELECT * EXCLUDE (_scd_class, _checksum),
@@ -178,9 +197,7 @@ class LazyType4Processor:
         now = datetime.now(timezone.utc).isoformat()
         src_sql = coerce_source(source).as_sql(self._con)
 
-        self._con.execute(f"""
-            CREATE OR REPLACE VIEW incoming AS SELECT * FROM {_as_subquery(src_sql)}
-        """)
+        self._register_batch(_as_subquery(src_sql))
 
         mini_dim_rows = self._upsert_mini_dim()
         self._attach_profile_sk()

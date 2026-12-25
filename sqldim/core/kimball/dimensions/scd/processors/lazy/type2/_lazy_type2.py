@@ -9,6 +9,7 @@ Both delegate storage to a :class:`SinkAdapter`.
 from __future__ import annotations
 
 from sqldim.sinks._connection import connection_for
+from sqldim.sinks._updates import one_row_per_key
 
 from datetime import datetime, timezone
 from typing import Any
@@ -88,6 +89,7 @@ class LazySCDProcessor(_Type2StreamMixin):
         self._register_source(source)
         self._register_current_checksums(table_name)
         self._classify()
+        one_row_per_key(self._con, table_name, self._nk_cols)
 
         result = SCDResult()
         result.inserted = self._write_new(table_name, now)

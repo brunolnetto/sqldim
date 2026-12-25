@@ -21,6 +21,7 @@ Expected DB schema for each SCD2 table managed by this processor::
 from __future__ import annotations
 
 from sqldim.sinks._connection import connection_for
+from sqldim.sinks._updates import one_row_per_key
 
 import logging
 import re
@@ -184,6 +185,7 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
             table_name
         )  # TABLE: current_hashes (PG → NK + hash, once)
         self._classify()  # TABLE: classified (hash join, once; spill-eligible)
+        one_row_per_key(self._con, table_name, self._nk_cols)
 
         # Drop source tables as soon as classified is built to free memory.
         # classified has everything we need; incoming and current_hashes are no

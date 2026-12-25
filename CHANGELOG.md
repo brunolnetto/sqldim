@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SinkUnsupported` and before anything is written. PostgreSQL kept the first value,
   a rotation in DuckDB and MotherDuck the last. Equal rows count as one; DuckDB
   used to refuse them (#271).
+- **Behaviour change:** the lazy SCD processors (types 1 to 6, and the metadata
+  variant of type 2) and `LazyAccumulatingLoader` insert one row per key. They gave
+  a key that a batch brings twice two current versions, so its facts counted
+  twice. Equal rows now count as one. Rows that differ in any column raise
+  `SinkUnsupported` before anything is written; `process_stream()` counts that
+  batch as failed. The loader joins the rows of a new key, as it does for a stored
+  one. To keep the latest row of each key, select it in the source or pass
+  `deduplicate_by` to `process_stream()` (#273).
 - MotherDuck is declared *partial* for every query capability and for its sink,
   because nothing has run on it. No query or write is refused for that. The
   backend matrix counts apart what was checked only as SQL or as a plan (#264).

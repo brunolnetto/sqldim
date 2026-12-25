@@ -10,6 +10,8 @@ import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
+from sqldim.sinks._updates import one_row_per_key
+
 _log = logging.getLogger(__name__)
 
 
@@ -19,6 +21,7 @@ class _MetadataStreamMixin:
     if TYPE_CHECKING:
         _register_current_hashes: Any
         _con: Any
+        _nk_cols: Any
         _update_local_hashes_after_batch: Any
         _register_source_from_sql: Any
         _classify: Any
@@ -44,6 +47,7 @@ class _MetadataStreamMixin:
         try:
             self._register_source_from_sql(sql_fragment)
             self._classify()
+            one_row_per_key(self._con, table_name, self._nk_cols)
 
             self._con.execute("DROP TABLE IF EXISTS incoming")
 

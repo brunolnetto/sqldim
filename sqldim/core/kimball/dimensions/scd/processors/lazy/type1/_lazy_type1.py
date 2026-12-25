@@ -8,6 +8,7 @@ Delegates all storage to a :class:`SinkAdapter`.
 from __future__ import annotations
 
 from sqldim.sinks._connection import connection_for
+from sqldim.sinks._updates import one_row_per_key
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
 
@@ -49,6 +50,7 @@ class LazyType1Processor:
         self._register_source(source)
         self._register_current_checksums(table_name)
         self._classify()
+        one_row_per_key(self._con, table_name, [self.natural_key])
 
         result = SCDResult()
         # a batch that is refused is refused before anything is written
@@ -207,6 +209,7 @@ class LazyType1Processor:
         try:
             self._register_source_from_sql(dedup_sql)
             self._classify()
+            one_row_per_key(self._con, table_name, [self.natural_key])
 
             batch_result = _SCDResult()
             # a batch that is refused is refused before anything is written

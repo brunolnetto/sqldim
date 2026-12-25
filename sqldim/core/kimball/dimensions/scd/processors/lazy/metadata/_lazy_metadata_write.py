@@ -54,11 +54,12 @@ class _MetadataWriteMixin:
         self._con.execute(f"""
             CREATE OR REPLACE TABLE old_metadata_snapshot AS
             SELECT {nk_d_sel},
-                   d.metadata AS _old_metadata
+                   arg_max(d.metadata, d.valid_from) AS _old_metadata
             FROM {_as_subquery(db_sql)} d
             JOIN changed_nks c
               ON {join_cnd}
             WHERE d.is_current = TRUE
+            GROUP BY {nk_d_sel}
         """)
 
         # Step 3 — expire old versions

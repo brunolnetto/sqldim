@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from sqldim.sinks._connection import connection_for
+from sqldim.sinks._updates import joined_rows, repeats_a_key
 from sqldim.sources.base import from_item
 
 import asyncio
@@ -60,6 +61,9 @@ class LazyAccumulatingLoader:
         Process incoming records.
 
         - Rows whose match key is absent from the current state are INSERTed.
+          Several rows of one new key are joined: each may bring other milestones.
+          Two values for one milestone, or different values in another column,
+          raise ``SinkUnsupported`` before anything is written.
         - Rows that already exist have their NULL milestone columns filled.
 
         Returns ``{"inserted": n, "updated": n}``.
@@ -81,14 +85,20 @@ class LazyAccumulatingLoader:
         """)
 
         # New rows: natural key is not in the current state
-        self._con.execute(f"""
-            CREATE OR REPLACE VIEW new_rows AS
-            SELECT i.*
+        new_rows = f"""
+            (SELECT i.*
             FROM incoming i
             LEFT JOIN current_keys c
                    ON cast(i.{mc} as varchar) = cast(c.{mc} as varchar)
-            WHERE c.{mc} IS NULL
-        """)
+            WHERE c.{mc} IS NULL)
+        """
+        if repeats_a_key(self._con, new_rows, [mc]):
+            new_rows = joined_rows(
+                self._con, self.table_name, mc, new_rows, self.milestone_columns
+            )
+        self._con.execute(
+            f"CREATE OR REPLACE VIEW new_rows AS SELECT * FROM {new_rows}"
+        )
 
         # Update view: rows that match an existing record
         mc_and_milestones = ", ".join(
