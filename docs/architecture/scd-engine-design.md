@@ -73,7 +73,8 @@ Types 1, 3 and 6 update rows in place, which leaves the stored `checksum` as it 
 
 - **Algorithm**: MD5 hex digest
 - **Input**: All columns listed in `track_columns`, sorted alphabetically
-- **Serialization**: Values are JSON-serialized before hashing (handles complex types consistently)
+- **Serialization**: The eager engine and the metadata variant JSON-serialize the values. The other lazy processors hash the text of the columns with `|` between them and NULL as an empty text
+- **What the text hides**: NULL and an empty text, or a `|` that moves to the next column, give the same hash. Types 2, 4 and 5 also compare which stored columns are NULL and how many `|` each holds. Types 1, 3 and 6 compare a hash that tells them apart
 - **Location**: `handler.py:54-71` (eager), `_scd_base.py:94` (lazy)
 - **Determinism**: Alphabetical sort + JSON serialization ensures identical input → identical checksum across runs
 

@@ -11,7 +11,10 @@ from sqldim.sinks._connection import connection_for
 from sqldim.sinks._updates import column_types, one_row_per_key
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
-from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import checksum_of
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
+    fingerprint_of,
+    row_checksum,
+)
 
 
 def _as_subquery(sql: str) -> str:
@@ -88,8 +91,8 @@ class LazyType6Processor:
         from sqldim.sources import coerce_source
 
         _sql = coerce_source(source).as_sql(self._con)
-        t1_hash = checksum_of(self.type1_columns, self._stored)
-        t2_hash = checksum_of(self.type2_columns, self._stored)
+        t1_hash = fingerprint_of(self.type1_columns, self._stored)
+        t2_hash = fingerprint_of(self.type2_columns, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
             SELECT *,
@@ -109,8 +112,8 @@ class LazyType6Processor:
         self._stored = column_types(
             self._con, current, self.type1_columns + self.type2_columns
         )
-        t1_hash = checksum_of(self.type1_columns, self._stored)
-        t2_hash = checksum_of(self.type2_columns, self._stored)
+        t1_hash = fingerprint_of(self.type1_columns, self._stored)
+        t2_hash = fingerprint_of(self.type2_columns, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_state AS
             SELECT {nk},
@@ -146,16 +149,13 @@ class LazyType6Processor:
         *now* with ``is_current = TRUE``.
         """
         all_cols = self.type1_columns + self.type2_columns
-        full_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in all_cols
-        )
         self._con.execute(f"""
             CREATE OR REPLACE VIEW new_rows AS
             SELECT * EXCLUDE (_scd_class, _t1_checksum, _t2_checksum),
                    '{now}'::varchar AS valid_from,
                    NULL             AS valid_to,
                    TRUE             AS is_current,
-                   md5({full_hash}) AS checksum
+                   {row_checksum(all_cols)} AS checksum
             FROM classified
             WHERE _scd_class = 'new'
         """)
@@ -169,9 +169,6 @@ class LazyType6Processor:
         """
         nk = self.natural_key
         all_cols = self.type1_columns + self.type2_columns
-        full_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in all_cols
-        )
         self._con.execute(f"""
             CREATE OR REPLACE VIEW t2_nks AS
             SELECT {nk} FROM classified WHERE _scd_class = 'type2_changed'
@@ -183,7 +180,7 @@ class LazyType6Processor:
                    '{now}'::varchar AS valid_from,
                    NULL             AS valid_to,
                    TRUE             AS is_current,
-                   md5({full_hash}) AS checksum
+                   {row_checksum(all_cols)} AS checksum
             FROM classified
             WHERE _scd_class = 'type2_changed'
         """)
@@ -253,8 +250,8 @@ class LazyType6Processor:
         Computes separate type-1 and type-2 checksum columns so the Type-6
         classifier can distinguish which kind of change applies per row.
         """
-        t1_hash = checksum_of(self.type1_columns, self._stored)
-        t2_hash = checksum_of(self.type2_columns, self._stored)
+        t1_hash = fingerprint_of(self.type1_columns, self._stored)
+        t2_hash = fingerprint_of(self.type2_columns, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
             SELECT *,

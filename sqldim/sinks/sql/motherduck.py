@@ -257,9 +257,10 @@ class MotherDuckSink(OwnsConnection):
         )
         view_sql = (
             f"CREATE OR REPLACE VIEW {output_view} AS\n"
-            f"SELECT t.{returning_col}, {t_cols}\n"
+            f"SELECT min(t.{returning_col}) AS {returning_col}, {t_cols}\n"
             f"FROM {tbl} t\n"
-            f"INNER JOIN (SELECT DISTINCT {cols_str} FROM {view_name}) v ON {view_join}"
+            f"INNER JOIN (SELECT DISTINCT {cols_str} FROM {view_name}) v ON {view_join}\n"
+            f"GROUP BY {t_cols}"
         )
         return insert_sql, view_sql
 
@@ -275,8 +276,12 @@ class MotherDuckSink(OwnsConnection):
         """Identical to DuckDBSink.upsert() but qualified to the MotherDuck alias."""
         tbl = f"{self._alias}.{self._schema}.{table_name}"
         cols_str = ", ".join(conflict_cols)
-        inner_join = " AND ".join(f"src.{c} = t.{c}" for c in conflict_cols)
-        view_join = " AND ".join(f"t.{c} = v.{c}" for c in conflict_cols)
+        inner_join = " AND ".join(
+            f"src.{c} IS NOT DISTINCT FROM t.{c}" for c in conflict_cols
+        )
+        view_join = " AND ".join(
+            f"t.{c} IS NOT DISTINCT FROM v.{c}" for c in conflict_cols
+        )
         insert_sql, view_sql = self._upsert_sql(
             tbl,
             view_name,

@@ -16,6 +16,10 @@ from typing import Any
 
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
+    row_checksum,
+    shape_of,
+)
 from sqldim.core.kimball.dimensions.scd.processors.lazy.type2._lazy_type2_stream import (
     _Type2StreamMixin,
 )  # noqa: F401
@@ -72,6 +76,9 @@ class LazySCDProcessor(_Type2StreamMixin):
             [natural_key] if isinstance(natural_key, str) else list(natural_key)
         )
         self.track_columns = sorted(track_columns)
+        self._compared = (
+            f"{row_checksum(self.track_columns)} || {shape_of(self.track_columns)}"
+        )
         self.sink = sink
         self.batch_size = batch_size
         self._con = connection_for(sink, con)
@@ -109,18 +116,18 @@ class LazySCDProcessor(_Type2StreamMixin):
         from sqldim.sources import coerce_source
 
         _sql = coerce_source(source).as_sql(self._con)
-        cols = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.track_columns
-        )
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
             SELECT *,
-                   md5({cols}) AS _checksum
+                   {self._compared} AS _checksum
             FROM {_as_subquery(_sql)}
         """)
 
     def _register_current_checksums(self, table_name: str) -> None:
         """Materialise a slim (NK + checksum) TABLE from the sink's current state.
+
+        The checksum is the stored one with the shape of the tracked columns, which
+        tells apart what the checksum cannot (see ``lazy/_stored.py``).
 
         A TABLE is used instead of a VIEW so the remote source (PostgreSQL,
         MotherDuck…) is scanned exactly once.  All downstream references to
@@ -131,7 +138,7 @@ class LazySCDProcessor(_Type2StreamMixin):
         sql = self.sink.current_state_sql(table_name)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_checksums AS
-            SELECT {nk_select}, checksum AS _checksum
+            SELECT {nk_select}, checksum || {shape_of(self.track_columns)} AS _checksum
             FROM {_as_subquery(sql)}
             WHERE is_current = TRUE
         """)
@@ -193,7 +200,7 @@ class LazySCDProcessor(_Type2StreamMixin):
                    '{now}'::varchar AS valid_from,
                    NULL             AS valid_to,
                    TRUE             AS is_current,
-                   _checksum        AS checksum
+                   {row_checksum(self.track_columns)} AS checksum
             FROM classified
             WHERE _scd_class = 'new'
         """)
@@ -222,7 +229,7 @@ class LazySCDProcessor(_Type2StreamMixin):
                     '{now}'::varchar AS valid_from,
                     NULL             AS valid_to,
                     TRUE             AS is_current,
-                    _checksum        AS checksum,
+                    {row_checksum(self.track_columns)} AS checksum,
                     CASE WHEN _scd_class = 'reconnect' THEN FALSE
                          ELSE FALSE
                     END              AS is_inferred
@@ -238,7 +245,7 @@ class LazySCDProcessor(_Type2StreamMixin):
                     '{now}'::varchar AS valid_from,
                     NULL             AS valid_to,
                     TRUE             AS is_current,
-                    _checksum        AS checksum
+                    {row_checksum(self.track_columns)} AS checksum
                 FROM classified
                 WHERE _scd_class IN ('changed', 'reconnect')
             """)
@@ -309,12 +316,9 @@ class LazySCDProcessor(_Type2StreamMixin):
 
         Used by :meth:`process_stream` to bypass :func:`~sqldim.sources.coerce_source`.
         """
-        cols = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.track_columns
-        )
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
-            SELECT *, md5({cols}) AS _checksum
+            SELECT *, {self._compared} AS _checksum
             FROM ({sql_fragment})
         """)
 

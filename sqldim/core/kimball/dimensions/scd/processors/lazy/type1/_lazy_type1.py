@@ -11,7 +11,10 @@ from sqldim.sinks._connection import connection_for
 from sqldim.sinks._updates import column_types, one_row_per_key
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
-from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import checksum_of
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
+    fingerprint_of,
+    row_checksum,
+)
 
 
 def _as_subquery(sql: str) -> str:
@@ -69,7 +72,7 @@ class LazyType1Processor:
         from sqldim.sources import coerce_source
 
         _sql = coerce_source(source).as_sql(self._con)
-        checksum = checksum_of(self.track_columns, self._stored)
+        checksum = fingerprint_of(self.track_columns, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
             SELECT *,
@@ -89,7 +92,7 @@ class LazyType1Processor:
         self._stored = column_types(self._con, current, self.track_columns)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_checksums AS
-            SELECT {nk}, {checksum_of(self.track_columns, self._stored)} AS _checksum
+            SELECT {nk}, {fingerprint_of(self.track_columns, self._stored)} AS _checksum
             FROM {current}
             WHERE is_current = TRUE
         """)
@@ -121,7 +124,7 @@ class LazyType1Processor:
                    '{now}'::varchar AS valid_from,
                    NULL             AS valid_to,
                    TRUE             AS is_current,
-                   _checksum        AS checksum
+                   {row_checksum(self.track_columns)} AS checksum
             FROM classified
             WHERE _scd_class = 'new'
         """)
@@ -168,7 +171,7 @@ class LazyType1Processor:
 
     def _register_source_from_sql(self, sql_fragment: str) -> None:
         """Register an already-resolved SQL fragment as the ``incoming`` view."""
-        checksum = checksum_of(self.track_columns, self._stored)
+        checksum = fingerprint_of(self.track_columns, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
             SELECT *, {checksum} AS _checksum
