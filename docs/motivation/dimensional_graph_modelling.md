@@ -3033,14 +3033,18 @@ T = (S, Act, →, ℓ)      S = N_I     Act = L × {fwd, rev}     ℓ(s) = P(s)
 
 Edge labels are actions; reverse traversal is the action `(l, rev)`; property bags label states. In §8.1–§8.10, G, N and E denote G_I, N_I and E_I.
 
-**Derived Kripke structure.** A PathPred with pattern `π` and sub-filter `φ` is evaluated on the product of `T` with the pattern's automaton `A_π`, which has one position per hop and a loop for each Repeat:
+**Derived Kripke structure.** A PathPred with pattern `π` and sub-filter `φ` is evaluated on the product of `T` with the pattern's automaton `A_π`, which has one position per hop and a loop for each Repeat. A state also remembers what the current Repeat may not do again:
 
 ```
-K_π = (S × positions(A_π),  {((n,i),(m,j)) | n —α→ m in T, i —α→ j in A_π},  L_π)
-L_π((n, i)) = {p⁺ | atom p of φ is TRUE at n} ∪ {p⁻ | p is FALSE at n}     -- §6.1 encoding, aliases of position i
+K_π = (S × positions(A_π) × Mem,  R_π,  L_π)
+R_π = {((n,i,μ),(m,j,μ')) | n —α→ m in T, i —α→ j in A_π, the step is admitted by μ, μ' extends μ by the step}
+μ   = the iterations done in the current Repeat and, under SIMPLE, the nodes or, under TRAIL, the edges it has
+      visited; empty outside a Repeat and at its entry
+      a step is admitted when it stays within max and repeats nothing the mode forbids; it leaves a Repeat after min
+L_π((n, i, μ)) = {p⁺ | atom p of φ is TRUE at n} ∪ {p⁻ | p is FALSE at n}     -- §6.1 encoding, aliases of position i
 ```
 
-Paths of `K_π` from `(start, 0)` correspond one to one to path instances of `π`. CTL formulas (§4.1) are interpreted on `K_π` over maximal paths (D31); R is not assumed total. `SignaturePred` constrains the action word of a run of `T`, not the states of `K_π`.
+A state is accepting when nothing more of `π` is required; states from which no accepting state is reachable are dropped. Paths of `K_π` from `(start, 0, ∅)` to an accepting state correspond one to one to path instances of `π`, each read with the iteration it assigns to every hop. By R4 (§3.2) `μ` ranges over a finite set and every path is finite. The memory is needed only for Repeat: without it, `Repeat(e, 0, UNBOUNDED)` on `s ⇄ t` has a cycle in `K_π`, and no instance under SIMPLE or TRAIL is infinite. CTL formulas (§4.1) are interpreted on `K_π` over maximal paths (D31); R is not assumed total. `SignaturePred` constrains the action word of a run of `T`, not the states of `K_π`.
 
 Consequences: CTL/LTL model checking applies to `K_π`. The BDD layer is standard symbolic machinery (Bryant 1986; Clarke et al. 1986). PathPred(FORALL/EXISTS, ALL) are the CTL path quantifiers A/E over the paths of `K_π`, and TemporalMode provides the CTL operators of §4.1.
 
@@ -3058,7 +3062,7 @@ Proof, by construction. If f is constantly 0, take `AND(a, NOT(a))` for any a �
 
 - It says nothing about which atoms exist. A condition that is not a Boolean function of the chosen atoms cannot be expressed over them. With A = {`x > 5`}, the predicate `x > 3` is not expressible: at x = 4 it is TRUE while the only atom is FALSE, and at x = 0 both are FALSE — so it is not a function of the atom.
 - It is not a claim of completeness relative to first-order logic, CTL, or the class of analytical queries. Each would need its own statement and proof; none is made in this specification.
-- Under SQL's three-valued logic AND, OR and NOT are not complete for functions over {TRUE, FALSE, UNKNOWN}; the theorem holds over the two-valued encoding of §6.1, where each nullable atom contributes the variables p⁺ and p⁻.
+- It does not carry over to nullable atoms, which can be UNKNOWN. When every atom is UNKNOWN so is every filter tree, so "p is not TRUE" has no tree. In the encoding of §6.1, where a nullable atom contributes the variables p⁺ and p⁻, the filters built with AND, OR and NOT are exactly the monotone functions of these variables other than constant TRUE: T⁺(NOT p) = p⁻ is itself a variable, and AND and OR are monotone; conversely the DNF of a monotone function has no negation, and constant FALSE is `p AND NOT p` by Δ_excl. `NotTrue` (§6.1) and `IsNull` express what is missing.
 
 ### 8.3  Minterms, maxterms, canonical form
 
@@ -3100,7 +3104,7 @@ EXISTS = disjunction over path instances (a DNF whose terms are the per-instance
 
 ### 8.6  Finite traversal space
 
-The number of simple path instances in G_I is finite: total ≤ Σₖ |N_I|! / (|N_I|-k)! · m^k, where k is the number of nodes of a path (1 ≤ k ≤ |N_I|) and m is the maximum number of parallel edges between an ordered pair of nodes (m = 1 when G_I has no edge). Parallel edges with different labels are distinct instances (§3.3 `key`), so the node sequences alone do not bound them. BridgeSemantics(CAUSAL), once validated acyclic (§2.4): DAG — no cycles. This bounds execution, and grows with the data. The number of path *patterns* is a schema quantity: at most Σ_{j=0}^{k} (2·|E_S|)^j patterns of at most k hops, each hop taking an edge type forwards or (VerbHop⁻¹) backwards. A Repeat contributes its body's hops once: `min` and `max` are parameters (§8.15), not part of the pattern.
+The number of simple path instances in G_I is finite: total ≤ Σₖ |N_I|! / (|N_I|-k)! · m^k, where k is the number of nodes of a path (1 ≤ k ≤ |N_I|) and m is the maximum number of edges between two distinct nodes, counted in both directions (m = 1 when G_I has no edge): a path may traverse an edge against its direction. For patterns that only follow edge direction, m may count the edges of an ordered pair. Parallel edges with different labels are distinct instances (§3.3 `key`), so the node sequences alone do not bound them. BridgeSemantics(CAUSAL), once validated acyclic (§2.4): DAG — no cycles. This bounds execution, and grows with the data. The number of path *patterns* is a schema quantity. There are Σ_{j=0}^{k} (2·|E_S|)^j *hop sequences* of at most k hops, each hop taking an edge type forwards or (VerbHop⁻¹) backwards. A Repeat contributes its body's hops once: `min`, `max` and `mode` are parameters (§8.15), not part of the pattern. Which hops a Repeat encloses is part of it: `Repeat(e) · Repeat(e)` and `Repeat(e · e)` are two patterns over one sequence. A sequence of j hops can be grouped into plain hops and Repeats in F(2j+1) ≤ 3^j ways, with F the Fibonacci numbers (F(1) = F(2) = 1), so there are Σ_{j=0}^{k} F(2j+1)·(2·|E_S|)^j patterns, and at most Σ_{j=0}^{k} (6·|E_S|)^j.
 
 ### 8.7  RelationshipSubgraph containment lattice
 
@@ -3141,9 +3145,21 @@ The branches are disjoint and cover every outcome, so at least one relation hold
 
 ### 8.9  Temporal property class hierarchy
 
+The classes are those of the safety-progress hierarchy of Manna and Pnueli [31]. It classifies properties of one infinite trace. A property expressible in LTL is in a class iff a formula of the corresponding syntactic class expresses it (Chang, Manna and Pnueli; Theorem 6 of [32] states the correspondence):
+
 ```
-SAFETY, LIVENESS ∈ Π₁/Σ₁.  RESPONSE ∈ Π₂.  PERSISTENCE ∈ Σ₂.  RECURRENCE ∈ GF.
+TemporalProperty (§4.1), on one trace     Class of the hierarchy    Syntactic class
+SAFETY(bad)              G ¬bad           safety                    Π₁
+LIVENESS(good)           F good           guarantee                 Σ₁
+RESPONSE(trig, resp)     G(trig → F resp) recurrence                Π₂
+PERSISTENCE(good)        F G good         persistence               Σ₂
+-- (no window)           G F good         recurrence                Π₂      -- for comparison; §4.1 states a window
+RECURRENCE(good, win)    good in every period of a fixed win: safety, Π₁    -- a period without good refutes it
 ```
+
+DGM's LIVENESS is the *guarantee* class. The hierarchy has no class called liveness; that name belongs to a different classification, the safety–liveness one.
+
+**Scope.** The classes say nothing about evaluation: DGM evaluates finite traces (§4.1), on which `F G good` and `G F good` both say that `good` holds at the last position. They explain the verdicts on an open trace (§4.1): a finite prefix can settle a guarantee positively and a safety property negatively, and can settle neither G F nor F G. With a fixed window a completed period without `good` could settle RECURRENCE negatively; the table of §4.1 answers UNDETERMINED there, which is an open point (#282).
 
 ### 8.10  SIGNATURE_ENTROPY as information-theoretic measure
 
@@ -3159,9 +3175,13 @@ Relationship to recommender routing: high H → Stage 1 characterisation (Free e
 
 ```
 QH1  Finite schema       N_AB, E_AB and every property signature K_S(T) are finite.
-QH2  Hop bound           path patterns have at most h hops (max_hops, §8.16.2); Repeat bounds
-                         min and max are parameters, not part of the question.
-QH3  Expression bound    SExpr and Expr nest to depth at most d (ArithExpr, Func, aggregate arguments).
+QH2  Join bound          path patterns have at most h hops (max_hops, §8.16.2) and a Join has at most J
+                         elements beside its anchors; Repeat bounds min and max are parameters, not part
+                         of the question.
+QH3  Expression bound    SExpr and Expr nest to depth at most d (ArithExpr, Func, aggregate arguments);
+                         PathPreds nest to depth at most p (sub_filter, UNTIL and SINCE arguments); at most
+                         s atoms or terms of a question differ only in their slots; an In list and a
+                         SignaturePred sequence have at most ℓ elements.
 QH4  Finite formalism    the operator vocabularies — ComparisonOp, AggFn, ArithOp, ScalarFn, TemporalMode,
                          Strategy kinds, TemporalWindow kinds, RankFn, StatFn, GraphAlgorithm kinds — are finite.
 QH5  Structural question a question is a skeleton: every constant (threshold, literal, window length,
@@ -3173,11 +3193,11 @@ QH6  Syntactic identity  two skeletons are the same question iff they have the s
 
 **Theorem (Question completeness).** Under QH1–QH6, for any two node types `A, B ∈ N_S`:
 
-1. *Finiteness and enumeration.* `Q_valid(A, B)` is finite, and there is an algorithm that lists each of its elements exactly once, reading only `(G_AB, K_S, Σ|_AB, h, d)` and no instance data.
+1. *Finiteness and enumeration.* `Q_valid(A, B)` is finite, and there is an algorithm that lists each of its elements exactly once, reading only `(G_AB, K_S, Σ|_AB)` and the bounds `(h, J, d, p, s, ℓ)` of QH2 and QH3, and no instance data.
 2. *Decidable membership.* Whether a given skeleton belongs to `Q_valid(A, B)` is decidable from the same inputs.
-3. *Coverage.* For every instance graph typed over `G_S` and every concrete query `Q` whose join scope lies in `G_AB` and which satisfies the typing rules (§4.1, §5) and `Σ|_AB`, replacing the constants of `Q` by parameter slots yields a skeleton `q ∈ Q_valid(A, B)` and a parameter assignment `π ∈ Π_valid(q)` with `Q = q(π)`.
+3. *Coverage.* For every instance graph typed over `G_S` and every concrete query `Q` within the bounds of QH2 and QH3 whose join scope lies in `G_AB` and which satisfies the typing rules (§4.1, §5) and `Σ|_AB`, replacing the constants of `Q` by parameter slots yields a skeleton `q ∈ Q_valid(A, B)` and a parameter assignment `π ∈ Π_valid(q)` with `Q = q(π)`.
 
-Part 1 alone would be close to trivial: any finite vocabulary has finitely many bounded combinations. The content of the theorem lies in parts 2 and 3 together with the instance independence of part 1. The question space is computed from the schema alone, membership can be checked, and every concrete question a user can pose over `G_AB` is a point of `Q_valid × Π_valid` — none falls outside it.
+Part 1 alone would be close to trivial: any finite vocabulary has finitely many bounded combinations. The content of the theorem lies in parts 2 and 3 together with the instance independence of part 1. The question space is computed from the schema alone, membership can be checked, and every concrete question a user can pose over `G_AB` within the bounds is a point of `Q_valid × Π_valid`. A question outside them is a point of the space with larger bounds.
 
 **Proof, by construction.**
 
@@ -3185,12 +3205,14 @@ Part 1 alone would be close to trivial: any finite vocabulary has finitely many 
 
 ```
 (a) Join        a set of path patterns over G_AB of at most h hops each, connecting the anchors:
-                at most Σ_{j≤h} (2|E_AB|)^j patterns per connection (§8.6)            — finite by QH1, QH2
+                at most J of them, each one of at most Σ_{j≤h} (6|E_AB|)^j patterns (§8.6)
+                                                                                        — finite by QH1, QH2
 (b) Atoms       structural atoms: a Ref in scope, a ComparisonOp and a typed parameter slot, or two
                 Refs and a ComparisonOp; PathPred atoms over the patterns of (a) with a TemporalMode;
-                SExpr operands of depth ≤ d                                             — finite: m atoms
-(c) Where       a Boolean function of the m atoms, represented by its canonical BDD:
-                at most 2^(2^m) functions                                               — finite by QH6
+                SExpr operands of depth ≤ d; In and SignaturePred up to ℓ elements; each atom at most
+                s times with slots of its own; PathPreds nested ≤ p, level by level     — finite by QH3: m atoms
+(c) Where       the canonical BDD of a filter over the m atoms. A nullable atom has two variables, p⁺
+                and p⁻ (§6.1): at most 2^(2^(2m)) functions                             — finite by QH6
 (d) Band 2      a GroupBy subset of the properties in scope, aggregates (AggFn × measure SExpr of
                 depth ≤ d), and a Having function of the AggRef atoms                   — finite
 (e) Band 3      window functions from the finite kinds over the Band 2 schema, and a Qualify function  — finite
@@ -3200,22 +3222,22 @@ The algorithm iterates over (a)–(e) in nested loops in a fixed order. It emits
 
 *Membership.* Given a skeleton, check that each component is drawn from the corresponding finite set, that it type-checks, and that no annotation rule rejects it. Each check is a finite computation on the inputs.
 
-*Coverage.* Let `Q` be a concrete query as in part 3. Its Join uses patterns of at most h hops in `G_AB` (QH2), so (a) contains it. Its predicates are Boolean combinations of comparisons whose operands are Refs or constants; abstracting the constants gives atoms in (b) and a Boolean function in (c). The same holds for Bands 2 and 3 by QH3–QH4. The resulting skeleton passes the typing and annotation checks because `Q` does, so it is emitted, and the abstracted constants form `π`, which satisfies `Π_valid` because `Q` satisfies `Σ|_AB`. ∎
+*Coverage.* Let `Q` be a concrete query as in part 3. Its Join uses patterns of at most h hops in `G_AB` (QH2), so (a) contains it. Its predicates are Boolean combinations of atoms whose operands are Refs or constants, within the bounds of QH3; abstracting the constants gives atoms in (b) and a filter in (c). The same holds for Bands 2 and 3 by QH3–QH4. The resulting skeleton passes the typing and annotation checks because `Q` does, so it is emitted, and the abstracted constants form `π`, which satisfies `Π_valid` because `Q` satisfies `Σ|_AB`. ∎
 
 **Outside the claim.**
 - *Parameters.* `Π(q)` is not claimed finite: thresholds, `as_of` and damping factors range over infinite or continuous domains (§8.15). Enumeration over parameters requires a declared discretisation (§8.16.6).
 - *Data-dependent equivalence.* Two skeletons that happen to return the same result on the current data are distinct questions. The quotient by such equivalence depends on the instance and is not part of `Q_valid`.
-- *Without QH2 or QH3.* Unbounded path length or expression depth makes the set of skeletons infinite. The bounds are hypotheses, not consequences.
+- *Without QH2 or QH3.* Any of their bounds left out makes the set of skeletons infinite: longer paths, more joins, deeper expressions, `EX φ`, `EX EX φ`, …, `x = ? OR x = ? OR …`, or longer lists. The bounds are hypotheses, not consequences. The enumeration of §12.3 lists the part with p = 0 and s = 1, and without `In`, `SignaturePred` and Repeat.
 - *Without another hypothesis.* The set is infinite as well. An infinite signature (QH1) or operator vocabulary (QH4) gives an atom or an aggregate per element. If constants belong to the question (QH5), `x > 1`, `x > 2`, … are all different questions. If identity is the written text (QH6 dropped), so are `p`, `NOT NOT p`, …
 
-**Corollary (Schema determinacy).** `Q_valid(A, B)` and its cardinality are functions of `(G_AB, K_S, Σ|_AB, k)` only. Two instance graphs typed over the same schema graph have the same `Q_valid(A, B)`; inserting or deleting instances changes query results, `GraphStatistics` and recommender scores (§8.12), never the question space. By the projection lemma (§3.4.5), every question in `Q_valid(A, B)` is well-typed for every pair of instances `(a, b)` with `h_N(a) = A`, `h_N(b) = B`.
+**Corollary (Schema determinacy).** `Q_valid(A, B)` and its cardinality are functions of `(G_AB, K_S, Σ|_AB)` and the bounds of QH2 and QH3 only. Two instance graphs typed over the same schema graph have the same `Q_valid(A, B)`; inserting or deleting instances changes query results, `GraphStatistics` and recommender scores (§8.12), never the question space. By the projection lemma (§3.4.5), every question in `Q_valid(A, B)` is well-typed for every pair of instances `(a, b)` with `h_N(a) = A`, `h_N(b) = B`.
 
 **Anchor sets.** Everything in this section is stated for two anchors for readability and holds for any valid anchor set `𝒜` (§3.4.6), with `G_𝒜` in place of `G_AB`: `Q_space(𝒜)` is the set of valid queries whose Join binds every anchor alias and whose scope lies in `G_𝒜`; `Q_valid(𝒜)` removes those that violate `Σ|_𝒜`; `Q_valid(A, B)` is `Q_valid({A, B})`. The proof uses only the finiteness of `N_𝒜`, `E_𝒜` and the property signatures (QH1), so the theorem and the schema-determinacy corollary carry over unchanged. Two bounds depend on the number of anchors `k`:
 
 ```
 Computing G_𝒜        k breadth-first searches of depth h over U(G_S):  O(k · (|N_S| + |E_S|))
-Path patterns        at most Σ_{j=0}^{h} (2·|E_𝒜|)^j  — independent of k, since E_𝒜 ⊆ E_S
-Join skeletons       a Join connecting k anchors uses at most k − 1 connecting paths of ≤ h hops:
+Path patterns        without Repeat, at most Σ_{j=0}^{h} (2·|E_𝒜|)^j  — independent of k, since E_𝒜 ⊆ E_S
+Join skeletons       a Join connecting k anchors uses at most k − 1 connecting paths of ≤ h hops, without Repeat:
                      at most ((2·|E_𝒜|)^h)^(k−1) skeletons — exponential in k
 ```
 
@@ -3475,14 +3497,17 @@ class QueryDAG:
         # Q₁ ⊆ Q₂: applies BDD implication for Band 1 leaf queries
         # Returns False (conservative) for Band 2/3 compositions
         n1, n2 = self.nodes[q1_id], self.nodes[q2_id]
-        if n1.is_leaf and n2.is_leaf and n1.band == B1 and n2.band == B1:
+        # Same skeleton: same TemporalContext, anchors, joins, strategies and projection.
+        # Between different joins, implication of the filters proves nothing.
+        if (n1.is_leaf and n2.is_leaf and n1.band == B1 and n2.band == B1
+                and n1.skeleton == n2.skeleton):
             return self.bdd.implies(n1.where_bdd_id, n2.where_bdd_id)
         return False
 ```
 
 **Canonical form theorem (soundness).** If two composed queries reduce to the same query DAG node, they are equivalent: they return the same result on every instance graph.
 
-*Proof.* By induction on construction. A leaf is identified with another leaf only when their BDD ids, anchors and patterns coincide, and equal BDD ids denote equal Boolean functions of the same atoms. Each elimination rule replaces a node by an equivalent one: the semiring identities hold for all instances, and a containment rule fires only when `contains` returns True, which it does only on a proof of containment (BDD implication for Band 1 leaves). The sharing rule merges nodes only when operator and children are identical. ∎
+*Proof.* By induction on construction. A leaf is identified with another leaf only when all their parts coincide — TemporalContext, anchors, joins with their patterns and strategies, BDD ids, and Bands 2 and 3 — and equal BDD ids denote equal Boolean functions of the same atoms, constants included. Each elimination rule replaces a node by an equivalent one: the semiring identities hold for all instances, and a containment rule fires only when `contains` returns True, which it does only on a proof of containment: two Band 1 leaves with one skeleton keep the rows of one join that pass their filters, so BDD implication of the filters is containment of the results. The skeletons must agree. `Anchor(Customer)` with `x > 5` is not contained in `Anchor(Customer)` joined to `placed` with no filter, although the filter implies TRUE: a customer with no sale is in the first only. The sharing rule merges nodes only when operator and children are identical. ∎
 
 **Completeness is not claimed.** Equivalent queries can reduce to different nodes. The equivalence test therefore has two answers — EQUIVALENT (same node) and UNKNOWN (different nodes) — and never answers NOT EQUIVALENT:
 
@@ -3638,7 +3663,7 @@ Family           Parameters                              Domain
                  edge_resolution                         {STRICT, LAX}
                  per-hop TemporalOrdering                point | Allen
 
-Π_strategy       per BoundPath strategy                  {ALL, SHORTEST, K_SHORTEST(k), MIN_WEIGHT}
+Π_strategy       per BoundPath strategy                  {ALL, SHORTEST, K_SHORTEST, MIN_WEIGHT}
                  per Repeat min, max, mode               ℕ; ℕ ∪ {UNBOUNDED}; {SIMPLE, TRAIL, WALK}
                  K_SHORTEST cardinality k                ℕ
 
@@ -3670,6 +3695,8 @@ A(A, B) = Σ_{q ∈ Q_valid(A, B)} Π(q)
 
 This is a sigma type (dependent sum) — `Π(q)` depends on which `q` we are parameterizing, because different questions have different parameter slots. A snapshot query with no Band 2 has no `Π_agg` factor; a query with no `GraphExpr` has no `Π_algo` factor.
 
+**Slots that the skeleton fixes.** §8.11 counts the AggFn of each aggregate, the GroupBy keys, PARTITION BY and ORDER BY as part of the skeleton (d, e). For `q ∈ Q_valid(A, B)` they are therefore already chosen: each of these slots holds the single value `q` gives it, and `Π(q)` does not count its alternatives a second time. The table lists their full domains because changing one of them is a move of the recommender (§8.16.6) — a move to another skeleton.
+
 **Annotation constraints on parameters.** `Σ|_AB` constrains the parameter space just as it constrains the question space:
 
 ```
@@ -3689,19 +3716,20 @@ Annotation projection rules:
 | MedallionLayer(n, BRONZE) | BRONZE nodes excluded from GroupBy in Π_agg; planner warning activated |
 | WeightConstraint(ALLOCATIVE) | Unweighted PathAgg excluded from Π_agg |
 
-**Theorem (Parameter completeness).** For any question `q ∈ Q_valid(A, B)`, the valid parameter space `Π_valid(q)` is constructively characterizable from the query structure `q` and `Σ|_AB`.
+**Theorem (Parameter completeness).** For any question `q ∈ Q_valid(A, B)`, the valid parameter space `Π_valid(q)` is constructively characterizable from the query structure `q` and `Σ|_AB`: there is an algorithm that reads `q` and `Σ|_AB` alone and returns the finite list of slots of `q`, the domain of each, and a decidable predicate on assignments that holds exactly for the members of `Π_valid(q)`.
 
-*Proof sketch.* Each parameter slot has a type-determined domain. Each annotation constraint projects out a definable subset. Finite Σ → finite constraints → definable complement. The discrete projection `Π_discrete_valid(q)` is finite and enumerable; the continuous projection is characterized by interval constraints on timestamps and thresholds. ∎
+*Proof.* A skeleton is a finite term, so it has finitely many slots, and the table gives the domain of each from its type. Each row of the annotation table is a condition on finitely many slots of `q` that compares their values with each other or with constants of Σ, which is decidable. `Σ|_AB` is finite, so the conjunction of its conditions is decidable. ∎
 
 **Parameter type stratification.** Parameters fall into three computational types:
 
 ```
 Type                Examples                                   Cardinality
 ────────────────────────────────────────────────────────────────────────────
-Discrete finite     Strategy choice, AggFn, resolution mode,   |Π_discrete| finite,
-                    CommAlg variant                             enumerable
+Discrete finite     Strategy kind, RepeatMode, resolution      |Π_discrete| finite,
+                    mode, CommAlg variant                       enumerable
 
-Discrete infinite   K_SHORTEST(k), max_depth, iterations       countable (ℕ-valued)
+Discrete infinite   k of K_SHORTEST, min, max, max_depth,      countable (ℕ-valued)
+                    iterations
 
 Continuous          as_of timestamp, filter thresholds,         uncountable (ℝ-valued)
                     PAGE_RANK damping
@@ -3709,7 +3737,7 @@ Continuous          as_of timestamp, filter thresholds,         uncountable (ℝ
 
 The discrete finite projection is the **parametric skeleton** — the finite set of structurally distinct configurations. The continuous parameters fill metric-valued slots within each discrete configuration.
 
-**Corollary (Finite parametric skeleton).** The discrete parametric skeleton `Π_discrete_valid(q)` is finite for every `q ∈ Q_valid(A, B)`. The full discrete analytical skeleton `|Q_valid| × max|Π_discrete_valid|` is therefore finite — the recommender can enumerate all structurally distinct parameterizations without visiting the continuous dimensions.
+**Corollary (Finite parametric skeleton).** Let `Π_discrete_valid(q)` be the projection of `Π_valid(q)` on the slots of finite domain, the first row of the table. It is finite for every `q ∈ Q_valid(A, B)`, as a subset of a finite product. The slots with values in ℕ are discrete but not part of it. The full discrete analytical skeleton `|Q_valid| × max|Π_discrete_valid|` is therefore finite — the recommender can enumerate it without visiting the infinite dimensions.
 
 **Parameter equivalence.** Two parameterizations can yield identical results:
 
@@ -3763,7 +3791,7 @@ Parametric moves are often lower-cost than structural moves — they do not chan
 A_composed(A, B) = Σ_{q ∈ Q_algebra(A, B)} Π(q)
 ```
 
-The query DAG canonical form (§8.14) extends naturally: two parameterized composed queries `(q₁, π₁)` and `(q₂, π₂)` are equivalent if they reduce to the same DAG node with the same discrete parametric configuration on each leaf; the converse is not claimed. Continuous parameters (timestamps, thresholds) are not part of the canonical form — they affect result values but not query structure.
+The query DAG canonical form (§8.14) extends naturally: two parameterized composed queries `(q₁, π₁)` and `(q₂, π₂)` are equivalent if they reduce to the same DAG node with the same parameter assignment on each leaf; the converse is not claimed. With the same skeletons and other thresholds or timestamps they are the same question (QH5) asked with other values, and their results can differ.
 
 ### 8.16  Vocabulary decomposition and analytical space characterisation
 
@@ -3954,7 +3982,7 @@ Each architectural component of this specification, the section that defines it,
 | Query exporter (SQL, Cypher, SPARQL, DGM_JSON/YAML), sinks | §6.4 | `core/query/dgm/exporters.py`, `planner/_capabilities.py`, `sinks/` | DuckDB SQL is the only emitter; native PostgreSQL, Cypher, SPARQL and DGM_JSON/YAML have none and refuse every query; sinks as in the backend matrix — DuckDB and PostgreSQL supported; Parquet appends, its SCD2 close and merge partial; Delta appends only and refuses SCD2 close and merge; Iceberg partial, its MERGE on merge-on-read tables only; MotherDuck storage not executed in CI |
 | Recommender | §7 | `core/query/dgm/recommender/` | Module present |
 | Question lattice, `Q_valid(𝒜)` enumeration and move graph | §8.11, §12.3, §12.7 | `core/query/dgm/lattice/` | Backs `dgm_what_can_i_answer`; the enumeration equals the §12.3 construction on its checked domain (`CLM-8.11-ENUM`); coverage (theorem part 3) not evidenced |
-| Question algebra, query DAG, CSE, persistent keys | §8.13–§8.14 | `core/query/dgm/algebra.py`, `_dag.py`, `_cse.py`, `planner/_ir_identity.py` | `question_key`, `result_key` and `deps(plan)` implemented (#148); `QuestionAlgebra.minimize` is wrong over UNION ALL (#186); `CLM-8.14-CANON` not evidenced |
+| Question algebra, query DAG, CSE, persistent keys | §8.13–§8.14 | `core/query/dgm/algebra.py`, `_dag.py`, `_cse.py`, `planner/_ir_identity.py` | `question_key`, `result_key` and `deps(plan)` implemented (#148); `QuestionAlgebra.minimize` is wrong over UNION ALL (#186); `CLM-8.14-CANON` holds on a bounded domain |
 | Parameter space Π(q) | §8.15 | `core/query/dgm/parameters.py` | Module present; `CLM-8.15-PARAM` not evidenced |
 | Natural language interface | §11 | `core/query/dgm/nl/` | `nl/pipeline/`: the fifteen components of §11.10, with recovery (D50) and followed `ASYNC` jobs (D51), behind `sqldim nl ask --dataset` and `dgm_query`; time patterns and windows, composed questions, `SAMPLE` and the grounding report of §12.8 are refused. The heuristic graph remains only for demo mode (D47) |
 | Supervisor agent | §12 | `core/query/dgm/nl/supervisor/` | Contracts, bounded concurrency and authorization implemented (#129, #130, #142); `dgm_what_can_i_answer`, `dgm_validate_invariant` and `dgm_map_analytical_space` available, `dgm_query`, `dgm_sensitivity_sweep`, `dgm_correlate` and `dgm_explore_from` with a language model, `dgm_store_finding` and `dgm_retrieve_related` with a knowledge base (and, for the second, a move graph) |
@@ -4542,6 +4570,10 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 
 [30] Marcel, P., Negre, E. (2011). A survey of query recommendation techniques for datawarehouse exploration. *EDA 2011*.
 
+[31] Manna, Z., Pnueli, A. (1990). A Hierarchy of Temporal Properties. *Proceedings of the 9th ACM Symposium on Principles of Distributed Computing (PODC)*, 377–408.
+
+[32] Sickert, S., Esparza, J. (2020). An Efficient Normalisation Procedure for Linear Temporal Logic and Very Weak Alternating Automata. *LICS 2020*. https://arxiv.org/abs/2005.00472 — Theorem 6, adapted from Černá and Pelánek, and Chang, Manna and Pnueli.
+
 
 ### 10.6  Changelog
 
@@ -4607,7 +4639,7 @@ The rows for §3–§7 are provisional: they were assigned from the section stru
 | 8.2–8.6 | Propositional completeness, minterms, duality, finite traversal space | E | Textbook. The scope of each claim is stated in its section. |
 | 8.7 | Containment lattice of cones | A | Elementary reachability. |
 | 8.8 | Allen exhaustiveness | E | Allen [9]. |
-| 8.9 | Temporal property classes | E | Standard temporal-logic classification. |
+| 8.9 | Temporal property classes | E | Manna and Pnueli [31]; correspondence with the syntactic classes [32]. |
 | 8.10 | `SIGNATURE_ENTROPY` | A | Shannon entropy as a routing signal; the signal is N. |
 | 8.11 | Question completeness | N | Finiteness is elementary (§8.11 says so); the content is decidable membership and instance independence. |
 | 8.12 | Semantic scoring of the lattice | C | No evaluation. |

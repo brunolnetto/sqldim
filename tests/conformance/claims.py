@@ -156,23 +156,46 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "CLM-8.1-KRIPKE",
         "§8.1 Derived Kripke structure",
-        "Paths of K_π from (start, 0) correspond one to one to path instances of π.",
-        (N,),
-        Status.UNCHECKED,
-        (),
-        note="no product automaton is built by the oracle",
+        "Paths of K_π from (start, 0, ∅) to an accepting state correspond one to one "
+        "to path instances of π, where a state holds the node, the position in the "
+        "pattern and the memory of the current Repeat.",
+        (E, W),
+        Status.HOLDS,
+        (
+            "check:test_claim_kripke_paths_are_instances",
+            "check:test_claim_kripke_without_memory_counterexample",
+        ),
+        "K_π built from the text of §8.1, its paths compared as a multiset with the "
+        "oracle's instances: 18 patterns — one hop in either direction, two hops, "
+        "Repeat(e, 0|1|2, UNBOUNDED, SIMPLE|TRAIL), Repeat(e, 0|2, 3, "
+        "SIMPLE|TRAIL|WALK), a Repeat after a hop, before a hop and after another "
+        "Repeat — on every one-label graph on 3 nodes without self-loops and on 2 "
+        "with them, every start",
+        "",
+        "the states were (node, position). On s ⇄ t with Repeat(e, 0, UNBOUNDED) "
+        "that K_π has a cycle, and the only SIMPLE instances from s are (s) and "
+        "(s, t) (#282)",
     ),
     Claim(
         "CLM-8.2-PC",
         "§8.2 Propositional completeness",
         "Every Boolean function of a finite atom set A is expressed by a filter tree "
         "over A with AND, OR, NOT; a condition that is not a function of the atoms "
-        "(x > 3 over {x > 5}) is not.",
+        "(x > 3 over {x > 5}) is not. Over nullable atoms the filters are the "
+        "monotone functions of p⁺ and p⁻ other than constant TRUE.",
         (E, R, P),
         Status.HOLDS,
-        ("check:test_claim_propositional_completeness", "cases:THM-PC-*"),
+        (
+            "check:test_claim_propositional_completeness",
+            "check:test_claim_filters_over_nullable_atoms",
+            "cases:THM-PC-*",
+        ),
         "all 2^(2^m) functions for m ≤ 3 atoms, by the proof's minterm "
-        "construction; the scope counterexample at x = 4 and x = 0",
+        "construction; the scope counterexample at x = 4 and x = 0; every filter "
+        "over 1 and 2 nullable atoms, by closure under Kleene AND, OR and NOT",
+        "the scope note said that the theorem holds over p⁺ and p⁻. It does not: "
+        'when every atom is UNKNOWN no filter tree is TRUE, so "p is not TRUE" '
+        "has none (#282)",
     ),
     Claim(
         "CLM-8.3-CUBE",
@@ -211,31 +234,45 @@ CLAIMS: tuple[Claim, ...] = (
         "§8.6 Finite traversal space",
         "The number of simple path instances in G_I is at most "
         "Σ_k |N_I|!/(|N_I|−k)! · m^k, where m ≥ 1 is the maximum number of "
-        "parallel edges between an ordered pair of nodes (1 without edges).",
+        "edges between two distinct nodes in both directions (1 without edges); in "
+        "one direction if no hop is reversed.",
         (E, W),
         Status.HOLDS,
         (
             "check:test_claim_simple_path_bound_one_label",
             "check:test_claim_simple_path_bound_parallel_edges",
+            "check:test_claim_simple_path_bound_with_reverse_hops",
             "check:test_claim_simple_path_bound_counterexample",
+            "check:test_claim_simple_path_bound_reverse_counterexample",
         ),
         "k read as the number of nodes, 1 ≤ k ≤ |N_I|; every one-label graph on "
         "≤ 4 nodes (m = 1); every graph on ≤ 3 nodes with up to 2 parallel "
-        "edges of distinct labels per ordered pair, and on 2 nodes with up to 3",
+        "edges of distinct labels per ordered pair, and on 2 nodes with up to 3 "
+        "(m ≤ 6 with reverse hops)",
         "simple path instances are counted by §3.3 key, so parallel edges are "
         "distinct instances",
         "the bound was Σ_k |N_I|!/(|N_I|−k)!, which counts node sequences: nodes "
         "a, b and edges (a,b,x), (a,b,y), (a,b,z) give 5 simple path instances "
-        "(2 of length 0, 3 of length 1) against 4; the corrected bound is 24",
+        "(2 of length 0, 3 of length 1) against 4; the corrected bound is 24. Then m counted an ordered pair only: "
+        "edges (a,b) and (b,a) with reverse hops give 6 instances against 4 for "
+        "m = 1; the bound for m = 2 is 12 (#282)",
     ),
     Claim(
         "CLM-8.6-PATTERNS",
         "§8.6 Finite traversal space",
-        "There are at most Σ_{j=0}^{k} (2·|E_S|)^j path patterns of at most k hops.",
+        "There are Σ_{j=0}^{k} F(2j+1)·(2·|E_S|)^j ≤ Σ_{j=0}^{k} (6·|E_S|)^j path "
+        "patterns of at most k hops, F the Fibonacci numbers.",
         (E,),
         Status.HOLDS,
-        ("check:test_claim_pattern_count",),
-        "|E_S| ≤ 3, k ≤ 4: the enumeration meets the bound with equality",
+        (
+            "check:test_claim_pattern_count",
+            "check:test_claim_pattern_count_counterexample",
+        ),
+        "|E_S| ≤ 3, k ≤ 4: every pattern generated from the grammar of §3.2, "
+        "equal in number to the first sum",
+        "",
+        "the bound Σ_j (2·|E_S|)^j counts hop sequences and not how Repeats group "
+        "them: one edge type and one hop give 5 patterns against 3 (#282)",
     ),
     Claim(
         "CLM-8.7-CONE",
@@ -266,12 +303,16 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "CLM-8.9-HIER",
         "§8.9 Temporal property class hierarchy",
-        "SAFETY, LIVENESS ∈ Π₁/Σ₁; RESPONSE ∈ Π₂; PERSISTENCE ∈ Σ₂; RECURRENCE ∈ GF.",
-        (N,),
-        Status.UNCHECKED,
+        "On one infinite trace SAFETY is Π₁ (safety), LIVENESS Σ₁ (guarantee), "
+        "RESPONSE and RECURRENCE without a window Π₂ (recurrence), PERSISTENCE Σ₂ "
+        "(persistence); RECURRENCE with a fixed window is Π₁.",
+        (C,),
+        Status.CITED,
         (),
-        note="no proof and no citation in the spec (the classes are those of "
-        "Manna and Pnueli's safety-progress hierarchy, which is not cited)",
+        note="Manna and Pnueli [31]; the correspondence of the classes with Σ and Π "
+        "is Theorem 6 of Sickert and Esparza [32]. That a fixed window makes "
+        "RECURRENCE a safety property is argued in the text, not cited. Until #282 "
+        "the text named RECURRENCE's class GF, which is a form of formula",
     ),
     Claim(
         "CLM-8.10-ENTROPY",
@@ -291,7 +332,9 @@ CLAIMS: tuple[Claim, ...] = (
         (P,),
         Status.UNCHECKED,
         (),
-        note="the theorem as a whole is not checked: CLM-8.11-ENUM checks that "
+        note="until #282 the hypotheses did not bound the nesting of PathPreds, the "
+        "joins, the slots per atom or the length of lists, and the theorem was "
+        "false. The theorem as a whole is not checked: CLM-8.11-ENUM checks that "
         "the §12.3 construction lists Q_valid on a bounded domain; membership "
         "(part 2) and coverage (part 3) have no independent check",
     ),
@@ -300,7 +343,8 @@ CLAIMS: tuple[Claim, ...] = (
         "§8.11 Question completeness, part 1; §12.3 `dgm_what_can_i_answer` "
         "enumeration",
         "The construction (a)–(e) of §12.3, with its Σ rules, lists each skeleton "
-        "of Q_valid(𝒜) exactly once and in non-decreasing grade.",
+        "of the part of Q_valid(𝒜) it describes exactly once and in non-decreasing "
+        "grade.",
         (E,),
         Status.HOLDS,
         ("check:test_claim_question_enumeration",),
@@ -317,7 +361,9 @@ CLAIMS: tuple[Claim, ...] = (
         "BDD size does not depend on the variable order that §8.14 leaves to "
         "the atoms' encoding. Outside the domain: properties of a "
         "FactlessFact, constellations (DA1–DA3), time-ordered bridges and "
-        "Joins of more than one hop",
+        "Joins of more than one hop. Both sides take the six comparison operators "
+        "as six atoms, so x ≠ ? and NOT(x = ?) are two skeletons, where §6.1 makes "
+        "them one (#283)",
     ),
     Claim(
         "CLM-8.11-QH",
@@ -328,8 +374,10 @@ CLAIMS: tuple[Claim, ...] = (
         Status.HOLDS,
         ("check:test_claim_question_hypotheses_are_used",),
         "the first members of one family per hypothesis — QH1: 0 … 3 Boolean "
-        "properties; QH2: paths of 1 … 6 hops, told apart by chains; QH3: sums "
-        "of 1 … 6 terms, told apart by x = 1; QH4: 1 … 6 aggregate functions; "
+        "properties; QH2: paths of 1 … 6 hops, told apart by chains, and Joins "
+        "of 1 … 6 paths, by their number of tuples; QH3: sums of 1 … 6 terms, told "
+        "apart by x = 1, EX nested 1 … 6 times, told apart by chains, and "
+        "x = c₁ OR … with 1 … 6 constants; QH4: 1 … 6 aggregate functions; "
         "QH5: x > c for six constants, told apart by the values of x; QH6: six "
         "spellings p, NOT NOT p, … of one Boolean function",
         "the check shows that the members compared are distinct (QH1 and QH4: "
@@ -450,18 +498,32 @@ CLAIMS: tuple[Claim, ...] = (
         "CLM-8.14-CANON",
         "§8.14 Canonical form theorem (soundness)",
         "Two composed queries that reduce to the same query DAG node are equivalent.",
-        (P,),
-        Status.UNCHECKED,
-        (),
+        (E, P),
+        Status.HOLDS,
+        (
+            "check:test_claim_canonical_form_is_sound",
+            "check:test_claim_canonical_form_counterexample",
+        ),
+        "the `make` and `contains` of §8.14 written again in the check: every UNION "
+        "and INTERSECT up to two operators deep over 8 Band 1 leaves (a dimension "
+        "alone or joined to a fact, with 4 filters over one atom), on the instance "
+        "with one entity of each kind",
+        "JOIN nodes, Bands 2 and 3 and filters over several atoms are outside the "
+        "domain and rest on the proof",
+        "`contains` compared the filters of two leaves and not their joins: "
+        "UNION(customers with x > 5, customers joined to a sale) reduced to the "
+        "second and lost a customer with no sale. sqldim compares the joins (#282)",
     ),
     Claim(
         "CLM-8.15-PARAM",
         "§8.15 Parameter completeness; finite parametric skeleton",
-        "Π_valid(q) is constructively characterisable; its discrete part is finite.",
+        "An algorithm reads q and Σ|_AB and gives the slots of q, their domains and a "
+        "decidable predicate for Π_valid(q); its projection on the slots of finite "
+        "domain is finite.",
         (P,),
         Status.UNCHECKED,
         (),
-        note="proof sketch only",
+        note="the terms are defined since #282; no check evaluates them",
     ),
     Claim(
         "CLM-8.16.6-NBHD",
@@ -473,10 +535,13 @@ CLAIMS: tuple[Claim, ...] = (
         Status.HOLDS,
         (
             "check:test_claim_neighbourhood_bound",
+            "check:test_claim_neighbourhood_bound_on_a_toy_space",
             "check:test_claim_neighbourhood_bound_counterexample",
         ),
         "the GroupBy line exactly, for every key set of every size g over "
-        "|V_P| ≤ 6 properties; the other lines summed on a toy skeleton space; "
+        "|V_P| ≤ 6 properties; all six lines together by comparing pairs of points "
+        "of a toy space of 18,432 (2 atoms, 3 properties, 2 hops, 1 aggregate, an "
+        "ordered and an unordered parameter), from 96 of them; "
         "the §8.16.8 arithmetic (56)",
         "",
         "the line read 'replace one GroupBy key ≤ |V_P|', which fails when q "

@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR 0026).
 
 ### Changed
+- The specification corrects eleven statements that a review of its 30 claims
+  refuted or found too broad: the Datalog translation of paths with a minimum
+  length (§8.13), containment between different joins (§8.14), the bounds that
+  question completeness needs (§8.11), and §8.1, §8.2, §8.6, §8.9 and §8.15.
+  No code changes: the queries checked already agreed with the corrected text
+  (#282).
 - **Behaviour change:** `update_milestones` keeps a milestone that is already set,
   as its documentation said. The DuckDB, PostgreSQL, MotherDuck and Parquet sinks
   replaced it with the new value, also through `LazyAccumulatingLoader`. To correct
