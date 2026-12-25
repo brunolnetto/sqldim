@@ -120,6 +120,8 @@ class SinkAdapter(Protocol):
         """
         Overwrite attribute columns in place for SCD Type 1 / hybrid Type 6.
         `updates_view` must contain (nk_col, *update_cols).
+        Equal rows of one key count as one; different ones raise
+        ``SinkUnsupported`` and nothing is written.
 
         Mutable sinks: single UPDATE … FROM.
         Immutable sinks: partition rewrite inside DuckDB.
@@ -140,6 +142,8 @@ class SinkAdapter(Protocol):
         `column_pairs` is a list of (current_col, previous_col) tuples.
         For each matched NK: previous_col = current_col, current_col = incoming.
         `rotations_view` must contain (nk_col, *[c for c, _ in column_pairs]).
+        Equal rows of one key count as one; different ones raise
+        ``SinkUnsupported`` and nothing is written.
         Returns rows updated.
         """
         ...
@@ -158,6 +162,8 @@ class SinkAdapter(Protocol):
         A milestone that is NULL takes the incoming value; one that is set is
         kept, also when another value arrives.  Correcting a recorded milestone
         is another operation.
-        Returns the number of rows in `updates_view`.
+        The milestones of one key may come in several rows.  Two values for one
+        milestone raise ``SinkUnsupported`` and nothing is written.
+        Returns the number of keys in `updates_view`.
         """
         ...

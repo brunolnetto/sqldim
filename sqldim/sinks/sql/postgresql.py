@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import duckdb
 
 from sqldim.sinks._connection import OwnsConnection, make_connection
+from sqldim.sinks._updates import attributes_per_key, milestones_per_key
 from sqldim.sinks._write_id import (
     CommitRecordMismatch,
     SinkNotAttached,
@@ -222,17 +223,16 @@ class PostgreSQLSink(OwnsConnection):
         update_cols: list[str],
     ) -> int:
         """Apply SCD-1 in-place attribute updates via a DuckDB UPDATE … FROM clause."""
+        rows = attributes_per_key(con, table_name, nk_col, updates_view, update_cols)
         set_clause = ",\n               ".join(f"{c} = u.{c}" for c in update_cols)
         con.execute(f"""
             UPDATE {self._alias}.{self._schema}.{table_name} t
                SET {set_clause}
-              FROM {updates_view} u
+              FROM {rows} u
              WHERE t.{nk_col} = u.{nk_col}
                AND t.is_current = TRUE
         """)
-        return (con.execute(f"SELECT count(*) FROM {updates_view}").fetchone() or (0,))[
-            0
-        ]
+        return (con.execute(f"SELECT count(*) FROM {rows}").fetchone() or (0,))[0]
 
     def rotate_attributes(
         self,
@@ -247,6 +247,9 @@ class PostgreSQLSink(OwnsConnection):
         Shifts each ``(current_col, previous_col)`` pair in a single SQL
         statement, atomically rotating current values to the previous column.
         """
+        rows = attributes_per_key(
+            con, table_name, nk_col, rotations_view, [c for c, _ in column_pairs]
+        )
         set_clause = ",\n               ".join(
             f"{prev} = t.{curr},\n               {curr} = r.{curr}"
             for curr, prev in column_pairs
@@ -254,13 +257,11 @@ class PostgreSQLSink(OwnsConnection):
         con.execute(f"""
             UPDATE {self._alias}.{self._schema}.{table_name} t
                SET {set_clause}
-              FROM {rotations_view} r
+              FROM {rows} r
              WHERE t.{nk_col} = r.{nk_col}
                AND t.is_current = TRUE
         """)
-        return (
-            con.execute(f"SELECT count(*) FROM {rotations_view}").fetchone() or (0,)
-        )[0]
+        return (con.execute(f"SELECT count(*) FROM {rows}").fetchone() or (0,))[0]
 
     def update_milestones(
         self,
@@ -275,18 +276,19 @@ class PostgreSQLSink(OwnsConnection):
         Uses ``COALESCE`` so only NULL milestone columns are filled from the
         incoming batch; already-completed milestones remain unchanged.
         """
+        rows = milestones_per_key(
+            con, table_name, match_col, updates_view, milestone_cols
+        )
         set_clause = ",\n               ".join(
             f"{c} = COALESCE(t.{c}, u.{c})" for c in milestone_cols
         )
         con.execute(f"""
             UPDATE {self._alias}.{self._schema}.{table_name} t
                SET {set_clause}
-              FROM {updates_view} u
+              FROM {rows} u
              WHERE t.{match_col} = u.{match_col}
         """)
-        return (con.execute(f"SELECT count(*) FROM {updates_view}").fetchone() or (0,))[
-            0
-        ]
+        return (con.execute(f"SELECT count(*) FROM {rows}").fetchone() or (0,))[0]
 
     # ── Context manager ───────────────────────────────────────────────────
 

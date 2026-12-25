@@ -102,11 +102,12 @@ class LazyAccumulatingLoader:
                     ON cast(i.{mc} as varchar) = cast(c.{mc} as varchar)
         """)
 
-        inserted = self.sink.write(
-            self._con, "new_rows", self.table_name, self.batch_size
-        )
+        # a batch that is refused is refused before anything is written
         updated = self.sink.update_milestones(
             self._con, self.table_name, mc, "update_rows", self.milestone_columns
+        )
+        inserted = self.sink.write(
+            self._con, "new_rows", self.table_name, self.batch_size
         )
         self._con.execute("DROP VIEW IF EXISTS incoming")
         self._con.execute("DROP VIEW IF EXISTS new_rows")

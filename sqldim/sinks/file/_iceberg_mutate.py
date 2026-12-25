@@ -19,6 +19,7 @@ import duckdb
 
 from sqldim.exceptions import SchemaError
 from sqldim.sinks._errors import SinkUnsupported
+from sqldim.sinks._updates import attributes_per_key, milestones_per_key
 
 #: The rows of the update that a stored row matches carry this column.
 _HIT = "sqldim_hit"
@@ -103,7 +104,7 @@ class _IcebergMutateMixin:
         with _registered(con, iceberg_table.scan().to_arrow()) as old:
             joined = (
                 f"{old} t LEFT JOIN (SELECT DISTINCT *, TRUE AS {_HIT} "
-                f"FROM ({incoming})) u ON {on}"
+                f"FROM {incoming}) u ON {on}"
             )
             changed = _count(con, f"SELECT count(*) FROM {joined} WHERE u.{_HIT}")
             if not changed:
@@ -117,8 +118,8 @@ class _IcebergMutateMixin:
             )
             if len(rows) != _count(con, f"SELECT count(*) FROM {old}"):
                 raise SinkUnsupported(
-                    f"{table_name}: the update gives one key different values in "
-                    "several rows. Nothing was written"
+                    f"{table_name}: a stored row matches several rows of the batch. "
+                    "Nothing was written"
                 )
         iceberg_table.overwrite(rows)
         return changed
@@ -141,7 +142,7 @@ class _IcebergMutateMixin:
             con,
             table_name,
             nk_col,
-            f"SELECT {keys} FROM {nk_view}",
+            f"(SELECT {keys} FROM {nk_view})",
             {"is_current": "FALSE", "valid_to": literal},
             current_only=True,
         )
@@ -159,7 +160,7 @@ class _IcebergMutateMixin:
             con,
             table_name,
             nk_col,
-            f"SELECT {nk_col}, {', '.join(update_cols)} FROM {updates_view}",
+            attributes_per_key(con, table_name, nk_col, updates_view, update_cols),
             {c: f"u.{c}" for c in update_cols},
             current_only=True,
         )
@@ -175,12 +176,12 @@ class _IcebergMutateMixin:
         """Rotate SCD3 current → previous columns on the current rows matched."""
         columns = {prev: f"t.{curr}" for curr, prev in column_pairs}
         columns |= {curr: f"u.{curr}" for curr, _ in column_pairs}
-        currents = ", ".join(curr for curr, _ in column_pairs)
+        currents = [curr for curr, _ in column_pairs]
         return self._change(
             con,
             table_name,
             nk_col,
-            f"SELECT {nk_col}, {currents} FROM {rotations_view}",
+            attributes_per_key(con, table_name, nk_col, rotations_view, currents),
             columns,
             current_only=True,
         )
@@ -198,7 +199,9 @@ class _IcebergMutateMixin:
             con,
             table_name,
             match_col,
-            f"SELECT {match_col}, {', '.join(milestone_cols)} FROM {updates_view}",
+            milestones_per_key(
+                con, table_name, match_col, updates_view, milestone_cols
+            ),
             {c: f"COALESCE(t.{c}, u.{c})" for c in milestone_cols},
             current_only=False,
         )

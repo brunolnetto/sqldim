@@ -56,8 +56,9 @@ class LazyType3Processor:
         self._classify()
 
         result = SCDResult()
-        result.inserted = self._write_new(table_name)
+        # a batch that is refused is refused before anything is written
         result.versioned = self._rotate_changed(table_name)
+        result.inserted = self._write_new(table_name)
         result.unchanged = self._count_unchanged()
         self._con.execute("DROP VIEW IF EXISTS incoming")
         self._con.execute("DROP TABLE IF EXISTS current_checksums")
@@ -237,8 +238,9 @@ class LazyType3Processor:
             self._classify()
 
             batch_result = _SCDResult()
-            batch_result.inserted = self._write_new(table_name)
+            # a batch that is refused is refused before anything is written
             batch_result.versioned = self._rotate_changed(table_name)
+            batch_result.inserted = self._write_new(table_name)
             batch_result.unchanged = self._count_unchanged()
 
             self._update_local_fingerprint_after_batch()

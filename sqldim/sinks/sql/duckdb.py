@@ -10,6 +10,7 @@ import duckdb
 
 from sqldim.exceptions import SchemaError
 from sqldim.sinks._connection import OwnsConnection, make_connection
+from sqldim.sinks._updates import attributes_per_key, milestones_per_key
 
 
 def _columns(con: duckdb.DuckDBPyConnection, relation: str) -> list[str]:
@@ -197,19 +198,18 @@ class DuckDBSink(OwnsConnection):
         update_cols: list[str],
     ) -> int:
         """Apply SCD-1 in-place attribute updates for rows matching *updates_view*."""
+        rows = attributes_per_key(con, table_name, nk_col, updates_view, update_cols)
         set_clause = ",\n               ".join(
-            f"{c} = (SELECT u.{c} FROM {updates_view} u WHERE u.{nk_col} = {self._alias}.{self._schema}.{table_name}.{nk_col})"
+            f"{c} = (SELECT u.{c} FROM {rows} u WHERE u.{nk_col} = {self._alias}.{self._schema}.{table_name}.{nk_col})"
             for c in update_cols
         )
         con.execute(f"""
             UPDATE {self._alias}.{self._schema}.{table_name}
                SET {set_clause}
-             WHERE {nk_col} IN (SELECT {nk_col} FROM {updates_view})
+             WHERE {nk_col} IN (SELECT {nk_col} FROM {rows})
                AND is_current = TRUE
         """)
-        return (con.execute(f"SELECT count(*) FROM {updates_view}").fetchone() or (0,))[
-            0
-        ]
+        return (con.execute(f"SELECT count(*) FROM {rows}").fetchone() or (0,))[0]
 
     def rotate_attributes(
         self,
@@ -225,6 +225,9 @@ class DuckDBSink(OwnsConnection):
         value is shifted to ``previous_col`` and the incoming value written to
         ``current_col``, all via a single ``UPDATE … FROM`` statement.
         """
+        rows = attributes_per_key(
+            con, table_name, nk_col, rotations_view, [c for c, _ in column_pairs]
+        )
         set_clause = ",\n               ".join(
             f"{prev} = t_old.{curr},\n               {curr} = r.{curr}"
             for curr, prev in column_pairs
@@ -234,16 +237,14 @@ class DuckDBSink(OwnsConnection):
         con.execute(f"""
             UPDATE {tbl}
                SET {set_clause}
-              FROM {rotations_view} r,
+              FROM {rows} r,
                    {tbl} t_old
              WHERE {tbl}.{nk_col} = r.{nk_col}
                AND t_old.{nk_col} = r.{nk_col}
                AND {tbl}.is_current = TRUE
                AND t_old.is_current = TRUE
         """)
-        return (
-            con.execute(f"SELECT count(*) FROM {rotations_view}").fetchone() or (0,)
-        )[0]
+        return (con.execute(f"SELECT count(*) FROM {rows}").fetchone() or (0,))[0]
 
     def update_milestones(
         self,
@@ -258,19 +259,20 @@ class DuckDBSink(OwnsConnection):
         Only columns that are currently NULL are updated so previously
         completed milestones are never overwritten.
         """
+        rows = milestones_per_key(
+            con, table_name, match_col, updates_view, milestone_cols
+        )
         tbl = f"{self._alias}.{self._schema}.{table_name}"
         set_clause = ",\n               ".join(
-            f"{c} = COALESCE({c}, (SELECT u.{c} FROM {updates_view} u WHERE u.{match_col} = {tbl}.{match_col}))"
+            f"{c} = COALESCE({c}, (SELECT u.{c} FROM {rows} u WHERE u.{match_col} = {tbl}.{match_col}))"
             for c in milestone_cols
         )
         con.execute(f"""
             UPDATE {tbl}
                SET {set_clause}
-             WHERE {match_col} IN (SELECT {match_col} FROM {updates_view})
+             WHERE {match_col} IN (SELECT {match_col} FROM {rows})
         """)
-        return (con.execute(f"SELECT count(*) FROM {updates_view}").fetchone() or (0,))[
-            0
-        ]
+        return (con.execute(f"SELECT count(*) FROM {rows}").fetchone() or (0,))[0]
 
     def _upsert_sql(
         self,

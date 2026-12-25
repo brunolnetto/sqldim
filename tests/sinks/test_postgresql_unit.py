@@ -184,6 +184,7 @@ class TestUpdateAttributes:
         sink = PostgreSQLSink("dsn=ignored")
         con = MagicMock()
         con.execute.return_value.fetchone.return_value = (4,)
+        con.execute.return_value.fetchall.return_value = []  # no key twice
         result = sink.update_attributes(
             con, "dim_emp", "emp_id", "updates_view", ["name", "dept"]
         )
@@ -193,6 +194,7 @@ class TestUpdateAttributes:
         sink = PostgreSQLSink("dsn=ignored")
         con = MagicMock()
         con.execute.return_value.fetchone.return_value = (2,)
+        con.execute.return_value.fetchall.return_value = []  # no key twice
         sink.update_attributes(
             con, "dim_emp", "emp_id", "updates_view", ["name", "dept"]
         )
@@ -210,6 +212,7 @@ class TestRotateAttributes:
         sink = PostgreSQLSink("dsn=ignored")
         con = MagicMock()
         con.execute.return_value.fetchone.return_value = (3,)
+        con.execute.return_value.fetchall.return_value = []  # no key twice
         result = sink.rotate_attributes(
             con, "dim_emp", "emp_id", "rot_view", [("status", "prev_status")]
         )
@@ -219,6 +222,7 @@ class TestRotateAttributes:
         sink = PostgreSQLSink("dsn=ignored")
         con = MagicMock()
         con.execute.return_value.fetchone.return_value = (1,)
+        con.execute.return_value.fetchall.return_value = []  # no key twice
         sink.rotate_attributes(
             con, "dim_emp", "emp_id", "rot_view", [("status", "prev_status")]
         )
@@ -236,6 +240,7 @@ class TestUpdateMilestones:
         sink = PostgreSQLSink("dsn=ignored")
         con = MagicMock()
         con.execute.return_value.fetchone.return_value = (5,)
+        con.execute.return_value.fetchall.return_value = []  # no key twice
         result = sink.update_milestones(
             con,
             "dim_orders",
@@ -249,6 +254,7 @@ class TestUpdateMilestones:
         sink = PostgreSQLSink("dsn=ignored")
         con = MagicMock()
         con.execute.return_value.fetchone.return_value = (2,)
+        con.execute.return_value.fetchall.return_value = []  # no key twice
         sink.update_milestones(
             con, "dim_orders", "order_id", "milestones_view", ["shipped_at"]
         )
