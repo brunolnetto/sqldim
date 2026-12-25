@@ -45,6 +45,8 @@ Returns an `SCDResult` with counts of inserted, updated, and closed rows.
 
 A batch must give each natural key one row. Equal rows count as one. Rows of one key that differ in any column, tracked or not, raise `SinkUnsupported` before anything is written. Select the latest row of each key in the source, or pass `deduplicate_by` to `process_stream()`.
 
+Every row must have a value in each column of its natural key. A row without one matches no stored row, so each load would insert it again: it raises `SinkUnsupported` too. Filter these rows in the source. `NarwhalsSCDProcessor` applies both rules.
+
 ### LazySCDProcessor (Type 2)
 
 Full history with valid-from / valid-to ranges.
@@ -254,9 +256,9 @@ result = proc.process(incoming, current)
 ### How It Works
 
 1. **Hash** — compute MD5/SHA of tracked columns for all rows (vectorised, C/Rust native)
-2. **Classify** — LEFT JOIN incoming on current by natural key
+2. **Classify** — LEFT JOIN incoming on current by natural key. The hash is equal for NULL and an empty text, and when a `|` moves to the next column, so which tracked columns are NULL and how many `|` each holds is compared too
    - Right is `NULL` → **new record**
-   - Hash mismatch → **changed record**
+   - Any of these differs → **changed record**
    - Otherwise → **unchanged** (skip)
 3. **Return** — `SCDResult` with separate DataFrames for close and insert operations
 

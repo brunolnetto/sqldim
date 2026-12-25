@@ -5,6 +5,7 @@ aggregate per-record outcomes (inserted / versioned / unchanged).
 """
 
 import hashlib
+import json
 from datetime import datetime, timezone
 from typing import Any, Generic, TypeVar
 from sqlmodel import Session, select
@@ -23,6 +24,18 @@ class SCDResult:
         self.unchanged: int = 0
         self.to_close: Any = None
         self.to_insert: Any = None
+
+
+def _shape(value: object) -> int | None:
+    """How many ``|`` *value* adds to the text of a checksum; ``None`` if missing."""
+    return None if value is None else _text(value).count("|")
+
+
+def _text(value: object) -> str:
+    """*value* as the checksum reads it: JSON for a dict or a list."""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True)
+    return str(value)
 
 
 class SCDHandler(Generic[T]):
@@ -62,19 +75,25 @@ class SCDHandler(Generic[T]):
         Keys are sorted before hashing so column ordering never affects the
         result.  Nested dicts and lists are JSON-serialised for consistency.
         """
-        import json
-
         # Sort keys to ensure deterministic hashing
-        values = []
-        for col in sorted(self.track_columns):
-            val = record.get(col, "")
-            # Deterministic JSON serialization for dicts/lists (JSONB support)
-            if isinstance(val, (dict, list)):
-                val = json.dumps(val, sort_keys=True)
-            values.append(str(val))
-
-        combined = "|".join(values)
+        combined = "|".join(
+            _text(record.get(col, "")) for col in sorted(self.track_columns)
+        )
         return hashlib.md5(combined.encode("utf-8")).hexdigest()
+
+    def _hides_a_change(self, record: dict[str, object], existing: T) -> bool:
+        """Whether *record* differs from *existing* though the checksum is equal.
+
+        The checksum joins the texts of the values with ``|``.  So it is equal
+        when a ``|`` moves to the next column, and for a missing value and the
+        text ``None``.  Which columns are missing and how many ``|`` each holds
+        tell them apart (#288).
+        """
+        return any(
+            _shape(record[col]) != _shape(getattr(existing, col))
+            for col in self.track_columns
+            if col in record and hasattr(existing, col)
+        )
 
     def _get_dim_meta(self, col_name: str) -> dict[str, object]:
         """Extract dimensional metadata directly from the field's sa_column_kwargs."""
@@ -123,21 +142,55 @@ class SCDHandler(Generic[T]):
     ) -> None:
         """SCD Type 3: shift the current value to the previous column slot.
 
-        For every field marked ``scd=3``, the existing *current* column value is
-        moved to the paired *previous* column and the new value is written in its
-        place.  A field that did not change keeps its previous value.  Bumps *result.versioned*.
+        For every pair of :meth:`_type3_pairs`, the existing *current* value is
+        moved to the *previous* column and the new value is written in its place.
+        A field that did not change keeps its previous value.  Bumps
+        *result.versioned*.
         """
-        for col_name in self.model.model_fields:  # type: ignore[attr-defined]
-            meta = self._get_dim_meta(col_name)
-            if meta.get("scd") == 3:
-                prev_col = meta.get("previous_column")
-                old, new = getattr(existing, col_name), record.get(col_name)
-                if isinstance(prev_col, str) and new != old:
-                    setattr(existing, prev_col, old)
-                    setattr(existing, col_name, new)
+        for col_name, prev_col in self._type3_pairs(record):
+            old, new = getattr(existing, col_name), record.get(col_name)
+            if new != old:
+                setattr(existing, prev_col, old)
+                setattr(existing, col_name, new)
         existing.checksum = checksum  # type: ignore[attr-defined]
         self.session.add(existing)
         result.versioned += 1
+
+    def _type3_pairs(self, record: dict[str, object]) -> list[tuple[str, str]]:
+        """The (current, previous) columns of a Type 3 model.
+
+        ``scd=3`` may mark either column of a pair, with ``previous_column`` naming
+        the other one.  A ``SCD3Mixin`` model may also just name them ``x`` and
+        ``prev_x``.
+        """
+        from sqldim.core.kimball.mixins import SCD3Mixin
+
+        fields = self.model.model_fields  # type: ignore[attr-defined]
+        pairs = []
+        for name in fields:
+            meta = self._get_dim_meta(name)
+            other = meta.get("previous_column")
+            if meta.get("scd") == 3 and isinstance(other, str):
+                pairs.append(self._current_first(name, other, record))
+        if issubclass(self.model, SCD3Mixin):
+            pairs += [(f[5:], f) for f in fields if f.startswith("prev_")]
+        return [p for p in dict.fromkeys(pairs) if p[0] in fields and p[1] in fields]
+
+    def _current_first(
+        self, marked: str, other: str, record: dict[str, object]
+    ) -> tuple[str, str]:
+        """Which of two paired columns is the current one, that one first.
+
+        It is the one that the source brings, since a source has no previous
+        values, or else the one that is tracked, or else the one that is not
+        named ``prev…``, or else the marked one.
+        """
+        for known in (record, self.track_columns):
+            if (marked in known) != (other in known):
+                return (marked, other) if marked in known else (other, marked)
+        if marked.startswith("prev") and not other.startswith("prev"):
+            return other, marked
+        return marked, other
 
     def _type2_cols(self) -> list[str]:
         """Return the list of column names that carry SCD2 (or default) tracking."""
@@ -266,7 +319,7 @@ class SCDHandler(Generic[T]):
         existing = existing_map.get(nk_value)
         if not existing:
             self._handle_new_record(record, checksum, result)
-        elif existing.checksum != checksum:  # type: ignore[attr-defined, ty:missing-attribute]
+        elif existing.checksum != checksum or self._hides_a_change(record, existing):  # type: ignore[attr-defined, ty:missing-attribute]
             self._handle_changed_record(existing, record, checksum, result, nk_value)
         else:
             result.unchanged += 1

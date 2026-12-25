@@ -24,6 +24,7 @@ import json
 import pytest
 import duckdb
 
+from sqldim.sinks import SinkUnsupported
 from sqldim.core.kimball.dimensions.scd.processors.lazy.metadata._lazy_metadata import (
     LazySCDMetadataProcessor,
     _safe,
@@ -489,9 +490,9 @@ class TestProcessUnchanged:
 
 
 class TestProcessNullNk:
-    """Rows where NK is NULL must be silently dropped."""
+    """A row where NK is NULL refuses the batch (#288)."""
 
-    def test_null_nk_row_silently_dropped(self):
+    def test_null_nk_row_refuses_the_batch(self):
         con = duckdb.connect()
         _make_dim_table(con, "dim_emp", ["emp_id"])
         con.execute("""
@@ -501,8 +502,9 @@ class TestProcessNullNk:
             SELECT 'E1', 'Fin', 'L3'
         """)
         proc = _make_proc(con, "emp_id", ["dept", "grade"])
-        result = proc.process("src_with_null", "dim_emp")
-        assert result.inserted == 1  # only E1, not the NULL row
+        with pytest.raises(SinkUnsupported, match=r"1 row\(s\).*no value for the key"):
+            proc.process("src_with_null", "dim_emp")
+        assert con.execute("SELECT count(*) FROM dim_emp").fetchone() == (0,)
 
 
 class TestProcessInvalidTableName:

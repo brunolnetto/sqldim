@@ -74,7 +74,7 @@ Types 1, 3 and 6 update rows in place, which leaves the stored `checksum` as it 
 - **Algorithm**: MD5 hex digest
 - **Input**: All columns listed in `track_columns`, sorted alphabetically
 - **Serialization**: The eager engine and the metadata variant JSON-serialize the values. The other lazy processors hash the text of the columns with `|` between them and NULL as an empty text
-- **What the text hides**: NULL and an empty text, or a `|` that moves to the next column, give the same hash. Types 2, 4 and 5 also compare which stored columns are NULL and how many `|` each holds. Types 1, 3 and 6 compare a hash that tells them apart
+- **What the text hides**: NULL and an empty text, or a `|` that moves to the next column, give the same hash. Types 2, 4 and 5 also compare which stored columns are NULL and how many `|` each holds. Types 1, 3 and 6 compare a hash that tells them apart. The eager engine hides a missing value and the text `None` instead. It and `NarwhalsSCDProcessor` compare the same as types 2, 4 and 5
 - **Location**: `handler.py:54-71` (eager), `_scd_base.py:94` (lazy)
 - **Determinism**: Alphabetical sort + JSON serialization ensures identical input → identical checksum across runs
 
@@ -126,7 +126,7 @@ Without `deduplicate_by`, and in `process()`, a batch must give each natural key
 **Negative**
 - No lazy auto-dispatch — user must know which processor to instantiate
 - MD5 is not collision-resistant for adversarial inputs (acceptable for analytical ETL, not for security)
-- Missing natural key in input causes silent `None` classification — no explicit validation
+- A row without a natural key refuses the batch in the lazy and vectorized engines. The eager engine leaves it to the `NOT NULL` of the column
 - Type 4/5 mini-dimension management adds schema complexity (profile table must exist alongside base)
 - Checksum includes ALL tracked columns — adding a tracked column changes all checksums, triggering false "changes" on first run after schema change
 

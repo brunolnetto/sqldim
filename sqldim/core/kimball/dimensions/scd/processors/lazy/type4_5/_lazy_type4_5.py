@@ -10,8 +10,8 @@ from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
 )
 from sqldim.sinks._connection import connection_for
 from sqldim.sinks._updates import (
-    equal_rows_once,
     one_row_per_key,
+    refuse_missing_keys,
     refuse_repeated_keys,
     repeats_a_key,
 )
@@ -82,8 +82,9 @@ class LazyType4Processor:
         view = "CREATE OR REPLACE VIEW incoming AS"
         self._con.execute(f"{view} SELECT * FROM {source}")
         keys = [self.natural_key]
+        refuse_missing_keys(self._con, self.base_dim_table, "incoming", keys)
         if repeats_a_key(self._con, "incoming", keys):
-            self._con.execute(f"{view} {equal_rows_once(source, keys)}")
+            self._con.execute(f"{view} SELECT DISTINCT * FROM {source}")
             refuse_repeated_keys(self._con, self.base_dim_table, "incoming", keys)
 
     def _upsert_mini_dim(self) -> int:

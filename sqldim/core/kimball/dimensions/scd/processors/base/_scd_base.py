@@ -14,6 +14,7 @@ from typing import Any
 import narwhals as nw
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
+from sqldim.sinks._errors import SinkUnsupported
 
 import json as _json
 
@@ -137,30 +138,72 @@ class NarwhalsHashStrategy:
         Returns
         -------
         new : rows whose natural key is absent from *current*
-        changed : rows present in *current* but with a different checksum
-        unchanged : rows present in *current* with an identical checksum
+        changed : rows present in *current* but with other values
+        unchanged : rows present in *current* with the same values
+
+        The checksum is equal for NULL and for an empty text, and when a ``|``
+        moves to the next column.  So if *current* has the tracked columns, which
+        of them are NULL and how many ``|`` each holds is compared too (#288).
         """
-        current_slim = current.select(self.natural_key + ["checksum"]).rename(
-            {"checksum": "checksum_current"}
+        columns = sorted(self.track_columns)
+        whole = set(columns) <= set(current.columns)
+        compared = nw.concat_str(
+            [nw.col("checksum"), *(_shape(c) for c in columns if whole)], separator=","
         )
-
-        merged = incoming.join(current_slim, on=self.natural_key, how="left")
-
-        new = merged.filter(nw.col("checksum_current").is_null()).drop(
-            "checksum_current"
+        current_slim = current.select(
+            *self.natural_key, compared.alias("_compared_current")
         )
+        merged = incoming.with_columns(compared.alias("_compared")).join(
+            current_slim, on=self.natural_key, how="left"
+        )
+        known = ~nw.col("_compared_current").is_null()
+        same = nw.col("_compared") == nw.col("_compared_current")
 
-        changed = merged.filter(
-            ~nw.col("checksum_current").is_null()
-            & (nw.col("checksum") != nw.col("checksum_current"))
-        ).drop("checksum_current")
+        def rows(which: nw.Expr) -> nw.DataFrame:
+            return merged.filter(which).drop("_compared", "_compared_current")
 
-        unchanged = merged.filter(
-            ~nw.col("checksum_current").is_null()
-            & (nw.col("checksum") == nw.col("checksum_current"))
-        ).drop("checksum_current")
+        return rows(~known), rows(known & ~same), rows(known & same)
 
-        return new, changed, unchanged
+    def one_row_per_key(self, incoming: nw.DataFrame) -> nw.DataFrame:
+        """*incoming* with equal rows once.
+
+        Rows of one key that differ, and rows without a key, raise
+        :class:`~sqldim.sinks.SinkUnsupported`, as in the SQL processors.
+        """
+        keys = incoming.select(self.natural_key)
+        missing = keys.filter(
+            nw.any_horizontal(
+                *(nw.col(c).is_null() for c in keys.columns), ignore_nulls=True
+            )
+        )
+        if len(missing):
+            raise SinkUnsupported(
+                f"{len(missing)} row(s) of the batch have no value for the key "
+                f"({', '.join(self.natural_key)}). Nothing was written"
+            )
+        if not keys.is_duplicated().any():
+            return incoming
+        rows = incoming.unique(maintain_order=True)
+        if rows.select(self.natural_key).is_duplicated().any():
+            raise SinkUnsupported(
+                f"the batch gives one value of {', '.join(self.natural_key)} "
+                "different values in several rows. Nothing was written"
+            )
+        return rows
+
+
+def _shape(column: str) -> nw.Expr:
+    """Whether *column* is NULL and how many ``|`` it holds, as a text."""
+    text = nw.col(column).cast(nw.String)
+    bars = (
+        text.str.len_chars()
+        - text.str.replace_all("|", "", literal=True).str.len_chars()
+    )
+    return (
+        nw.when(nw.col(column).is_null())
+        .then(nw.lit("NULL"))
+        .otherwise(bars.cast(nw.String))
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -231,7 +274,11 @@ class NarwhalsSCDProcessor:
     ) -> SCDResult:
         """
         Classify incoming records and build close/insert sets.
+
+        A batch gives each natural key one row: equal rows count as one, and
+        rows that differ raise :class:`~sqldim.sinks.SinkUnsupported`.
         """
+        incoming = self._strategy.one_row_per_key(incoming)
         if as_of is None:
             as_of = datetime.now(timezone.utc)
         incoming = self._strategy.compute_checksums(incoming)

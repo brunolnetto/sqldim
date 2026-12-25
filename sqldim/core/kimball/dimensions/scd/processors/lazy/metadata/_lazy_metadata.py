@@ -227,8 +227,8 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
           ``to_json(struct_pack(…))``, which preserves original DuckDB types.
         * ``_row_hash``  — ``md5(cast(_metadata AS varchar))``.
 
-        Rows where any NK column is NULL are silently dropped: such entities
-        cannot be identified or versioned in an SCD2 dimension.
+        A row where any NK column is NULL cannot be identified or versioned, so
+        it refuses the batch (:func:`~sqldim.sinks._updates.one_row_per_key`).
 
         A TABLE (not a VIEW) is used so that:
 
@@ -253,16 +253,12 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
         else:
             meta_sql = "'{}'"
 
-        # Drop rows with NULL in any NK column — they cannot be tracked.
-        nk_not_null = " AND ".join(f"{c} IS NOT NULL" for c in self._nk_cols)
-
         self._con.execute(f"""
             CREATE OR REPLACE TABLE incoming AS
             WITH _src AS (
                 SELECT {nk_select},
                        {meta_sql} AS _metadata
                 FROM {_as_subquery(src_sql)}
-                WHERE {nk_not_null}
             )
             SELECT {nk_select},
                    _metadata,

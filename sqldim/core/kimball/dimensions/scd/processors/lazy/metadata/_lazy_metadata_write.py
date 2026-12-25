@@ -107,15 +107,12 @@ class _MetadataWriteMixin:
         else:
             meta_sql = "'{}'"
 
-        nk_not_null = " AND ".join(f"{c} IS NOT NULL" for c in self._nk_cols)
-
         self._con.execute(f"""
             CREATE OR REPLACE TABLE incoming AS
             WITH _src AS (
                 SELECT {nk_select},
                        {meta_sql} AS _metadata
                 FROM ({sql_fragment})
-                WHERE {nk_not_null}
             )
             SELECT {nk_select},
                    _metadata,

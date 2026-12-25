@@ -1,7 +1,7 @@
 """What a sequence of SCD loads must store, in plain Python.
 
 Written from ``docs/reference/scd_processors.md`` and the decisions of #271,
-#273, #275, #277 and #279.  It imports nothing from ``sqldim``.
+#273, #275, #277, #279 and #288.  It imports nothing from ``sqldim``.
 
 A dimension is a dict from the key to its versions, oldest first, and a version
 is a dict of values.  Every row has the columns ``id``, ``a``, ``b``, ``n`` and
@@ -19,7 +19,10 @@ Counts = tuple[int, int, int]
 
 
 class Refused(Exception):
-    """The batch gives one key different rows: nothing is stored."""
+    """The batch has a row without a key, or gives one key different rows.
+
+    Nothing of it is stored.
+    """
 
 
 def _new(row: Row) -> Row:
@@ -110,7 +113,7 @@ class Model:
         batch: dict[Any, Row] = {}
         for given in rows:
             row = {c: v for c, v in given.items() if c not in self.unread}
-            if batch.setdefault(row["id"], row) != row:
+            if row["id"] is None or batch.setdefault(row["id"], row) != row:
                 raise Refused
         inserted = changed = 0
         for key, row in batch.items():
