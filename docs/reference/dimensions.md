@@ -75,13 +75,14 @@ from sqldim import DimensionModel, SCD2Mixin, Field
 
 class ProductDim(DimensionModel, SCD2Mixin, table=True):
     __natural_key__ = ["sku"]
+    __scd_type__ = 3  # `SCDHandler` keeps previous values only in a Type 3 dimension
 
     sku: str = Field(primary_key=True, natural_key=True)
     name: str = Field(max_length=300)
-    category: str = Field(max_length=100, dimension=CategoryDim)
+    category: str = Field(max_length=100, dimension=CategoryDim, scd=3, previous_column="previous_category")
     gross_margin: float = Field(default=0.0, measure=True, additive=True)
     list_price: float = Field(default=0.0, measure=True, additive=False)
-    previous_category: Optional[str] = Field(default=None, scd=3, previous_column="category")
+    previous_category: Optional[str] = None
 ```
 
 ### Dimensional Metadata Arguments
@@ -96,8 +97,8 @@ These are stored in `sa_column_kwargs["info"]` and consumed by the schema regist
 | `additive` | `bool` | Whether the measure is safe to sum across dimensions (`True` by default) |
 | `dimension` | `Type \| None` | Reference to the related `DimensionModel` class |
 | `role` | `str \| None` | Role-playing dimension alias (e.g., `"order_date"` vs `"ship_date"`) |
-| `scd` | `int \| None` | Per-column SCD override (e.g., `scd=3` for Type 3 tracking on one column) |
-| `previous_column` | `str \| None` | Name of the "previous value" column for SCD Type 3 pairs |
+| `scd` | `int \| None` | How the column changes: `1` or `2` in a Type 6 dimension, `3` in a Type 3 one |
+| `previous_column` | `str \| None` | Name of the "previous value" column for SCD Type 3 pairs. `SCDHandler` also accepts the mark on the previous column, naming the current one |
 
 All standard `sqlmodel.Field` arguments (`default`, `primary_key`, `foreign_key`, `index`, `max_length`, etc.) are passed through unchanged.
 
@@ -118,8 +119,6 @@ class CustomerDim(DimensionModel, SCD2Mixin, table=True):
     name: str = Field(max_length=200)
     email: str = Field(max_length=300)
     tier: str = Field(max_length=20)
-    # Track tier changes with SCD Type 3 on this column
-    previous_tier: Optional[str] = Field(default=None, scd=3, previous_column="tier")
 ```
 
 ## See Also

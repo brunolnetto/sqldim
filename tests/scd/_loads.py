@@ -12,6 +12,8 @@ from random import Random
 from typing import Any
 
 import duckdb
+import narwhals as nw
+import polars as pl
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -25,6 +27,9 @@ from sqldim.core.kimball.dimensions.scd.processors import (
     LazyType4Processor,
     LazyType5Processor,
     LazyType6Processor,
+)
+from sqldim.core.kimball.dimensions.scd.processors.scd_engine import (
+    NarwhalsSCDProcessor,
 )
 from sqldim.sinks import ParquetSink, SinkUnsupported
 from tests.scd._model import Counts, Model, Refused, Row, latest
@@ -57,14 +62,36 @@ class Step:
 Loads = tuple[Step, ...]
 
 
+def lookalike(a: str | None, b: str | None) -> tuple[str | None, str | None]:
+    """Other values that a comparison may take for the same: a careless one joins
+    the texts with ``|``, or reads NULL as an empty text or as ``None``."""
+    if a is None or a == "None":
+        return "" if a is None else None, b
+    if b in (None, ""):
+        return a, "" if b is None else None
+    if a.endswith("|"):
+        return a[:-1], f"|{b}"
+    if b.startswith("|"):
+        return f"{a}|", b[1:]
+    return a or None, b
+
+
 def random_loads(rng: Random, number: str, calls: Sequence[str]) -> Loads:
     values, seq = NUMBERS[number][2], count()
     keys = rng.sample(KEYS, 3)
     texts = rng.sample(TEXTS, 4)
 
+    last: dict[str, tuple[Any, ...]] = {}
+
     def row() -> tuple[Any, ...]:
-        n = rng.choice(values)
-        return (rng.choice(keys), rng.choice(texts), rng.choice(texts), n, next(seq))
+        key = rng.choice(keys)
+        if key in last and rng.random() < 0.3:
+            a, b, n = last[key]
+            a, b = lookalike(a, b)
+        else:
+            a, b, n = rng.choice(texts), rng.choice(texts), rng.choice(values)
+        last[key] = a, b, n
+        return key, a, b, n, next(seq)
 
     def batch(call: str) -> tuple[tuple[Any, ...], ...]:
         rows = [row() for _ in range(rng.randrange(4))]
@@ -72,6 +99,8 @@ def random_loads(rng: Random, number: str, calls: Sequence[str]) -> Loads:
             rows = list({r[0]: r for r in rows}.values())  # most batches are valid
             if rows and rng.random() < 0.3:
                 rows.append(rng.choice(rows))
+        if rng.random() < 0.05:
+            rows.append((None, *row()[1:]))
         return tuple(rows)
 
     steps = []
@@ -377,6 +406,59 @@ class Handled:
             for v in stored
         ]
         return by_key(rows, lambda values: dict(zip(self.columns, values)), self.gap)
+
+
+# ---------------------------------------------------------------------------
+# The in-memory engine
+# ---------------------------------------------------------------------------
+
+FRAME: dict[str, Any] = {
+    "id": pl.Utf8,
+    "a": pl.Utf8,
+    "b": pl.Utf8,
+    "n": pl.Int64,
+    "seq": pl.Int64,
+    "valid_from": pl.Utf8,
+    "valid_to": pl.Utf8,
+    "is_current": pl.Boolean,
+}
+
+
+class InMemory:
+    """A new, empty dimension in a data frame, with the result of each load applied."""
+
+    def __init__(self) -> None:
+        self.frame = pl.DataFrame(schema=FRAME)
+        self.engine = NarwhalsSCDProcessor(["id"], ["a", "b", "n"])
+
+    def close(self) -> None:
+        """Nothing is open."""
+
+    def run(self, step: Step) -> tuple[Counts, int]:
+        schema = {c: FRAME[c] for c in COLUMNS}
+        batch = pl.DataFrame(list(step.batches[0]), schema=schema, orient="row")
+        try:
+            done = self.engine.process(
+                nw.from_native(batch), nw.from_native(self.frame)
+            )
+        except SinkUnsupported:
+            return (0, 0, 0), 1
+        closed = done.to_close.select(list(FRAME))
+        gone = pl.col("is_current") & pl.col("id").is_in(closed["id"].to_list())
+        kept = self.frame.filter(~gone)
+        self.frame = pl.concat([kept, closed, done.to_insert.select(list(FRAME))])
+        return (done.inserted, done.versioned, done.unchanged), 0
+
+    def versions(self) -> dict[Any, list[Row]]:
+        def time(text: str | None) -> datetime | None:
+            return text and datetime.fromisoformat(text)  # type: ignore[return-value]
+
+        rows = [
+            (time(v["valid_from"]), time(v["valid_to"]), v["is_current"])
+            + tuple(v[c] for c in COLUMNS)
+            for v in self.frame.sort("valid_from").to_dicts()
+        ]
+        return by_key(rows, lambda values: dict(zip(COLUMNS, values)))
 
 
 # ---------------------------------------------------------------------------

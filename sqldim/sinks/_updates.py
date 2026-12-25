@@ -124,6 +124,24 @@ def _known(keys: Sequence[str]) -> str:
     return " AND ".join(f"{k} IS NOT NULL" for k in keys)
 
 
+def refuse_missing_keys(
+    con: duckdb.DuckDBPyConnection, table_name: str, relation: str, keys: Sequence[str]
+) -> None:
+    """Raise :class:`SinkUnsupported` if a row has NULL in a column of its key.
+
+    Such a row matches no stored one, so each load would insert it again.
+    """
+    missing = con.execute(
+        f"SELECT count(*) AS n FROM {relation} WHERE NOT ({_known(keys)}) "
+        "HAVING count(*) > 0"
+    ).fetchall()
+    if missing:
+        raise SinkUnsupported(
+            f"{table_name}: {missing[0][0]} row(s) of the batch have no value for "
+            f"the key ({', '.join(keys)}). Nothing was written"
+        )
+
+
 def repeats_a_key(
     con: duckdb.DuckDBPyConnection, relation: str, keys: Sequence[str]
 ) -> bool:
@@ -133,15 +151,6 @@ def repeats_a_key(
         f"GROUP BY {', '.join(keys)} HAVING count(*) > 1 LIMIT 1"
     ).fetchall()
     return bool(found)
-
-
-def equal_rows_once(relation: str, keys: Sequence[str]) -> str:
-    """The query for *relation* in which equal rows of one key count as one."""
-    known = _known(keys)
-    return (
-        f"SELECT DISTINCT * FROM {relation} WHERE {known} "
-        f"UNION ALL SELECT * FROM {relation} WHERE NOT ({known})"
-    )
 
 
 def refuse_repeated_keys(
@@ -167,22 +176,22 @@ def one_row_per_key(
 ) -> None:
     """Leave one row per key in the local DuckDB table ``classified``.
 
-    Equal rows count as one.  Rows that differ in any column raise
-    :class:`SinkUnsupported`.  Only the keys are read when none is repeated.
+    Equal rows count as one.  Rows that differ in any column, and rows without a
+    key, raise :class:`SinkUnsupported`.  Only the keys are read when none is
+    repeated.
 
     ``_scd_class`` is not compared.  It differs for one row of the batch when the
     *stored* key has two current versions, as older loads could leave it.  The row
     keeps the class that writes most, which closes both of them.
     """
+    refuse_missing_keys(con, table_name, "classified", keys)
     if not repeats_a_key(con, "classified", keys):
         return
-    known = _known(keys)
     con.execute(f"""
         CREATE OR REPLACE TABLE classified AS
         SELECT * REPLACE (
             arg_min(_scd_class, list_position({_CLASSES}, _scd_class)) AS _scd_class
-        ) FROM classified WHERE {known} GROUP BY ALL
-        UNION ALL SELECT * FROM classified WHERE NOT ({known})
+        ) FROM classified GROUP BY ALL
     """)
     refuse_repeated_keys(con, table_name, "classified", keys)
 

@@ -84,6 +84,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
+- **Lost changes:** `SCDHandler` with a type 3 model stored no change, and reported
+  that it did, when the pair was declared as `docs/reference/dimensions.md` showed
+  or only by the `prev_*` names of `SCD3Mixin`. Every form works now. A row
+  that lost a change keeps the old value until its next one: to correct such a
+  table, set its `checksum` to NULL and load the source again (#288).
+- `SCDHandler` and `NarwhalsSCDProcessor` store a change that the checksum hides:
+  one that only moves a `|` to the next column, and NULL to an empty text
+  (`NarwhalsSCDProcessor`) or to the text `None` (`SCDHandler`). The `checksum`
+  column keeps its formula (#288).
+- **Behaviour change:** the lazy SCD processors and `NarwhalsSCDProcessor` refuse a
+  batch that has a row without a natural key, with `SinkUnsupported`. Types 1 to 6
+  inserted that row again at each load, and the metadata variant dropped it without
+  notice. Filter these rows in the source (#288).
+- `NarwhalsSCDProcessor` makes one version of a key that a batch brings twice with
+  equal rows, and refuses rows that differ, as the lazy processors do (#288).
 - **Wrong data:** a type 2 load into `ParquetSink` or `MotherDuckSink` closed the
   current version of every key when one key changed, and so did the metadata
   variant into `ParquetSink`. Only the keys that changed are closed now. The

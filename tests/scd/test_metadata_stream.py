@@ -160,8 +160,8 @@ class TestRegisterSourceFromSql:
         meta = json.loads(row[0])
         assert meta == {}
 
-    def test_null_nk_rows_excluded(self):
-        """Rows where the NK is NULL must be filtered out."""
+    def test_null_nk_rows_are_kept_to_be_refused(self):
+        """A row where the NK is NULL is not dropped: it refuses the batch (#288)."""
         con = duckdb.connect()
         con.execute("""
             CREATE OR REPLACE TABLE src_nullnk AS
@@ -172,7 +172,7 @@ class TestRegisterSourceFromSql:
         proc = _make_proc(con, ["entity_id"], ["name"])
         proc._register_source_from_sql("SELECT * FROM src_nullnk")
         n = con.execute("SELECT count(*) FROM incoming").fetchone()[0]
-        assert n == 1
+        assert n == 2
 
 
 # ---------------------------------------------------------------------------

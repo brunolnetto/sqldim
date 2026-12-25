@@ -52,7 +52,7 @@ class SCD3Mixin(SQLModel):
 
     .. code-block:: python
 
-        class EmployeeDimension(SCD3Mixin, DimensionModel, table=True):
+        class EmployeeDimension(DimensionModel, SCD2Mixin, SCD3Mixin, table=True):
             __natural_key__  = ["employee_id"]
             __scd_type__     = 3
 
@@ -60,10 +60,9 @@ class SCD3Mixin(SQLModel):
             region:      str                     # current value
             prev_region: str | None = None   # previous value (rotated by SCDHandler)
 
-    The pair ``("region", "prev_region")`` must be registered so the
-    handler knows which column to rotate.  Pass it to ``SCDHandler`` via
-    ``track_columns`` (the handler discovers ``prev_*`` partners
-    automatically) or to ``LazyType3Processor`` via ``column_pairs``.
+    ``SCDHandler`` finds the ``prev_*`` partner of each column by its name;
+    pass it ``region`` in ``track_columns``.  ``LazyType3Processor`` takes the
+    pairs in ``column_pairs``.  ``SCD2Mixin`` adds the checksum that both compare.
 
     Validation
     ----------

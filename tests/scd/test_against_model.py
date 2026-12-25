@@ -11,6 +11,7 @@ test fails, and the case must return to the sequences.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from collections.abc import Callable, Iterator, Sequence
@@ -20,23 +21,28 @@ from typing import Any
 
 import duckdb
 import narwhals as nw
+import pandas as pd
 import polars as pl
 import pytest
+from sqlmodel import select
 
-from sqldim import DimensionModel, Field, SCD2Mixin
+from sqldim import DimensionModel, Field, SCD2Mixin, SCD3Mixin
+from sqldim.core.kimball.dimensions.scd.handler import SCDHandler
 from sqldim.core.kimball.dimensions.scd.processors.lazy.type2 import _lazy_type2
 from sqldim.core.kimball.dimensions.scd.processors.lazy.type6 import _lazy_type6
 from sqldim.core.kimball.dimensions.scd.processors.scd_engine import (
     NarwhalsSCDProcessor,
 )
-from sqldim.sinks import DuckDBSink, MotherDuckSink, ParquetSink
+from sqldim.sinks import DuckDBSink, MotherDuckSink, ParquetSink, SinkUnsupported
 from tests.scd import _loads
 from tests.scd._loads import (
+    COLUMNS,
     HANDLED,
     KINDS,
     MINI,
     NUMBERS,
     Handled,
+    InMemory,
     Loads,
     Step,
     Stored,
@@ -141,24 +147,24 @@ def test_motherduck_stores_what_the_model_says(motherduck: Fresh, kind: str) -> 
         check(lambda n: motherduck(kind, n), kind, seed, number, loads)
 
 
-HIDDEN = {"|": "p", "x|": "xp", "|x": "px", "None": "none"}
-
-
 @pytest.mark.parametrize("kind", HANDLED)
 def test_the_handler_stores_what_the_model_says(kind: str) -> None:
-    """Without repeated keys, which the handler does not take, and what is known."""
+    """Every row has its own key, as the handler asks, and one ``seq`` (see below)."""
 
     def known(step: Step) -> Step:
         rows = {r[0]: r for r in step.batches[0]}.values()
-        kept = tuple(
-            (key, HIDDEN.get(a, a), HIDDEN.get(b, b), n, 0) for key, a, b, n, _ in rows
-        )
-        return Step(step.call, (kept,))
+        return Step(step.call, (tuple((*r[:4], 0) for r in rows if r[0] is not None),))
 
     for seed in range(SEQUENCES * 2):
         loads = random_loads(Random(seed), "whole", ["process"])
         loads = tuple(known(step) for step in loads)
         check(lambda _: Handled(kind), kind, seed, "whole", loads)
+
+
+def test_the_in_memory_engine_stores_what_the_model_says() -> None:
+    for seed in range(SEQUENCES * 2):
+        loads = random_loads(Random(seed), "whole", ["process"])
+        check(lambda _: InMemory(), "type2", seed, "whole", loads)
 
 
 # ---------------------------------------------------------------------------
@@ -194,6 +200,164 @@ def test_it_finds_a_version_of_an_equal_load(duck: Fresh, monkeypatch: Any) -> N
     assert _finds(duck, "type6")
 
 
+Rows = Sequence[tuple[Any, ...]]
+
+
+def loads_of(*batches: Rows, call: str = "process") -> Loads:
+    return tuple(Step(call, (tuple(rows),)) for rows in batches)
+
+
+# ---------------------------------------------------------------------------
+# What #288 corrected, each with its smallest example
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_row_without_a_key_refuses_the_batch(duck: Fresh, kind: str) -> None:
+    good, bad = ("a", "x", "y", 1, 0), (None, "x", "y", 1, 0)
+    dim = duck(kind, "whole")
+    for call in calls_of(kind)[:2]:  # process, and stream where it exists
+        assert dim.run(loads_of([good, bad], call=call)[0]) == ((0, 0, 0), 1)
+    assert dim.versions() == {}
+    if kind in MINI:
+        at = f"{dim.sink._alias}.{dim.sink._schema}.mini"
+        assert dim.con.execute(f"SELECT count(*) FROM {at}").fetchone() == (0,)
+    assert dim.run(loads_of([good])[0]) == ((1, 0, 0), 0)
+
+
+def test_type_3_recovers_a_lost_change_without_the_checksum() -> None:
+    """A lost change left the old value under the checksum of the new one."""
+    dim = Handled("type3")
+    old, new = (loads_of([("a", text, "y", 1, 0)])[0] for text in "xz")
+    dim.run(old)
+    (row,) = dim.session.exec(select(dim.model)).all()
+    row.checksum = dim.handler.compute_checksum(dict(zip(COLUMNS, new.batches[0][0])))
+    dim.session.commit()
+    assert dim.run(new)[0] == (0, 0, 1)  # the checksum says that nothing changed
+    row.checksum = None
+    dim.session.commit()
+    assert dim.run(new)[0] == (0, 1, 0)
+    assert (row.a, row.old_a) == ("z", "x")
+    dim.close()
+
+
+@pytest.mark.parametrize("kind", HANDLED)
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [(("x|y", "z"), ("x", "y|z")), ((None, "z"), ("None", "z"))],
+    ids=["bar", "null"],
+)
+def test_the_handler_sees_the_change(kind: str, before: Any, after: Any) -> None:
+    """Its checksum has the ambiguities that #279 solved in the SQL processors."""
+    loads = loads_of([("a", *before, 1, 0)], [("a", *after, 1, 0)])
+    assert not difference(Handled(kind), loads, kind)
+
+
+class _Documented(DimensionModel, SCD2Mixin, table=True):
+    """The previous column is the one that is marked."""
+
+    __tablename__ = "scd_loads_documented"
+    __natural_key__ = ["id"]
+    __scd_type__ = 3
+    sk: int | None = Field(default=None, primary_key=True)
+    id: str
+    a: str | None = None
+    b: str | None = None
+    n: int | None = None
+    seq: int | None = None
+    old_a: str | None = Field(default=None, scd=3, previous_column="a")
+    old_b: str | None = None
+    old_n: int | None = None
+
+
+class _Named(DimensionModel, SCD2Mixin, SCD3Mixin, table=True):
+    """No column is marked: ``prev_x`` holds the previous value of ``x``."""
+
+    __tablename__ = "scd_loads_named"
+    __natural_key__ = ["id"]
+    __scd_type__ = 3
+    sk: int | None = Field(default=None, primary_key=True)
+    id: str
+    city: str
+    prev_city: str | None = None
+
+
+class _Both(DimensionModel, SCD2Mixin, table=True):
+    """The previous column is marked, and the source may bring both."""
+
+    __tablename__ = "scd_loads_both"
+    __natural_key__ = ["id"]
+    __scd_type__ = 3
+    sk: int | None = Field(default=None, primary_key=True)
+    id: str
+    city: str
+    prev_city: str | None = Field(default=None, scd=3, previous_column="city")
+
+
+def test_type_3_with_the_previous_column_marked(monkeypatch: Any) -> None:
+    monkeypatch.setitem(_loads.HANDLED, "type3", _Documented)
+    loads = loads_of([("a", "x", "y", 1, 0)], [("a", "z", "y", 1, 0)])
+    assert not difference(Handled("type3"), loads, "type3")
+
+
+@pytest.mark.parametrize("tracked", [["city"], ["id", "city", "prev_city"]], ids=len)
+@pytest.mark.parametrize("extra", [{}, {"prev_city": None}], ids=["", "both"])
+@pytest.mark.parametrize("model", [_Named, _Both])
+def test_type_3_rotates_however_the_pair_is_declared(
+    monkeypatch: Any, model: Any, extra: Any, tracked: Any
+) -> None:
+    """``DimensionalLoader`` tracks every column, the previous one too."""
+    monkeypatch.setitem(_loads.HANDLED, "type3", model)
+    dim = Handled("type3")
+    handler = SCDHandler(model, dim.session, tracked)
+    for city in ("Rome", "Oslo", "Bern"):
+        asyncio.run(handler.process([{"id": "a", "city": city, **extra}]))
+    (row,) = dim.session.exec(select(model)).all()
+    assert (row.city, row.prev_city) == ("Bern", "Oslo")
+    dim.close()
+
+
+Texts = tuple[Any, Any]
+
+
+def _frame(frames: Any, *rows: Any) -> Any:
+    columns = {c: [r[i] for r in rows] for i, c in enumerate(("id", "a", "b"))}
+    return frames.DataFrame({**columns, "is_current": [True] * len(rows)})
+
+
+def _engine(frames: Any, stored: Texts, *batch: Texts, key: Any = "a") -> Any:
+    """Load the rows *batch* of one key over the version *stored*."""
+    current = _frame(frames, ("a", *stored), ("z", "", ""))
+    incoming = _frame(frames, *((key, *texts) for texts in batch), ("y", "", ""))
+    return NarwhalsSCDProcessor(["id"], ["a", "b"]).process(
+        nw.from_native(incoming), nw.from_native(current)
+    )
+
+
+@pytest.mark.parametrize("frames", [pl, pd], ids=["polars", "pandas"])
+class TestInMemoryEngine:
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [(("x|y", "z"), ("x", "y|z")), ((None, "z"), ("", "z"))],
+        ids=["bar", "null"],
+    )
+    def test_it_sees_the_change(self, frames: Any, before: Any, after: Any) -> None:
+        assert _engine(frames, before, after).versioned == 1
+        assert _engine(frames, before, before).versioned == 0
+
+    def test_equal_rows_make_one_version(self, frames: Any) -> None:
+        done = _engine(frames, ("x", "y"), ("z", "y"), ("z", "y"))
+        assert (done.inserted, done.versioned, len(done.to_insert)) == (1, 1, 2)
+
+    def test_rows_that_differ_are_refused(self, frames: Any) -> None:
+        with pytest.raises(SinkUnsupported, match="different values in several rows"):
+            _engine(frames, ("x", "y"), ("z", "y"), ("w", "y"))
+
+    def test_a_row_without_a_key_is_refused(self, frames: Any) -> None:
+        with pytest.raises(SinkUnsupported, match="1 row.*no value for the key"):
+            _engine(frames, ("x", "y"), ("z", "y"), key=None)
+
+
 # ---------------------------------------------------------------------------
 # Known differences, each with its smallest example
 # ---------------------------------------------------------------------------
@@ -201,11 +365,6 @@ def test_it_finds_a_version_of_an_equal_load(duck: Fresh, monkeypatch: Any) -> N
 known = pytest.mark.xfail(
     strict=True, raises=AssertionError, reason="#288: waits for a decision"
 )
-Rows = Sequence[tuple[Any, ...]]
-
-
-def loads_of(*batches: Rows, call: str = "process") -> Loads:
-    return tuple(Step(call, (tuple(rows),)) for rows in batches)
 
 
 @known
@@ -230,28 +389,6 @@ def test_metadata_takes_an_empty_batch(duck: Fresh, call: str) -> None:
 
 
 @known
-@pytest.mark.parametrize("kind", [k for k in KINDS if k != "metadata"])
-def test_a_row_without_a_key_is_not_new_at_each_load(duck: Fresh, kind: str) -> None:
-    row = (None, "x", "y", 1, 0)
-    dim = duck(kind, "whole")
-    dim.run(loads_of([row])[0])
-    assert dim.run(loads_of([row])[0])[0][0] == 0
-
-
-@known
-@pytest.mark.parametrize("kind", HANDLED)
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [(("x|y", "z"), ("x", "y|z")), ((None, "z"), ("None", "z"))],
-    ids=["bar", "null"],
-)
-def test_the_handler_sees_the_change(kind: str, before: Any, after: Any) -> None:
-    """Its checksum has the ambiguities that #279 solved in the SQL processors."""
-    loads = loads_of([("a", *before, 1, 0)], [("a", *after, 1, 0)])
-    assert not difference(Handled(kind), loads, kind)
-
-
-@known
 def test_the_handler_keeps_the_columns_it_does_not_track() -> None:
     """Type 1 writes the whole record, but only if a tracked column changed."""
     loads = loads_of([("a", "x", "y", 1, 0)], [("a", "z", "y", 1, 1)])
@@ -266,59 +403,14 @@ def test_the_handler_leaves_no_gap_between_versions(kind: str) -> None:
     assert not difference(Handled(kind, gap=timedelta(0)), loads, kind)
 
 
-class _Documented(DimensionModel, SCD2Mixin, table=True):
-    """The pair as ``docs/reference/dimensions.md`` declares it."""
-
-    __tablename__ = "scd_loads_documented"
-    __natural_key__ = ["id"]
-    __scd_type__ = 3
-    sk: int | None = Field(default=None, primary_key=True)
-    id: str
-    a: str | None = None
-    b: str | None = None
-    n: int | None = None
-    seq: int | None = None
-    old_a: str | None = Field(default=None, scd=3, previous_column="a")
-    old_b: str | None = None
-    old_n: int | None = None
-
-
 @known
-def test_type_3_declared_as_documented_stores_the_change(monkeypatch: Any) -> None:
+def test_type_3_stores_a_tracked_column_that_has_no_previous_one() -> None:
     """The change is lost, and the load says that it was made."""
-    monkeypatch.setitem(_loads.HANDLED, "type3", _Documented)
-    loads = loads_of([("a", "x", "y", 1, 0)], [("a", "z", "y", 1, 0)])
-    assert not difference(Handled("type3"), loads, "type3")
-
-
-def _engine(stored: tuple[Any, Any], *batch: tuple[Any, Any]) -> Any:
-    text = {"a": pl.Utf8, "b": pl.Utf8}
-    current = pl.DataFrame(
-        {"id": ["a"], "a": [stored[0]], "b": [stored[1]], "is_current": [True]},
-        schema_overrides=text,
-    )
-    rows = {
-        "id": ["a"] * len(batch),
-        "a": [a for a, _ in batch],
-        "b": [b for _, b in batch],
-    }
-    incoming = pl.DataFrame(rows, schema_overrides=text)
-    return NarwhalsSCDProcessor(["id"], ["a", "b"]).process(
-        nw.from_native(incoming), nw.from_native(current)
-    )
-
-
-@known
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [(("x|y", "z"), ("x", "y|z")), ((None, "z"), ("", "z"))],
-    ids=["bar", "null"],
-)
-def test_the_in_memory_engine_sees_the_change(before: Any, after: Any) -> None:
-    assert _engine(before, after).versioned == 1
-
-
-@known
-def test_the_in_memory_engine_makes_one_current_version() -> None:
-    """Two rows of one key, equal or not, are two versions to insert."""
-    assert len(_engine(("x", "y"), ("z", "y"), ("z", "y")).to_insert) == 1
+    dim = Handled("type3")
+    handler = SCDHandler(dim.model, dim.session, ["a", "seq"])
+    for seq in (1, 2):
+        done = asyncio.run(handler.process([{"id": "a", "a": "x", "seq": seq}]))
+    assert done.versioned == 1
+    (row,) = dim.session.exec(select(dim.model)).all()
+    dim.close()
+    assert row.seq == 2
