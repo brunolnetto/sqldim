@@ -41,6 +41,7 @@ ORDERED = {"Int", "Real", "String", "Date", "Timestamp", "Duration"}
 NUMERIC = {"Int", "Real"}
 OPS = ("=", "≠", "<", "≤", ">", "≥")
 MIRROR = {"=": "=", "≠": "≠", "<": ">", ">": "<", "≤": "≥", "≥": "≤"}
+OPPOSITE = {"=": "≠", "≠": "=", "<": "≥", "≥": "<", ">": "≤", "≤": ">"}
 AGG_FNS = ("SUM", "COUNT", "AVG", "MIN", "MAX", "PROD")
 FUTURE_MODES = ("EVENTUALLY", "GLOBALLY", "NEXT", "UNTIL")
 RANK_FNS = ("ROW_NUMBER", "RANK", "DENSE_RANK", "NTILE")
@@ -108,11 +109,46 @@ def fn_size(f: Fn) -> int:
 
 
 def functions(universe: Sequence[Term], s: int) -> list[Fn]:
-    """Every Boolean function of the atoms with exactly *s* BDD nodes (s ≤ 2)."""
+    """The filters of §12.3 (c) with exactly *s* BDD nodes (s ≤ 2)."""
     k = (frozenset(universe), s)
     if k not in _FUNCTIONS:
-        _FUNCTIONS[k] = list(_functions(universe, s))
+        _FUNCTIONS[k] = [f for f in _functions(universe, s) if well_stated(f)]
     return _FUNCTIONS[k]
+
+
+def occurrences(f: Fn, atom: Term) -> set[bool]:
+    """How *f* needs *atom*: ``True`` positively, ``False`` negated, or both."""
+    support, models = f
+    out = set()
+    for r in range(len(support)):
+        for others in combinations(sorted(support - {atom}, key=key), r):
+            without, with_it = (frozenset(others) | x for x in (set(), {atom}))
+            if (without in models) != (with_it in models):
+                out.add(with_it in models)
+    return out
+
+
+def opposite(atom: Term) -> Term | None:
+    """The Compare that is TRUE where *atom* is FALSE, in the form of a universe."""
+    if atom[0] == "cmp":
+        return (*atom[:2], OPPOSITE[atom[2]], atom[3])
+    if atom[0] == "cmp2":
+        return pair(atom[1], OPPOSITE[atom[2]], atom[3])
+    return None
+
+
+def well_stated(f: Fn) -> bool:
+    """§12.3 *Opposite operators*, bullet by bullet."""
+    for atom in f[0]:
+        other, needs = opposite(atom), occurrences(f, atom)
+        if other is None:
+            continue
+        if other in f[0]:
+            if atom[0] == "cmp2" or False in needs:
+                return False
+        elif False in needs and (True not in needs or atom[2] in ("≠", "≤", "≥")):
+            return False
+    return True
 
 
 _FUNCTIONS: dict[tuple[frozenset, int], list[Fn]] = {}

@@ -347,23 +347,30 @@ CLAIMS: tuple[Claim, ...] = (
         "grade.",
         (E,),
         Status.HOLDS,
-        ("check:test_claim_question_enumeration",),
+        (
+            "check:test_claim_question_enumeration",
+            "check:test_claim_enumerated_filters_are_distinct_questions",
+            "check:test_claim_enumerated_filters_counterexample",
+        ),
         "an enumeration written from §8.11, §12.3, §4.1, §4.2 and §5.2.3 in "
         "`tests/conformance/qvalid.py` (no `sqldim`), compared as a set and a "
         "count with the lattice's generator: every skeleton of grade ≤ 2 over "
         "two anchors and one edge type with h = 1 (one Join), for six schemas "
         "— no properties; a numeric dimension attribute; a String property on "
         "a BRONZE dimension and a Boolean; an ADDITIVE measure; a NON_ADDITIVE "
-        "measure; a Degenerate attribute — 5,920 skeletons, none missing, "
-        "none extra, none twice",
+        "measure; a Degenerate attribute — 4,004 skeletons, none missing, "
+        "none extra, none twice; every filter of at most two BDD nodes over the six "
+        "operators on a slot, the six on two Refs and one PathPred, compared "
+        "after the rewriting of §6.1 and up to renaming slots",
         "evidence that sqldim's enumeration meets the definition on this "
         "domain. Grade ≤ 2 keeps every filter to two atoms, where the reduced "
         "BDD size does not depend on the variable order that §8.14 leaves to "
         "the atoms' encoding. Outside the domain: properties of a "
         "FactlessFact, constellations (DA1–DA3), time-ordered bridges and "
-        "Joins of more than one hop. Both sides take the six comparison operators "
-        "as six atoms, so x ≠ ? and NOT(x = ?) are two skeletons, where §6.1 makes "
-        "them one (#283)",
+        "Joins of more than one hop",
+        "the enumeration listed every Boolean function of the atoms, so x ≠ ? also "
+        "as NOT(x = ?), which §6.1 makes one predicate; a negated comparison is now "
+        "written with the opposite operator (#283)",
     ),
     Claim(
         "CLM-8.11-QH",

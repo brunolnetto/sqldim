@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -45,8 +47,8 @@ from sqldim.core.query.dgm.lattice import (
     first,
 )
 from sqldim.core.query.dgm.lattice import _bdd
-from sqldim.core.query.dgm.lattice._context import JoinCtx
-from sqldim.core.query.dgm.lattice._skeleton import dag_hash
+from sqldim.core.query.dgm.lattice._context import JoinCtx, sort_terms
+from sqldim.core.query.dgm.lattice._skeleton import check, dag_hash
 from sqldim.core.query.dgm.nl.supervisor._auth import Action
 from sqldim.core.query.dgm.nl.supervisor._dispatch import execute_tool
 from sqldim.core.query.dgm.nl.supervisor._graph import make_runtime, run_supervisor
@@ -519,6 +521,65 @@ def graph(*skeletons: Skeleton) -> tuple[LatticeMoveGraph, QuestionLattice]:
     return LatticeMoveGraph(_Schemas({"sales": shop()}), index), lat
 
 
+def compare(op: str, key: str = "segment") -> tuple:
+    return ("cmp", ("prop", "a1", key), op, ("param", "String"))
+
+
+def filtered(atoms: Sequence[tuple], f: Any) -> Skeleton:
+    """A Join and one Where; *f* is over the positions of *atoms*."""
+    order = sort_terms(atoms)
+    where = (order, _bdd.remap(f, [order.index(a) for a in atoms]))
+    return Skeleton(("Customer", "Sale"), J, where)
+
+
+X0, NOT_X0 = (0, False, True), (0, True, False)
+NEXT = ("path", 0, "NEXT")
+XOR = (0, (1, False, True), (1, True, False))
+STATED = {
+    "opposite": ((compare("≠"),), X0),
+    "xor": ((compare("="), NEXT), XOR),
+    "both": ((compare(">"), compare("≤")), (0, False, (1, False, True))),
+    "not a path": ((NEXT,), NOT_X0),
+}
+NOT_STATED = {
+    "negated": ((compare("="),), NOT_X0),
+    "xor on an opposite": ((compare("≠"), NEXT), XOR),
+    "two slots of one operator": (
+        (compare("="), compare("≠")),
+        (0, False, (1, True, False)),
+    ),
+}
+
+
+class TestOppositeOperators:
+    """§12.3 (c): ``NOT(x = ?)`` is the question ``x ≠ ?`` (#283)."""
+
+    @pytest.mark.parametrize("name", STATED)
+    def test_a_stated_form_is_a_member(self, name: str) -> None:
+        assert lattice(h=1).contains(filtered(*STATED[name]))
+
+    @pytest.mark.parametrize("name", NOT_STATED)
+    def test_another_form_is_not(self, name: str) -> None:
+        lat = lattice(h=1)
+        sk = filtered(*NOT_STATED[name])
+        assert not lat.contains(sk)
+        assert check(lat.space(sk.anchors), sk) == [
+            "Where: a negated comparison is not written with its opposite"
+        ]
+
+    def test_two_refs_never_occur_with_both_operators(self) -> None:
+        refs = ("prop", "a1", "region"), ("prop", "a1", "segment")
+        atoms = tuple(("cmp", refs[0], op, refs[1]) for op in ("<", "≥"))
+        lat = lattice(h=1)
+        assert lat.contains(filtered(atoms[1:], X0))
+        assert not lat.contains(filtered(atoms, (0, (1, False, True), True)))
+
+    def test_the_tool_offers_no_negated_comparison(self) -> None:
+        qs, _ = first(lattice().enumerate(["Customer", "Sale"], max_hops=1), 200)
+        text = " ".join(q.summary for q in qs)
+        assert "≠ ?" in text and not re.search(r"NOT a\d", text)
+
+
 class TestMoveGraph:
     def test_adr_0007_example_distances(self) -> None:
         moves, lat = graph(RR)
@@ -536,6 +597,15 @@ class TestMoveGraph:
         rr = lat.key(RR)
         for q in moves.neighbours("sales", rr):
             assert rr in moves.neighbours("sales", q)
+
+    @pytest.mark.parametrize("name", ["xor", "both", "opposite"])
+    def test_moves_are_symmetric_where_opposites_meet(self, name: str) -> None:
+        lat = lattice(h=1)
+        sk = filtered(*STATED[name])
+        near = lat.neighbours(sk)
+        assert near and lat.contains(sk)
+        for q in near:
+            assert sk in [n.skeleton for n in lat.neighbours(q.skeleton)]
 
     def test_neighbours_are_deterministic_members(self) -> None:
         lat = lattice(h=4)

@@ -31,8 +31,10 @@ from sqldim.core.query.dgm.lattice._context import (
 from sqldim.core.query.dgm.lattice._skeleton import (
     Band2,
     Band3,
+    Filter,
     Skeleton,
     compress,
+    states_opposites,
 )
 from sqldim.core.query.dgm.lattice._space import Hop, Space
 
@@ -123,6 +125,14 @@ def joins(space: Space) -> Iterator[tuple[PathJoin, ...]]:
 # ---------------------------------------------------------------------------
 
 
+def _filters(universe: Sequence[Term], s: int) -> Iterator[Filter]:
+    """The filters of *s* BDD nodes, each question once (:func:`states_opposites`)."""
+    for f in _bdd.functions_of_size(s, len(universe)):
+        flt = compress(universe, f)
+        if states_opposites(flt):
+            yield flt
+
+
 def _band2(ctx: JoinCtx, s: int) -> Iterator[Band2 | None]:
     if s == 0:
         yield None
@@ -139,8 +149,8 @@ def _with_having(
     ctx: JoinCtx, group_by: tuple[Term, ...], aggs: tuple[Term, ...], h: int
 ) -> Iterator[Band2]:
     universe = ctx.having_universe(aggs)
-    for f in _bdd.functions_of_size(h, len(universe)):
-        yield (group_by, aggs, compress(universe, f))
+    for having in _filters(universe, h):
+        yield (group_by, aggs, having)
 
 
 def _term_sets(terms: Sequence[Term], s: int, start: int) -> Iterator[tuple[Term, ...]]:
@@ -181,8 +191,8 @@ def _band3(
         for chosen in _term_sets(terms, sw, 0):
             windows = sort_terms(chosen)
             universe = ctx.qualify_universe(windows)
-            for f in _bdd.functions_of_size(s - sw, len(universe)):
-                yield (windows, compress(universe, f))
+            for qualify in _filters(universe, s - sw):
+                yield (windows, qualify)
 
 
 def _grade_bound(ctx: JoinCtx) -> int:
@@ -200,8 +210,7 @@ def _graded(ctx: JoinCtx) -> Iterator[Skeleton]:
     cache = _WindowCache()
     for s in range(_grade_bound(ctx) + 1):
         for s3, s2 in _splits(s):
-            for f in _bdd.functions_of_size(s - s2 - s3, len(universe)):
-                where = compress(universe, f)
+            for where in _filters(universe, s - s2 - s3):
                 for b2 in _band2(ctx, s2):
                     for b3 in _band3(ctx, b2, s3, cache):
                         yield Skeleton(space.anchor_names, ctx.join, where, b2, b3)
