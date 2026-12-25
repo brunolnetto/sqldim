@@ -83,11 +83,18 @@ def milestones_per_key(
 def column_types(
     con: duckdb.DuckDBPyConnection, relation: str, columns: Sequence[str]
 ) -> dict[str, str]:
-    """The type of each of *columns* in *relation*."""
+    """The type of each of *columns* in *relation*, without those that have none.
+
+    A column has no type when each of its values is an untyped ``NULL``.
+    """
     described = con.execute(
         f"DESCRIBE SELECT {', '.join(columns)} FROM {relation}"
     ).fetchall()
-    return {c: str(d[1]) for c, d in zip(columns, described)}
+    return {c: str(d[1]) for c, d in zip(columns, described) if d[1] != UNTYPED}
+
+
+#: How DuckDB names the type of ``SELECT NULL``.
+UNTYPED = '"NULL"'
 
 
 def rotated_columns(

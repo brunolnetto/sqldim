@@ -17,6 +17,30 @@ compare the values, with :func:`fingerprint_of`.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+import duckdb
+
+from sqldim.sources.base import from_item
+
+
+def rows_of(
+    con: duckdb.DuckDBPyConnection,
+    sink: Any,
+    table_name: str,
+    keys: Sequence[str],
+    columns: Sequence[str] = (),
+) -> str:
+    """The stored rows of *table_name*, as a relation in SQL.
+
+    A table that its first write creates, as in ``ParquetSink``, has none until
+    then: the relation is empty, with *keys* as texts and *columns* without a type.
+    """
+    if not (hasattr(sink, "is_new") and sink.is_new(con, table_name)):
+        return from_item(sink.current_state_sql(table_name))
+    names = [f"NULL::VARCHAR AS {k}" for k in keys]
+    names += [f"NULL AS {c}" for c in columns if c not in keys]
+    return f"(SELECT {', '.join(names)}, TRUE AS is_current WHERE FALSE)"
 
 
 def row_checksum(columns: Sequence[str]) -> str:

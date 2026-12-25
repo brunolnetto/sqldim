@@ -102,7 +102,7 @@ QUALIFY ROW_NUMBER() OVER (PARTITION BY natural_key ORDER BY deduplicate_by DESC
 
 This ensures only the latest version of each natural key within a batch is processed, preventing duplicate version creation.
 
-Without `deduplicate_by`, and in `process()`, a batch must give each natural key one row. Equal rows count as one. Rows of one key that differ in any column, tracked or not, raise `SinkUnsupported` before anything is written: a batch has no order, so the processor cannot tell which row is the latest.
+Without `deduplicate_by`, and in `process()`, a batch must give each natural key one row. Equal rows count as one. Rows of one key that differ in any column, tracked or not, raise `SinkUnsupported` before anything is written: a batch has no order, so the processor cannot tell which row is the latest. The metadata variant reads only the columns that it stores, so rows that differ in another one are equal to it.
 
 ### Orchestration
 

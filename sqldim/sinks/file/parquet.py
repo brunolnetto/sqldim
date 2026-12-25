@@ -7,6 +7,10 @@ Contract (#178)
 ---------------
 * ``write()`` appends: every call adds new files (``COPY … APPEND``) and
   never replaces a file already written.
+* The first write creates the table, with the columns and types of its rows.
+  The later ones store each value in the column of its name with the type of
+  the table, as an ``INSERT`` does: DuckDB reads every file with the types of
+  one of them, so files that disagree change values or cannot be read (#288).
 * Partition columns are also written into the files
   (``WRITE_PARTITION_COLUMNS``) and read back from them, never from the
   directory names, so ``is_current`` reads back as the BOOLEAN written.
@@ -33,9 +37,11 @@ from uuid import uuid4
 
 import duckdb
 
+from sqldim.exceptions import SchemaError
 from sqldim.sinks._errors import SinkUnsupported
-from sqldim.sinks._names import key_is_in
+from sqldim.sinks._names import key_is_in, refuse_extra_columns, types_by_name
 from sqldim.sinks._updates import (
+    UNTYPED,
     attributes_per_key,
     milestones_per_key,
     rotated_columns,
@@ -155,6 +161,63 @@ class ParquetSink:
         os.replace(stage, out)
         shutil.rmtree(old, ignore_errors=True)
 
+    def is_new(self, con: duckdb.DuckDBPyConnection, table_name: str) -> bool:
+        """Whether *table_name* has no file yet, so that its first write creates it.
+
+        A rewrite that was interrupted as it replaced the directory left the rows
+        next to it.  That is not a new table, and raises :class:`SinkUnsupported`.
+        """
+
+        def files(directory: str) -> int:
+            return _count(con, f"SELECT count(*) FROM glob('{directory}/**/*.parquet')")
+
+        out = self._table_out(table_name)
+        if files(out):
+            return False
+        if files(f"{out}.sqldim-*"):
+            raise SinkUnsupported(
+                f"{out!r} has no file, and a rewrite of it was interrupted: rename "
+                f"its '.sqldim-old-…' directory back to {table_name!r}"
+            )
+        return True
+
+    def _stored_types(
+        self, con: duckdb.DuckDBPyConnection, table_name: str, brought: dict[str, str]
+    ) -> dict[str, str]:
+        """The columns of the table and their types: those *brought*, if it is new."""
+        if self.is_new(con, table_name):
+            return {n: "VARCHAR" if t == UNTYPED else t for n, t in brought.items()}
+        stored = types_by_name(con, self.current_state_sql(table_name))
+        have = {name.lower() for name in stored}
+        if missing := [c for c in self._partition_by if c.lower() not in have]:
+            raise SchemaError(
+                f"{table_name} has a file without the partition column {missing}. "
+                "If it was written before these were stored in the files (#178), "
+                "migrate the table once with sqldim.io.migrate_legacy_parquet; "
+                "nothing was written"
+            )
+        refuse_extra_columns(table_name, brought, stored)
+        return stored
+
+    def _fitted(
+        self, con: duckdb.DuckDBPyConnection, rows: str, table_name: str
+    ) -> str:
+        """The query for *rows* with the columns and the types of the table.
+
+        A column that *rows* lack is NULL, and one that the table lacks raises
+        :class:`~sqldim.exceptions.SchemaError`.
+        """
+        brought = types_by_name(con, rows)
+        types = {name.lower(): kind for name, kind in brought.items()}
+        columns = []
+        for name, kind in self._stored_types(con, table_name, brought).items():
+            have = types.get(name.lower())
+            value = "NULL" if have is None else f'"{name}"'
+            if kind not in (UNTYPED, have):
+                value = f"CAST({value} AS {kind})"
+            columns.append(f'{value} AS "{name}"')
+        return f"SELECT {', '.join(columns)} FROM {rows}{self._order_clause()}"
+
     # ── SinkAdapter core ──────────────────────────────────────────────────
 
     def current_state_sql(self, table_name: str) -> str:
@@ -176,8 +239,9 @@ class ParquetSink:
         batch_size: int = 100_000,
     ) -> int:
         """Append the rows of *view_name* as new Parquet files; returns their count."""
-        self._copy(con, f"SELECT * FROM {view_name}{self._order_clause()}",
-                   self._table_out(table_name))  # fmt: skip
+        self._copy(
+            con, self._fitted(con, view_name, table_name), self._table_out(table_name)
+        )
         return _count(con, f"SELECT count(*) FROM {view_name}")
 
     def write_named(
@@ -189,9 +253,10 @@ class ParquetSink:
         batch_size: int = 100_000,
     ) -> int:
         """Append only the listed *columns* of *view_name*."""
-        cols = ", ".join(columns)
-        self._copy(con, f"SELECT {cols} FROM {view_name}{self._order_clause()}",
-                   self._table_out(table_name))  # fmt: skip
+        rows = f"(SELECT {', '.join(columns)} FROM {view_name})"
+        self._copy(
+            con, self._fitted(con, rows, table_name), self._table_out(table_name)
+        )
         return _count(con, f"SELECT count(*) FROM {view_name}")
 
     def close_versions(
@@ -208,6 +273,8 @@ class ParquetSink:
         it was.  The table is rewritten inside DuckDB, never in Python.
         Supports both single-column and composite natural keys.
         """
+        if not _count(con, f"SELECT count(*) FROM {nk_view}"):
+            return 0  # the table may have no file yet
         src = self.current_state_sql(table_name)
         match = f"({key_is_in(nk_col, nk_view)} AND is_current = TRUE)"
         closed = _count(con, f"SELECT count(*) FROM {src} WHERE {match}")
@@ -239,6 +306,8 @@ class ParquetSink:
         A new value of NULL is stored too.  The table is rewritten in one COPY.
         """
         rows = attributes_per_key(con, table_name, nk_col, updates_view, update_cols)
+        if not (updated := _count(con, f"SELECT count(*) FROM {rows}")):
+            return 0  # the table may have no file yet
         exprs = ", ".join(
             f"CASE WHEN u.{nk_col} IS NOT NULL THEN u.{c} ELSE t.{c} END AS {c}"
             for c in update_cols
@@ -252,7 +321,7 @@ class ParquetSink:
             f"ON t.{nk_col} = u.{nk_col} AND t.is_current = TRUE",
             "update_attributes",
         )
-        return _count(con, f"SELECT count(*) FROM {rows}")
+        return updated
 
     def rotate_attributes(
         self,
@@ -266,6 +335,8 @@ class ParquetSink:
         rows = attributes_per_key(
             con, table_name, nk_col, rotations_view, [c for c, _ in column_pairs]
         )
+        if not (rotated := _count(con, f"SELECT count(*) FROM {rows}")):
+            return 0  # the table may have no file yet
         columns = rotated_columns(
             con, self.current_state_sql(table_name), column_pairs, old="t", new="u"
         )
@@ -282,7 +353,7 @@ class ParquetSink:
             f"ON t.{nk_col} = u.{nk_col} AND t.is_current = TRUE",
             "rotate_attributes",
         )
-        return _count(con, f"SELECT count(*) FROM {rows}")
+        return rotated
 
     def update_milestones(
         self,

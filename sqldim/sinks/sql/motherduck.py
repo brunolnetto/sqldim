@@ -125,6 +125,22 @@ class MotherDuckSink(OwnsConnection):
         insert_by_name(con, view_name, f"{self._alias}.{self._schema}.{table_name}")
         return (con.execute(f"SELECT count(*) FROM {view_name}").fetchone() or (0,))[0]
 
+    def write_named(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        view_name: str,
+        table_name: str,
+        columns: list[str],
+        batch_size: int = 100_000,
+    ) -> int:
+        """Insert only the listed *columns* of *view_name* into the MotherDuck table."""
+        cols = ", ".join(columns)
+        con.execute(
+            f"INSERT INTO {self._alias}.{self._schema}.{table_name} ({cols}) "
+            f"SELECT {cols} FROM {view_name}"
+        )
+        return (con.execute(f"SELECT count(*) FROM {view_name}").fetchone() or (0,))[0]
+
     def close_versions(
         self,
         con: duckdb.DuckDBPyConnection,

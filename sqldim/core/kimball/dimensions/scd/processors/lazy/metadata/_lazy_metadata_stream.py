@@ -52,9 +52,9 @@ class _MetadataStreamMixin:
             self._con.execute("DROP TABLE IF EXISTS incoming")
 
             stats = self._con.execute("""
-                SELECT countif(_scd_class = 'new')       AS n_new,
-                       countif(_scd_class = 'changed')   AS n_changed,
-                       countif(_scd_class = 'unchanged') AS n_unchanged
+                SELECT count(*) FILTER (_scd_class = 'new')       AS n_new,
+                       count(*) FILTER (_scd_class = 'changed')   AS n_changed,
+                       count(*) FILTER (_scd_class = 'unchanged') AS n_unchanged
                 FROM classified
             """).fetchone()
             n_new, n_changed, n_unchanged = stats[0], stats[1], stats[2]

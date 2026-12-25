@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 import duckdb
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import rows_of
 from sqldim.core.kimball.dimensions.scd.processors.lazy.metadata._lazy_metadata_stream import (
     _MetadataStreamMixin,
 )  # noqa: F401
@@ -195,9 +196,9 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
 
         # Single scan over the already-materialised classified TABLE.
         stats = self._con.execute("""
-            SELECT countif(_scd_class = 'new')       AS n_new,
-                   countif(_scd_class = 'changed')   AS n_changed,
-                   countif(_scd_class = 'unchanged') AS n_unchanged
+            SELECT count(*) FILTER (_scd_class = 'new')       AS n_new,
+                   count(*) FILTER (_scd_class = 'changed')   AS n_changed,
+                   count(*) FILTER (_scd_class = 'unchanged') AS n_unchanged
             FROM classified
         """).fetchone()
         n_new, n_changed, n_unchanged = stats if stats is not None else (0, 0, 0)
@@ -234,7 +235,7 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
 
         1. The Parquet file is scanned and ``struct_pack`` / ``md5`` are
            computed **exactly once**.  With a VIEW, every downstream reference
-           to ``incoming`` (from ``classified``, from ``countif``, from
+           to ``incoming`` (from ``classified``, from the counts, from
            ``_write_new``, from ``_write_changed``) would repeat the full scan
            and hash computation.
 
@@ -272,7 +273,7 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
         A TABLE is used here intentionally (not a VIEW) for two reasons:
 
         1. **Single PostgreSQL scan** — the ``classified`` VIEW is evaluated
-           three times per run (``countif``, ``_write_new``, ``_write_changed``).
+           three times per run (the counts, ``_write_new``, ``_write_changed``).
            A VIEW over the remote table would re-fetch all current rows from
            PostgreSQL on every evaluation, rebuilding the LEFT JOIN hash table
            each time.  For ``estabelecimento`` (50M rows) that is 3 × ~4–5 GB
@@ -287,11 +288,11 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
            this safety valve (see :func:`sqldim.core.processors.lazy_scd_loader.run_lazy_scd`).
         """
         nk_select = ", ".join(self._nk_cols)
-        db_sql = self.sink.current_state_sql(table_name)
+        stored = rows_of(self._con, self.sink, table_name, [*self._nk_cols, "row_hash"])
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_hashes AS
             SELECT {nk_select}, row_hash AS _row_hash
-            FROM {_as_subquery(db_sql)}
+            FROM {stored}
             WHERE is_current = TRUE
         """)
 
@@ -303,7 +304,7 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
         hash join once and cache the result.  Keeping this as a TABLE rather
         than a VIEW means the classification result is computed exactly once and
         is spill-eligible, so downstream references to ``classified``
-        (``countif``, ``_write_new``, ``_write_changed``) all read from local
+        (the counts, ``_write_new``, ``_write_changed``) all read from local
         storage instead of re-executing the join.
 
         Tags: ``'new'`` (NK absent in DB), ``'changed'`` (hash differs),
@@ -342,10 +343,10 @@ class LazySCDMetadataProcessor(_MetadataWriteMixin, _MetadataStreamMixin):
             CREATE OR REPLACE VIEW new_rows AS
             SELECT {nk_select},
                    '{now}'::TIMESTAMPTZ  AS valid_from,
-                   NULL                  AS valid_to,
+                   NULL::TIMESTAMPTZ     AS valid_to,
                    TRUE                  AS is_current,
                    _metadata             AS metadata,
-                   NULL                  AS metadata_diff,
+                   NULL::JSON            AS metadata_diff,
                    _row_hash             AS row_hash
             FROM classified
             WHERE _scd_class = 'new'

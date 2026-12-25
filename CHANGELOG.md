@@ -84,6 +84,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
+- **Wrong data:** `ParquetSink` stores each value with the type of the table, and
+  finds its column by name. A batch that brought a column with another type, such
+  as 1.5 for a column of integers, was read as 1.5 in some tables and as 2 in
+  others, or made the table unreadable. The metadata variant did the latter to about
+  one table in three. A column that the table lacks raises `SchemaError`. To repair
+  a table, run `Compactor.compact`, which now unites the types of the files (#288).
+- An SCD processor can load a Parquet table that does not exist yet, and creates it.
+  It failed because the table had no file (#288).
+- `LazySCDMetadataProcessor` takes an empty batch, and writes to MotherDuck, whose
+  sink now has `write_named` (#288).
+- `ParquetSink` refuses to append to a table written before #178, which could not be
+  read afterwards. Run `migrate_legacy_parquet` first (#288).
+- `Compactor` refuses, also without `partition_by`, a file that lacks a column which
+  its directory names (#288).
+- **Behaviour change:** `SCDHandler` with a type 1 model overwrites only the tracked
+  columns. It stored the others too, but only when a tracked one changed (#288).
+- `SCDHandler` with a type 3 model stores the change of a tracked column that has no
+  previous one, as type 1 does. The change was lost and reported as made (#288).
+- In types 2 and 6 of `SCDHandler`, a version starts exactly when the one before it
+  ends. A query for a moment between them found no version (#288).
 - **Lost changes:** `SCDHandler` with a type 3 model stored no change, and reported
   that it did, when the pair was declared as `docs/reference/dimensions.md` showed
   or only by the `prev_*` names of `SCD3Mixin`. Every form works now. A row
