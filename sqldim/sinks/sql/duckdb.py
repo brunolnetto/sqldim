@@ -10,7 +10,11 @@ import duckdb
 
 from sqldim.exceptions import SchemaError
 from sqldim.sinks._connection import OwnsConnection, make_connection
-from sqldim.sinks._updates import attributes_per_key, milestones_per_key
+from sqldim.sinks._updates import (
+    attributes_per_key,
+    milestones_per_key,
+    rotated_columns,
+)
 
 
 def _columns(con: duckdb.DuckDBPyConnection, relation: str) -> list[str]:
@@ -228,12 +232,10 @@ class DuckDBSink(OwnsConnection):
         rows = attributes_per_key(
             con, table_name, nk_col, rotations_view, [c for c, _ in column_pairs]
         )
-        set_clause = ",\n               ".join(
-            f"{prev} = t_old.{curr},\n               {curr} = r.{curr}"
-            for curr, prev in column_pairs
-        )
-        # Two-step: read current then write, all inside one CTE view
+        # Two-step: read current then write, all inside one statement
         tbl = f"{self._alias}.{self._schema}.{table_name}"
+        columns = rotated_columns(con, tbl, column_pairs, old="t_old", new="r")
+        set_clause = ", ".join(f"{c} = {value}" for c, value in columns.items())
         con.execute(f"""
             UPDATE {tbl}
                SET {set_clause}

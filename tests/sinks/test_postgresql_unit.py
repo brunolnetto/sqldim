@@ -229,7 +229,7 @@ class TestRotateAttributes:
         all_sql = [c[0][0] for c in con.execute.call_args_list]
         update_calls = [s for s in all_sql if "UPDATE" in s]
         assert len(update_calls) == 1
-        assert "prev_status = t.status" in update_calls[0]
+        assert "IS DISTINCT FROM t.status THEN t.status ELSE t.prev_status" in update_calls[0]
         assert "status = r.status" in update_calls[0]
 
 

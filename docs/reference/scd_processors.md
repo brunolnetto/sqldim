@@ -105,7 +105,7 @@ proc.process(customers_source, "dim_customer")
 |---|---|---|
 | `column_pairs` | `List[Tuple[str, str]]` | List of `(current_column, previous_column)` tuples |
 
-**Logic:** Compares the batch with the values stored now, as Type 1 does. On change, shifts the current value to the previous column and writes the new value to the current column. A change in one pair rotates every pair of that row.
+**Logic:** Compares the batch with the values stored now, as Type 1 does. On change, shifts the current value to the previous column and writes the new value to the current column. Only the pairs that changed rotate: the others keep their previous values.
 
 ### LazyType6Processor (Type 6 — Hybrid T1 + T2)
 
@@ -129,7 +129,7 @@ proc.process(customers_source, "dim_customer")
 | `type1_columns` | `List[str]` | Columns tracked with Type 1 (overwrite) |
 | `type2_columns` | `List[str]` | Columns tracked with Type 2 (versioned) |
 
-**Logic:** Computes separate checksums for T1 and T2 attribute groups. T1-only changes update in place; any T2 change triggers a new version row (with T1 values copied forward).
+**Logic:** Computes separate checksums for T1 and T2 attribute groups, in the types of the table. T1-only changes update in place; any T2 change triggers a new version row (with T1 values copied forward).
 
 ### LazyType4Processor (Type 4 — Mini-Dimension)
 

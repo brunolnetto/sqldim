@@ -141,6 +141,7 @@ class SinkAdapter(Protocol):
         Column rotation for SCD Type 3.
         `column_pairs` is a list of (current_col, previous_col) tuples.
         For each matched NK: previous_col = current_col, current_col = incoming.
+        A pair whose value did not change is left as it is.
         `rotations_view` must contain (nk_col, *[c for c, _ in column_pairs]).
         Equal rows of one key count as one; different ones raise
         ``SinkUnsupported`` and nothing is written.

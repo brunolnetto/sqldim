@@ -8,13 +8,10 @@ Delegates all storage to a :class:`SinkAdapter`.
 from __future__ import annotations
 
 from sqldim.sinks._connection import connection_for
-from sqldim.sinks._updates import one_row_per_key
+from sqldim.sinks._updates import column_types, one_row_per_key
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
-from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
-    checksum_of,
-    column_types,
-)
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import checksum_of
 
 
 def _as_subquery(sql: str) -> str:

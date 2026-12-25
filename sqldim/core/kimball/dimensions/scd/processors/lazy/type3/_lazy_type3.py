@@ -7,14 +7,11 @@ in place.  Delegates all storage to a :class:`SinkAdapter`.
 from __future__ import annotations
 
 from sqldim.sinks._connection import connection_for
-from sqldim.sinks._updates import one_row_per_key
+from sqldim.sinks._updates import column_types, one_row_per_key
 from sqldim.sources.base import from_item
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
-from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
-    checksum_of,
-    column_types,
-)
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import checksum_of
 
 
 def _as_subquery(sql: str) -> str:
@@ -98,7 +95,9 @@ class LazyType3Processor:
         """
         nk = self.natural_key
         current = _as_subquery(self.sink.current_state_sql(table_name))
-        self._stored = column_types(self._con, current, self.track_cols)
+        self._stored = column_types(
+            self._con, current, [c for pair in self.column_pairs for c in pair]
+        )
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_checksums AS
             SELECT {nk}, {checksum_of(self.track_cols, self._stored)} AS _checksum
@@ -133,7 +132,8 @@ class LazyType3Processor:
         now = datetime.now(timezone.utc).isoformat()
         # For new rows, previous columns are NULL
         prev_nulls = ", ".join(
-            f"NULL::varchar AS {prev}" for _, prev in self.column_pairs
+            f"NULL::{self._stored.get(prev, 'varchar')} AS {prev}"
+            for _, prev in self.column_pairs
         )
         self._con.execute(f"""
             CREATE OR REPLACE VIEW new_rows AS
@@ -153,6 +153,7 @@ class LazyType3Processor:
 
         Delegates to :meth:`SinkAdapter.rotate_attributes`, which executes
         a single ``UPDATE … SET prev_col = curr_col, curr_col = incoming``.
+        The pairs of the row that did not change keep their previous values.
         """
         nk = self.natural_key
         curr_cols = ", ".join(f"{c}" for c, _ in self.column_pairs)

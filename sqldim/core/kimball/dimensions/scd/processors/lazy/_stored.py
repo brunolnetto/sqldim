@@ -9,18 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-import duckdb
-
-
-def column_types(
-    con: duckdb.DuckDBPyConnection, relation: str, columns: Sequence[str]
-) -> dict[str, str]:
-    """The type of each of *columns* in *relation*."""
-    described = con.execute(
-        f"DESCRIBE SELECT {', '.join(columns)} FROM {relation}"
-    ).fetchall()
-    return {c: str(d[1]) for c, d in zip(columns, described)}
-
 
 def checksum_of(columns: Sequence[str], stored: Mapping[str, str]) -> str:
     """The SQL for the checksum of *columns*, as the types *stored* hold them.

@@ -43,6 +43,27 @@ async def test_scd_type3_rotation(session):
     assert row.prev_city == "NYC"
 
 
+class StoreSCD3(DimensionModel, SCD2Mixin, SCD3Mixin, table=True):
+    __natural_key__ = ["code"]
+    __scd_type__ = 3
+    id: int = Field(primary_key=True)
+    code: str
+    city: str = Field(scd=3, previous_column="prev_city")
+    area: str = Field(scd=3, previous_column="prev_area")
+    prev_city: str = Field(default=None, nullable=True)
+    prev_area: str = Field(default=None, nullable=True)
+
+
+@pytest.mark.asyncio
+async def test_scd_type3_rotates_only_the_column_that_changed(session):
+    handler = SCDHandler(StoreSCD3, session, track_columns=["city", "area"])
+    for city, area in (("NYC", "A1"), ("NYC", "A2"), ("LA", "A2")):
+        await handler.process([{"code": "S1", "city": city, "area": area}])
+    row = session.exec(select(StoreSCD3)).one()
+    assert (row.city, row.prev_city) == ("LA", "NYC")
+    assert (row.area, row.prev_area) == ("A2", "A1")
+
+
 @pytest.mark.asyncio
 async def test_scd_type6_hybrid(session):
     from sqldim import SCD2Mixin
