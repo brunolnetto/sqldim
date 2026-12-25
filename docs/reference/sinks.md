@@ -30,6 +30,7 @@ Sinks are the write boundary between sqldim's DuckDB execution engine and your s
 | Method | Sinks | Purpose |
 |--------|-------|---------|
 | `prefetch_hashes(con, table_name, nk_cols, hash_col, where)` | DuckDB, PostgreSQL, MotherDuck | Pull NK+hash fingerprint into a local DuckDB TABLE for fast joins |
+| `is_new(con, table_name)` | Parquet | Whether the table has no file yet |
 | `upsert(con, view_name, table_name, conflict_cols, returning_col, output_view)` | DuckDB, MotherDuck | Insert distinct rows, auto-assign IDs, create a lookup view |
 
 ## Capabilities Matrix
@@ -37,7 +38,7 @@ Sinks are the write boundary between sqldim's DuckDB execution engine and your s
 | Capability | DuckDB | PostgreSQL | MotherDuck | Parquet | Iceberg | Delta |
 |:-----------|:------:|:----------:|:----------:|:-------:|:-------:|:-----:|
 | `write` | ✅ | ✅ | ✅ | ✅ append | ✅ | ✅ append |
-| `write_named` | ✅ | ✅ | — | ✅ | — | — |
+| `write_named` | ✅ | ✅ | ✅ | ✅ | — | — |
 | `close_versions` | ✅ UPDATE | ✅ UPDATE | ✅ UPDATE | ⚠️ rewrite | ✅ overwrite | ❌ refused |
 | `update_attributes` | ✅ UPDATE | ✅ UPDATE | ✅ UPDATE | ⚠️ rewrite | ✅ overwrite | ❌ refused |
 | `rotate_attributes` | ✅ UPDATE | ✅ UPDATE | ✅ UPDATE | ⚠️ rewrite | ✅ overwrite | ❌ refused |
@@ -161,9 +162,11 @@ sink.write(con, "new_rows", "dim_customer")  # no context manager needed
 
 **Limitations**: No context manager. Rewrites are expensive for large datasets — every `close_versions` or `update_attributes` rewrites the whole table — and are not atomic for a concurrent reader. They need a local filesystem: on a remote URI they raise `SinkUnsupported` (appending works everywhere). No `prefetch_hashes` or `upsert`. Not suitable for high-frequency incremental updates.
 
+**Columns and types**: The first write creates the table, with the columns and types of its rows, so an SCD processor can load a table that does not exist yet. Check the table name: a wrong one makes a new table. Each later write stores every value in the column of its name, with the type of the table, as an SQL `INSERT` does: 1.5 written to a `BIGINT` column is stored as 2. A column that the table lacks raises `SchemaError`. Cast the first batch to the types that you want to keep. A table whose directory is missing because a rewrite was interrupted raises `SinkUnsupported` and names the directory that holds the rows.
+
 **Partitioning**: Data is partitioned by `is_current` by default (`.../table_name/is_current=true/` and `.../is_current=false/`). Partition columns are also written into the files and read back from them (`hive_partitioning=false`), so `is_current` reads back as a BOOLEAN. Files written before #178 lack those columns and must be rewritten once; see [Migrating files written before #178](#migrating-files-written-before-178).
 
-**Compaction**: `sqldim.io.Compactor` merges the small files that repeated appends leave. It reads and writes the sink's layout (partition columns inside the files, types kept). It writes the new files into a staging directory and replaces the table's directory only after checking the row count and that no file was appended meanwhile, so it never overwrites a written file. Like the sink's rewrites it needs a local filesystem; a remote URI raises `SinkUnsupported`. `target_file_size_mb` rotates files with DuckDB's `FILE_SIZE_BYTES`, which DuckDB cannot combine with `PARTITION_BY`: passing both raises `SinkUnsupported`. A file without the partition columns raises `ParquetLayoutError`.
+**Compaction**: `sqldim.io.Compactor` merges the small files that repeated appends leave. It reads and writes the sink's layout (partition columns inside the files, types kept). It writes the new files into a staging directory and replaces the table's directory only after checking the row count and that no file was appended meanwhile, so it never overwrites a written file. Like the sink's rewrites it needs a local filesystem; a remote URI raises `SinkUnsupported`. `target_file_size_mb` rotates files with DuckDB's `FILE_SIZE_BYTES`, which DuckDB cannot combine with `PARTITION_BY`: passing both raises `SinkUnsupported`. A file without the partition columns raises `ParquetLayoutError`. Files that disagree on a type, as those written before #288 may, are read with a type that holds the values of both, so a compaction also repairs a table that cannot be read for that reason.
 
 ```python
 from sqldim.io import Compactor

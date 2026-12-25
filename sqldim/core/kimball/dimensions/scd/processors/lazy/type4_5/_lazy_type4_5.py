@@ -151,7 +151,7 @@ class LazyType4Processor:
             CREATE OR REPLACE VIEW new_rows AS
             SELECT * EXCLUDE (_scd_class, _checksum),
                    '{now}'::varchar AS valid_from,
-                   NULL             AS valid_to,
+                   NULL::varchar    AS valid_to,
                    TRUE             AS is_current,
                    {checksum} AS checksum
             FROM classified WHERE _scd_class = 'new'
@@ -168,7 +168,7 @@ class LazyType4Processor:
             CREATE OR REPLACE VIEW new_versions AS
             SELECT * EXCLUDE (_scd_class, _checksum),
                    '{now}'::varchar AS valid_from,
-                   NULL             AS valid_to,
+                   NULL::varchar    AS valid_to,
                    TRUE             AS is_current,
                    {checksum} AS checksum
             FROM classified WHERE _scd_class = 'changed'

@@ -74,7 +74,7 @@ class _MetadataWriteMixin:
             CREATE OR REPLACE VIEW new_versions AS
             SELECT {nk_cl_sel},
                    '{now}'::TIMESTAMPTZ  AS valid_from,
-                   NULL                  AS valid_to,
+                   NULL::TIMESTAMPTZ     AS valid_to,
                    TRUE                  AS is_current,
                    cl._metadata          AS metadata,
                    ms._old_metadata      AS metadata_diff,

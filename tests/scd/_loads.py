@@ -6,7 +6,7 @@ import asyncio
 import json
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from itertools import count
 from random import Random
 from typing import Any
@@ -211,9 +211,12 @@ def _json(value: Any) -> Any:
 
 
 class Stored:
-    """A new, empty dimension of one kind behind *sink*."""
+    """A new, empty dimension of one kind behind *sink*.
 
-    def __init__(self, sink: Any, con: duckdb.DuckDBPyConnection, kind: str, number: str) -> None:  # fmt: skip
+    A Parquet table is made by its first load, unless *declared*.
+    """
+
+    def __init__(self, sink: Any, con: duckdb.DuckDBPyConnection, kind: str, number: str, declared: bool = True) -> None:  # fmt: skip
         self.sink, self.con, self.kind, self.number = sink, con, kind, number
         columns, self.shown, make = KINDS[kind]
         table, self.batch_type, _ = NUMBERS[number]
@@ -224,7 +227,7 @@ class Stored:
             con.execute(
                 f"CREATE OR REPLACE TABLE {at}.mini (id BIGINT, b VARCHAR, n {table})"
             )
-        else:  # a Parquet table exists once it has a file
+        elif declared:  # a Parquet table exists once it has a file
             con.execute(f"CREATE OR REPLACE TABLE seed ({columns})")
             con.execute("INSERT INTO seed (id, is_current) VALUES ('seed', TRUE)")
             sink.write(con, "seed", "dim")
@@ -266,6 +269,8 @@ class Stored:
 
     def versions(self) -> dict[Any, list[Row]]:
         """The stored versions of each key.  Fails if their periods have a gap."""
+        if isinstance(self.sink, ParquetSink) and self.sink.is_new(self.con, "dim"):
+            return {}
         source = self.sink.current_state_sql("dim")
         source = f"({source})" if source.upper().startswith("SELECT") else source
         joins = ""
@@ -297,11 +302,10 @@ class Stored:
 def by_key(
     rows: Sequence[Sequence[Any]],
     read: Callable[[Sequence[Any]], Row],
-    gap: timedelta = timedelta(0),
 ) -> dict[Any, list[Row]]:
     """*rows* are (start, end, current, values…), in the order of their start.
 
-    A version must start when the one before it ends, or at most *gap* later.
+    A version must start when the one before it ends.
     """
     out: dict[Any, list[Row]] = {}
     ends: dict[Any, datetime | None] = {}
@@ -309,7 +313,7 @@ def by_key(
         row = read(values)
         key = row["id"]
         before = ends.get(key)
-        assert key not in out or (before and before <= start <= before + gap), (
+        assert key not in out or before == start, (
             f"key {key!r}: a version ends at {before} and the next starts at {start}"
         )
         assert current == (end is None), f"key {key!r}: current={current}, end={end}"
@@ -378,8 +382,8 @@ HANDLED: dict[str, Any] = {
 class Handled:
     """A new, empty dimension that ``SCDHandler`` loads in SQLite."""
 
-    def __init__(self, kind: str, gap: timedelta = timedelta(seconds=30)) -> None:
-        self.model, self.gap = HANDLED[kind], gap
+    def __init__(self, kind: str) -> None:
+        self.model = HANDLED[kind]
         self.columns = [*COLUMNS]
         if kind == "type3":
             self.columns += ["old_a", "old_b", "old_n"]
@@ -405,7 +409,7 @@ class Handled:
             + tuple(getattr(v, c) for c in self.columns)
             for v in stored
         ]
-        return by_key(rows, lambda values: dict(zip(self.columns, values)), self.gap)
+        return by_key(rows, lambda values: dict(zip(self.columns, values)))
 
 
 # ---------------------------------------------------------------------------

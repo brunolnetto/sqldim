@@ -18,6 +18,7 @@ from typing import Any
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
 from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
     row_checksum,
+    rows_of,
     shape_of,
 )
 from sqldim.core.kimball.dimensions.scd.processors.lazy.type2._lazy_type2_stream import (
@@ -135,11 +136,12 @@ class LazySCDProcessor(_Type2StreamMixin):
         spill-eligible when memory is constrained.
         """
         nk_select = ", ".join(self._nk_cols)
-        sql = self.sink.current_state_sql(table_name)
+        keys = [*self._nk_cols, "checksum"]
+        stored = rows_of(self._con, self.sink, table_name, keys, self.track_columns)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_checksums AS
             SELECT {nk_select}, checksum || {shape_of(self.track_columns)} AS _checksum
-            FROM {_as_subquery(sql)}
+            FROM {stored}
             WHERE is_current = TRUE
         """)
 
@@ -198,7 +200,7 @@ class LazySCDProcessor(_Type2StreamMixin):
             CREATE OR REPLACE VIEW new_rows AS
             SELECT * EXCLUDE (_scd_class, _checksum),
                    '{now}'::varchar AS valid_from,
-                   NULL             AS valid_to,
+                   NULL::varchar    AS valid_to,
                    TRUE             AS is_current,
                    {row_checksum(self.track_columns)} AS checksum
             FROM classified
@@ -227,7 +229,7 @@ class LazySCDProcessor(_Type2StreamMixin):
                 SELECT
                     * EXCLUDE (_scd_class, _checksum),
                     '{now}'::varchar AS valid_from,
-                    NULL             AS valid_to,
+                    NULL::varchar    AS valid_to,
                     TRUE             AS is_current,
                     {row_checksum(self.track_columns)} AS checksum,
                     CASE WHEN _scd_class = 'reconnect' THEN FALSE
@@ -243,7 +245,7 @@ class LazySCDProcessor(_Type2StreamMixin):
                 SELECT
                     * EXCLUDE (_scd_class, _checksum),
                     '{now}'::varchar AS valid_from,
-                    NULL             AS valid_to,
+                    NULL::varchar    AS valid_to,
                     TRUE             AS is_current,
                     {row_checksum(self.track_columns)} AS checksum
                 FROM classified

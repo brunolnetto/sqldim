@@ -7,7 +7,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from sqldim.exceptions import SqldimError
+from sqldim.exceptions import SchemaError, SqldimError
 from sqldim.io import Compactor, ParquetLayoutError, migrate_legacy_parquet
 from sqldim.sinks import ParquetSink, SinkUnsupported
 
@@ -173,7 +173,11 @@ class TestMigrateLegacyParquet:
         con.execute(
             "CREATE VIEW more AS SELECT 99 AS id, 'new' AS label, TRUE AS is_current"
         )
-        sink.write(con, "more", "dim")
+        before = _files(root)
+        with pytest.raises(SchemaError, match="migrate_legacy_parquet"):
+            sink.write(con, "more", "dim")  # it was written until #288
+        assert _files(root) == before
+        con.execute(f"COPY more TO '{root}/is_current=true/new.parquet'")
         assert migrate_legacy_parquet(con, str(root)) == 11
         src = sink.current_state_sql("dim")
         assert _one(con, f"SELECT count(*) FROM {src} WHERE is_current") == 6

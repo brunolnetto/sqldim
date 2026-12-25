@@ -6,17 +6,30 @@ rows are inserted by name.  A natural key may be one column or a list of them.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import duckdb
 
 from sqldim.exceptions import SchemaError
 
 
-def _columns(con: duckdb.DuckDBPyConnection, relation: str) -> list[str]:
-    return [
-        str(r[0]) for r in con.execute(f"DESCRIBE SELECT * FROM {relation}").fetchall()
-    ]
+def types_by_name(con: duckdb.DuckDBPyConnection, relation: str) -> dict[str, str]:
+    """The type of each column of *relation*, by its name."""
+    found = con.execute(f"DESCRIBE SELECT * FROM {relation}").fetchall()
+    return {str(name): str(kind) for name, kind, *_ in found}
+
+
+def refuse_extra_columns(
+    target: str, brought: Iterable[str], stored: Iterable[str]
+) -> None:
+    """Raise :class:`SchemaError` if *target* lacks a column of the rows written."""
+    have = {c.lower() for c in stored}
+    if extra := [c for c in brought if c.lower() not in have]:
+        raise SchemaError(
+            f"{target} has no column {extra}: rows are inserted by name, and "
+            "every column of the rows written must exist in the target table; "
+            "nothing was written"
+        )
 
 
 def insert_by_name(con: duckdb.DuckDBPyConnection, view: str, target: str) -> None:
@@ -25,14 +38,7 @@ def insert_by_name(con: duckdb.DuckDBPyConnection, view: str, target: str) -> No
     A column that *view* lacks takes its default.  One that *target* lacks raises
     :class:`SchemaError` before anything is written.
     """
-    have = {c.lower() for c in _columns(con, target)}
-    extra = [c for c in _columns(con, view) if c.lower() not in have]
-    if extra:
-        raise SchemaError(
-            f"{target} has no column {extra}: rows are inserted by name, and "
-            "every column of the rows written must exist in the target table; "
-            "nothing was written"
-        )
+    refuse_extra_columns(target, types_by_name(con, view), types_by_name(con, target))
     con.execute(f"INSERT INTO {target} BY NAME SELECT * FROM {view}")
 
 

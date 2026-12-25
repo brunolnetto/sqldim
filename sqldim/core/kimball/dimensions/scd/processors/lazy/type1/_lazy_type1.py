@@ -14,6 +14,7 @@ from sqldim.core.kimball.dimensions.scd.handler import SCDResult
 from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
     fingerprint_of,
     row_checksum,
+    rows_of,
 )
 
 
@@ -88,7 +89,7 @@ class LazyType1Processor:
         is registered, which casts its values to the types found here.
         """
         nk = self.natural_key
-        current = _as_subquery(self.sink.current_state_sql(table_name))
+        current = rows_of(self._con, self.sink, table_name, [nk], self.track_columns)
         self._stored = column_types(self._con, current, self.track_columns)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_checksums AS
@@ -122,7 +123,7 @@ class LazyType1Processor:
             CREATE OR REPLACE VIEW new_rows AS
             SELECT * EXCLUDE (_scd_class, _checksum),
                    '{now}'::varchar AS valid_from,
-                   NULL             AS valid_to,
+                   NULL::varchar    AS valid_to,
                    TRUE             AS is_current,
                    {row_checksum(self.track_columns)} AS checksum
             FROM classified

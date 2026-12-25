@@ -6,6 +6,7 @@ aggregate per-record outcomes (inserted / versioned / unchanged).
 
 import hashlib
 import json
+from collections.abc import Container
 from datetime import datetime, timezone
 from typing import Any, Generic, TypeVar
 from sqlmodel import Session, select
@@ -130,12 +131,23 @@ class SCDHandler(Generic[T]):
     def _handle_type1(
         self, existing: T, record: dict[str, object], checksum: str, result: "SCDResult"
     ) -> None:
-        """SCD Type 1: overwrite all tracked columns on the existing row."""
-        for col, val in record.items():
-            setattr(existing, col, val)
+        """SCD Type 1: overwrite the tracked columns on the existing row.
+
+        The others keep their values, as in ``LazyType1Processor``: a record that
+        changes only them is unchanged, so they would be stored now and then.
+        """
+        self._overwrite(existing, record)
         existing.checksum = checksum  # type: ignore[attr-defined]
         self.session.add(existing)
         result.versioned += 1
+
+    def _overwrite(
+        self, existing: T, record: dict[str, object], but: Container[str] = ()
+    ) -> None:
+        """Store the tracked columns that *record* brings, except those in *but*."""
+        for col in self.track_columns:
+            if col in record and col not in but:
+                setattr(existing, col, record[col])
 
     def _handle_type3(
         self, existing: T, record: dict[str, object], checksum: str, result: "SCDResult"
@@ -144,10 +156,12 @@ class SCDHandler(Generic[T]):
 
         For every pair of :meth:`_type3_pairs`, the existing *current* value is
         moved to the *previous* column and the new value is written in its place.
-        A field that did not change keeps its previous value.  Bumps
-        *result.versioned*.
+        A field that did not change keeps its previous value, and a tracked one
+        without a previous column is overwritten.  Bumps *result.versioned*.
         """
-        for col_name, prev_col in self._type3_pairs(record):
+        pairs = self._type3_pairs(record)
+        self._overwrite(existing, record, but={c for pair in pairs for c in pair})
+        for col_name, prev_col in pairs:
             old, new = getattr(existing, col_name), record.get(col_name)
             if new != old:
                 setattr(existing, prev_col, old)
@@ -240,25 +254,25 @@ class SCDHandler(Generic[T]):
         if not any(c in type2_cols for c in diff.changed_columns):
             self._handle_type6_type1(existing, record, checksum, diff, result)
             return
-        existing.is_current = False
-        existing.valid_to = datetime.now(timezone.utc)
-        self.session.add(existing)
         new_data = record.copy()
         if hasattr(self.model, "metadata_diff"):
             new_data["metadata_diff"] = diff.changed_columns
-        new_row = self.model(**new_data, checksum=checksum, is_current=True)
-        self.session.add(new_row)
-        result.versioned += 1
+        self._handle_type2(existing, new_data, checksum, result)
 
     def _handle_type2(
         self, existing: T, record: dict[str, object], checksum: str, result: "SCDResult"
     ) -> None:
-        """SCD Type 2: close old row and insert a new current version."""
+        """SCD Type 2: close old row and insert a new current version.
+
+        The new version starts when the old one ends, unless *record* brings its
+        own ``valid_from``.
+        """
+        now = datetime.now(timezone.utc)
         existing.is_current = False
-        existing.valid_to = datetime.now(timezone.utc)
+        existing.valid_to = now
         self.session.add(existing)
-        new_row = self.model(**record.copy(), checksum=checksum, is_current=True)
-        self.session.add(new_row)
+        row = {"valid_from": now, **record}
+        self.session.add(self.model(**row, checksum=checksum, is_current=True))
         result.versioned += 1
 
     def _handle_changed_record(

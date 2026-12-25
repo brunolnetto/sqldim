@@ -14,6 +14,7 @@ from sqldim.core.kimball.dimensions.scd.handler import SCDResult
 from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
     fingerprint_of,
     row_checksum,
+    rows_of,
 )
 
 
@@ -108,10 +109,9 @@ class LazyType6Processor:
         types found here.
         """
         nk = self.natural_key
-        current = _as_subquery(self.sink.current_state_sql(table_name))
-        self._stored = column_types(
-            self._con, current, self.type1_columns + self.type2_columns
-        )
+        columns = self.type1_columns + self.type2_columns
+        current = rows_of(self._con, self.sink, table_name, [nk], columns)
+        self._stored = column_types(self._con, current, columns)
         t1_hash = fingerprint_of(self.type1_columns, self._stored)
         t2_hash = fingerprint_of(self.type2_columns, self._stored)
         self._con.execute(f"""
@@ -153,7 +153,7 @@ class LazyType6Processor:
             CREATE OR REPLACE VIEW new_rows AS
             SELECT * EXCLUDE (_scd_class, _t1_checksum, _t2_checksum),
                    '{now}'::varchar AS valid_from,
-                   NULL             AS valid_to,
+                   NULL::varchar    AS valid_to,
                    TRUE             AS is_current,
                    {row_checksum(all_cols)} AS checksum
             FROM classified
@@ -178,7 +178,7 @@ class LazyType6Processor:
             CREATE OR REPLACE VIEW new_versions AS
             SELECT * EXCLUDE (_scd_class, _t1_checksum, _t2_checksum),
                    '{now}'::varchar AS valid_from,
-                   NULL             AS valid_to,
+                   NULL::varchar    AS valid_to,
                    TRUE             AS is_current,
                    {row_checksum(all_cols)} AS checksum
             FROM classified

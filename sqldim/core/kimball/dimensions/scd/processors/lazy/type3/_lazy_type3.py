@@ -14,12 +14,8 @@ from sqldim.core.kimball.dimensions.scd.handler import SCDResult
 from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
     fingerprint_of,
     row_checksum,
+    rows_of,
 )
-
-
-def _as_subquery(sql: str) -> str:
-    """Wrap *sql* for use in a DuckDB FROM clause (see _lazy_type2 for details)."""
-    return f"({sql})" if sql.strip().upper().startswith("SELECT") else sql
 
 
 class LazyType3Processor:
@@ -97,10 +93,9 @@ class LazyType3Processor:
         is registered, which casts its values to the types found here.
         """
         nk = self.natural_key
-        current = _as_subquery(self.sink.current_state_sql(table_name))
-        self._stored = column_types(
-            self._con, current, [c for pair in self.column_pairs for c in pair]
-        )
+        columns = [c for pair in self.column_pairs for c in pair]
+        current = rows_of(self._con, self.sink, table_name, [nk], columns)
+        self._stored = column_types(self._con, current, columns)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_checksums AS
             SELECT {nk}, {fingerprint_of(self.track_cols, self._stored)} AS _checksum
@@ -133,17 +128,20 @@ class LazyType3Processor:
         from datetime import datetime, timezone
 
         now = datetime.now(timezone.utc).isoformat()
-        # For new rows, previous columns are NULL
+        # For new rows, previous columns are NULL, of the type stored or, in a new
+        # table, of the type of the current column
         prev_nulls = ", ".join(
-            f"NULL::{self._stored.get(prev, 'varchar')} AS {prev}"
-            for _, prev in self.column_pairs
+            f"NULL::{self._stored[prev]} AS {prev}"
+            if prev in self._stored
+            else f"CASE WHEN FALSE THEN {curr} END AS {prev}"
+            for curr, prev in self.column_pairs
         )
         self._con.execute(f"""
             CREATE OR REPLACE VIEW new_rows AS
             SELECT * EXCLUDE (_scd_class, _checksum),
                    {prev_nulls},
                    '{now}'::varchar AS valid_from,
-                   NULL             AS valid_to,
+                   NULL::varchar    AS valid_to,
                    TRUE             AS is_current,
                    {row_checksum(self.track_cols)} AS checksum
             FROM classified

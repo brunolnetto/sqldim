@@ -10,6 +10,9 @@ Contract (#189)
 * It reads the layout :class:`~sqldim.sinks.ParquetSink` writes: every
   column, partition columns included, is read from the files with the type
   written (``hive_partitioning=false``), never from directory names.
+* Files that disagree on a type, as those written before #288 may, are read
+  with the type that holds the values of both, and a column that a file lacks
+  is NULL.  So a compaction also repairs a table whose files disagree.
 * It writes the same layout: partition columns stay inside the files
   (``WRITE_PARTITION_COLUMNS``), so a BOOLEAN ``is_current`` stays BOOLEAN.
 * It never overwrites a file already written: the new files go to a staging
@@ -65,7 +68,9 @@ def _order_clause(zorder_by: list[str] | None) -> str:
 
 def _require_columns(files: Mapping[str, set[str]], columns: list[str]) -> None:
     for name, cols in sorted(files.items()):
-        missing = [c for c in columns if c not in cols]
+        directories = [d.split("=")[0] for d in name.split("/")[:-1] if "=" in d]
+        needed = dict.fromkeys([*columns, *directories])
+        missing = [c for c in needed if c not in cols]
         if missing:
             raise ParquetLayoutError(
                 f"{name!r} has no column {missing}: it was written before "
@@ -137,7 +142,10 @@ class Compactor:
         options, to_dir = _target_options(partition_by, target_file_size_mb)
         files = table_files(con, root)
         _require_columns(files, list(partition_by or ()))
-        source = f"read_parquet({file_list(sorted(files))}, hive_partitioning=false)"
+        source = (
+            f"read_parquet({file_list(sorted(files))}, hive_partitioning=false, "
+            "union_by_name=true)"
+        )
         select = f"SELECT * FROM {source}{_order_clause(zorder_by)}"
 
         def write(stage: str) -> None:

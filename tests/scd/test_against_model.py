@@ -3,10 +3,6 @@
 ``_model.py`` states the rules and ``_loads.py`` makes the sequences.  A failure
 prints the smallest part of the sequence that still fails, and its seed.  Run
 more sequences with ``SCD_SEQUENCES=500``.
-
-The random sequences leave out what is known to differ.  Each of those cases has
-a strict ``xfail`` below, with its smallest example: when the code changes, the
-test fails, and the case must return to the sequences.
 """
 
 from __future__ import annotations
@@ -15,7 +11,6 @@ import asyncio
 import logging
 import os
 from collections.abc import Callable, Iterator, Sequence
-from datetime import timedelta
 from random import Random
 from typing import Any
 
@@ -53,7 +48,7 @@ from tests.scd._loads import (
 )
 
 SEQUENCES = int(os.environ.get("SCD_SEQUENCES", "12"))
-Fresh = Callable[[str, str], Any]
+Fresh = Callable[..., Any]
 
 
 @pytest.fixture(autouse=True)
@@ -75,8 +70,8 @@ def duck() -> Iterator[Fresh]:
 def parquet(tmp_path: Any) -> Iterator[Fresh]:
     con, made = duckdb.connect(), iter(range(10**9))
     con.execute("SET threads = 1")
-    yield lambda kind, number: Stored(
-        ParquetSink(str(tmp_path / str(next(made)))), con, kind, number
+    yield lambda kind, number, declared=True: Stored(
+        ParquetSink(str(tmp_path / str(next(made)))), con, kind, number, declared
     )
     con.close()
 
@@ -97,24 +92,11 @@ def calls_of(kind: str) -> list[str]:
     return ["process", "stream", "latest"]
 
 
-def without_known(kind: str, loads: Loads) -> Loads:
-    """*loads* without what is known to differ in the SQL processors."""
-    if kind != "metadata":
-        return loads
-    kept = [Step(s.call, tuple(b for b in s.batches if b)) for s in loads]
-    return tuple(s for s in kept if s.batches)
-
-
 def check(fresh: Callable[[str], Any], kind: str, seed: int, number: str, loads: Loads) -> None:  # fmt: skip
     if difference(fresh(number), loads, kind) is None:
         return
 
-    def fails(part: Loads) -> bool:
-        if without_known(kind, part) != part:
-            return False  # what is known would hide the new difference
-        return difference(fresh(number), part, kind) is not None
-
-    loads = smallest(loads, fails)
+    loads = smallest(loads, lambda part: difference(fresh(number), part, kind))
     why = difference(fresh(number), loads, kind)
     pytest.fail(f"{kind}, seed {seed}, n is {number}\n{show(loads)}\n{why}")
 
@@ -124,7 +106,7 @@ def sequences(kind: str) -> Iterator[tuple[int, str, Loads]]:
         rng = Random(seed)
         number = rng.choice(list(NUMBERS))
         loads = random_loads(rng, number, calls_of(kind))
-        yield seed, number, without_known(kind, loads)
+        yield seed, number, loads
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -133,31 +115,33 @@ def test_duckdb_stores_what_the_model_says(duck: Fresh, kind: str) -> None:
         check(lambda n: duck(kind, n), kind, seed, number, loads)
 
 
-@pytest.mark.parametrize("kind", ["type1", "type2", "type3", "type6"])
-def test_parquet_stores_what_the_model_says(parquet: Fresh, kind: str) -> None:
+@pytest.mark.parametrize("declared", [True, False], ids=["declared", "new"])
+@pytest.mark.parametrize("kind", [k for k in KINDS if k not in MINI])
+def test_parquet_stores_what_the_model_says(
+    parquet: Fresh, kind: str, declared: bool
+) -> None:
     """``ParquetSink`` has no ``upsert``, so it takes no mini-dimension."""
     for seed, number, loads in sequences(kind):
-        check(lambda n: parquet(kind, n), kind, seed, number, loads)
+        check(lambda n: parquet(kind, n, declared), kind, seed, number, loads)
 
 
-@pytest.mark.parametrize("kind", [k for k in KINDS if k != "metadata"])
+@pytest.mark.parametrize("kind", KINDS)
 def test_motherduck_stores_what_the_model_says(motherduck: Fresh, kind: str) -> None:
-    """``MotherDuckSink`` has no ``write_named``, which the metadata variant needs."""
     for seed, number, loads in sequences(kind):
         check(lambda n: motherduck(kind, n), kind, seed, number, loads)
 
 
 @pytest.mark.parametrize("kind", HANDLED)
 def test_the_handler_stores_what_the_model_says(kind: str) -> None:
-    """Every row has its own key, as the handler asks, and one ``seq`` (see below)."""
+    """Every row has its own key, as the handler asks."""
 
-    def known(step: Step) -> Step:
-        rows = {r[0]: r for r in step.batches[0]}.values()
-        return Step(step.call, (tuple((*r[:4], 0) for r in rows if r[0] is not None),))
+    def one_row_per_key(step: Step) -> Step:
+        rows = {r[0]: r for r in step.batches[0] if r[0] is not None}
+        return Step(step.call, (tuple(rows.values()),))
 
     for seed in range(SEQUENCES * 2):
         loads = random_loads(Random(seed), "whole", ["process"])
-        loads = tuple(known(step) for step in loads)
+        loads = tuple(one_row_per_key(step) for step in loads)
         check(lambda _: Handled(kind), kind, seed, "whole", loads)
 
 
@@ -358,54 +342,39 @@ class TestInMemoryEngine:
             _engine(frames, ("x", "y"), ("z", "y"), key=None)
 
 
-# ---------------------------------------------------------------------------
-# Known differences, each with its smallest example
-# ---------------------------------------------------------------------------
-
-known = pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="#288: waits for a decision"
-)
-
-
-@known
 def test_parquet_reads_what_the_metadata_processor_wrote(parquet: Fresh) -> None:
-    """The first version stores ``metadata_diff`` without a type.
+    """A first version without a type for ``metadata_diff`` broke one table in three.
 
     DuckDB takes the types of the first file that it finds, and the names of the
-    files are random, so about one table in three cannot be read again.
+    files are random.
     """
     loads = loads_of(*([("a", text, "y", 1, 0)] for text in "xyz"))
-    for _ in range(24):
-        assert not difference(parquet("metadata", "whole"), loads, "metadata")
+    for i in range(24):
+        assert not difference(parquet("metadata", "whole", i % 2), loads, "metadata")
 
 
-@known
 @pytest.mark.parametrize("call", ["process", "stream"])
 def test_metadata_takes_an_empty_batch(duck: Fresh, call: str) -> None:
-    """``process()`` raises ``TypeError``; a stream counts the batch as failed."""
     assert not difference(
         duck("metadata", "whole"), loads_of((), call=call), "metadata"
     )
 
 
-@known
 def test_the_handler_keeps_the_columns_it_does_not_track() -> None:
-    """Type 1 writes the whole record, but only if a tracked column changed."""
+    """Type 1 wrote the whole record, but only if a tracked column changed."""
     loads = loads_of([("a", "x", "y", 1, 0)], [("a", "z", "y", 1, 1)])
     assert not difference(Handled("type1"), loads, "type1")
 
 
-@known
 @pytest.mark.parametrize("kind", ["type2", "type6"])
 def test_the_handler_leaves_no_gap_between_versions(kind: str) -> None:
-    """The next version starts some microseconds after the end of the last."""
+    """The next version started some microseconds after the end of the last."""
     loads = loads_of([("a", "x", "y", 1, 0)], [("a", "x", "z", 1, 0)])
-    assert not difference(Handled(kind, gap=timedelta(0)), loads, kind)
+    assert not difference(Handled(kind), loads, kind)
 
 
-@known
 def test_type_3_stores_a_tracked_column_that_has_no_previous_one() -> None:
-    """The change is lost, and the load says that it was made."""
+    """As type 1 does.  The change was lost, and the load said that it was made."""
     dim = Handled("type3")
     handler = SCDHandler(dim.model, dim.session, ["a", "seq"])
     for seq in (1, 2):
