@@ -113,7 +113,7 @@ class DeltaLakeSink(OwnsConnection):
         self,
         con: duckdb.DuckDBPyConnection,
         table_name: str,
-        nk_col: str,
+        nk_col: str | list[str],
         nk_view: str,
         valid_to: str,
     ) -> int:

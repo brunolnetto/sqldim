@@ -8,31 +8,13 @@ Useful for local development, testing, and intermediate staging.
 
 import duckdb
 
-from sqldim.exceptions import SchemaError
 from sqldim.sinks._connection import OwnsConnection, make_connection
+from sqldim.sinks._names import insert_by_name, key_is_in
 from sqldim.sinks._updates import (
     attributes_per_key,
     milestones_per_key,
     rotated_columns,
 )
-
-
-def _columns(con: duckdb.DuckDBPyConnection, relation: str) -> list[str]:
-    return [
-        str(r[0]) for r in con.execute(f"DESCRIBE SELECT * FROM {relation}").fetchall()
-    ]
-
-
-def _check_columns(con: duckdb.DuckDBPyConnection, view: str, target: str) -> None:
-    """Every column of *view* is a column of *target* (insert by name)."""
-    have = {c.lower() for c in _columns(con, target)}
-    extra = [c for c in _columns(con, view) if c.lower() not in have]
-    if extra:
-        raise SchemaError(
-            f"{target} has no column {extra}: DuckDBSink inserts by name, and "
-            "every column of the rows written must exist in the target table; "
-            "nothing was written"
-        )
 
 
 class DuckDBSink(OwnsConnection):
@@ -120,10 +102,9 @@ class DuckDBSink(OwnsConnection):
         total = (con.execute(f"SELECT count(*) FROM {view_name}").fetchone() or (0,))[0]
         if total == 0:
             return 0
-        _check_columns(con, view_name, target)
         _log.info(f"[sqldim] {table_name}: inserting {total:,} rows …")
         t0 = time.perf_counter()
-        con.execute(f"INSERT INTO {target} BY NAME SELECT * FROM {view_name}")
+        insert_by_name(con, view_name, target)
         _log.info(
             f"[sqldim] {table_name}: {total:,} rows written "
             f"in {time.perf_counter() - t0:.1f}s"
@@ -178,15 +159,10 @@ class DuckDBSink(OwnsConnection):
         Supports both single-column and composite natural keys.
         Performs a single SQL ``UPDATE`` — no Python-side loop over rows.
         """
-        if isinstance(nk_col, list):
-            nk_select = ", ".join(nk_col)
-            where_clause = f"({nk_select}) IN (SELECT {nk_select} FROM {nk_view})"
-        else:
-            where_clause = f"{nk_col} IN (SELECT {nk_col} FROM {nk_view})"
         con.execute(f"""
             UPDATE {self._alias}.{self._schema}.{table_name}
                SET is_current = FALSE, valid_to = '{valid_to}'
-             WHERE {where_clause}
+             WHERE {key_is_in(nk_col, nk_view)}
                AND is_current = TRUE
         """)
         return (con.execute(f"SELECT count(*) FROM {nk_view}").fetchone() or (0,))[0]

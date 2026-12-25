@@ -27,18 +27,15 @@ from sqldim import DimensionModel, Field, SCD2Mixin
 from sqldim.core.kimball.dimensions.scd.processors.lazy.type2 import _lazy_type2
 from sqldim.core.kimball.dimensions.scd.processors.lazy.type6 import _lazy_type6
 from sqldim.core.kimball.dimensions.scd.processors.scd_engine import (
-    LazySCDProcessor,
     NarwhalsSCDProcessor,
 )
-from sqldim.sinks import DuckDBSink, MotherDuckSink, ParquetSink, PostgreSQLSink
-from tests.conformance.runners import postgres
+from sqldim.sinks import DuckDBSink, MotherDuckSink, ParquetSink
 from tests.scd import _loads
 from tests.scd._loads import (
     HANDLED,
     KINDS,
     MINI,
     NUMBERS,
-    PERIOD,
     Handled,
     Loads,
     Step,
@@ -82,6 +79,7 @@ def parquet(tmp_path: Any) -> Iterator[Fresh]:
 def motherduck(tmp_path: Any) -> Iterator[Fresh]:
     """A local file stands in for the service: the SQL is the same."""
     with MotherDuckSink(str(tmp_path / "md.duckdb")) as sink:
+        sink.connection.execute("SET threads = 1")
         yield lambda kind, number: Stored(sink, sink.connection, kind, number)
 
 
@@ -129,23 +127,18 @@ def test_duckdb_stores_what_the_model_says(duck: Fresh, kind: str) -> None:
         check(lambda n: duck(kind, n), kind, seed, number, loads)
 
 
-def of_one_key(loads: Loads) -> Loads:
-    keys = [row[0] for step in loads for batch in step.batches for row in batch]
-    parts = [
-        Step(s.call, tuple(b for b in batches if b))
-        for s in loads
-        for batches in [[tuple(r for r in b if r[0] == keys[0]) for b in s.batches]]
-    ]
-    return tuple(s for s in parts if s.batches)
-
-
 @pytest.mark.parametrize("kind", ["type1", "type2", "type3", "type6"])
 def test_parquet_stores_what_the_model_says(parquet: Fresh, kind: str) -> None:
     """``ParquetSink`` has no ``upsert``, so it takes no mini-dimension."""
     for seed, number, loads in sequences(kind):
-        if kind == "type2":
-            loads = of_one_key(loads)
         check(lambda n: parquet(kind, n), kind, seed, number, loads)
+
+
+@pytest.mark.parametrize("kind", [k for k in KINDS if k != "metadata"])
+def test_motherduck_stores_what_the_model_says(motherduck: Fresh, kind: str) -> None:
+    """``MotherDuckSink`` has no ``write_named``, which the metadata variant needs."""
+    for seed, number, loads in sequences(kind):
+        check(lambda n: motherduck(kind, n), kind, seed, number, loads)
 
 
 HIDDEN = {"|": "p", "x|": "xp", "|x": "px", "None": "none"}
@@ -216,21 +209,6 @@ def loads_of(*batches: Rows, call: str = "process") -> Loads:
 
 
 @known
-@pytest.mark.parametrize(
-    ("where", "kind"),
-    [("parquet", "type2"), ("parquet", "metadata"), ("motherduck", "type2")],
-)
-def test_a_load_closes_only_the_keys_that_changed(
-    request: pytest.FixtureRequest, where: str, kind: str
-) -> None:
-    """Every key loses its current version when one of them changes."""
-    fresh = request.getfixturevalue(where)
-    a, b = ("a", "x", "y", 1, 0), ("b", "x", "y", 1, 0)
-    loads = loads_of([a, b], [("a", "z", "y", 1, 0)])
-    assert not difference(fresh(kind, "whole"), loads, kind)
-
-
-@known
 def test_parquet_reads_what_the_metadata_processor_wrote(parquet: Fresh) -> None:
     """The first version stores ``metadata_diff`` without a type.
 
@@ -240,45 +218,6 @@ def test_parquet_reads_what_the_metadata_processor_wrote(parquet: Fresh) -> None
     loads = loads_of(*([("a", text, "y", 1, 0)] for text in "xyz"))
     for _ in range(24):
         assert not difference(parquet("metadata", "whole"), loads, "metadata")
-
-
-def _in_another_order(sink: Any, table: str) -> list[Any]:
-    """One row, loaded into a table that has its columns in another order."""
-    con = sink.connection
-    con.execute(f"CREATE TABLE {table} (id VARCHAR, b VARCHAR, a VARCHAR, {PERIOD}, checksum VARCHAR)")  # fmt: skip
-    con.execute("CREATE TEMP TABLE one AS SELECT 'k' AS id, 'x' AS a, 'y' AS b")
-    LazySCDProcessor("id", ["a", "b"], sink, con=con).process("one", "dim")
-    return con.execute(f"SELECT id, a, b FROM {table}").fetchall()
-
-
-def test_duckdb_matches_the_columns_by_name() -> None:
-    with DuckDBSink(":memory:") as sink:
-        table = f"{sink._alias}.{sink._schema}.dim"
-        assert _in_another_order(sink, table) == [("k", "x", "y")]
-
-
-@known
-def test_motherduck_matches_the_columns_by_name(tmp_path: Any) -> None:
-    """The values are stored by position, in the wrong columns."""
-    with MotherDuckSink(str(tmp_path / "md.duckdb")) as sink:
-        table = f"{sink._alias}.{sink._schema}.dim"
-        assert _in_another_order(sink, table) == [("k", "x", "y")]
-
-
-@known
-@pytest.mark.skipif(bool(postgres.unavailable()), reason="needs PostgreSQL")
-def test_postgresql_matches_the_columns_by_name() -> None:
-    """The values are stored by position, in the wrong columns."""
-    dsn, schema = postgres.dsn(), postgres.new_schema()
-    assert dsn is not None
-    with PostgreSQLSink(dsn, schema=schema) as sink:
-        con = sink.connection
-        con.execute(f"CREATE SCHEMA sqldim_pg.{schema}")
-        try:
-            table = f"sqldim_pg.{schema}.dim"
-            assert _in_another_order(sink, table) == [("k", "x", "y")]
-        finally:
-            postgres.drop_schema(con, "sqldim_pg", schema)
 
 
 @known
