@@ -11,6 +11,10 @@ from sqldim.sinks._updates import one_row_per_key
 from sqldim.sources.base import from_item
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
+    checksum_of,
+    column_types,
+)
 
 
 def _as_subquery(sql: str) -> str:
@@ -45,6 +49,7 @@ class LazyType3Processor:
         self.sink = sink
         self.batch_size = batch_size
         self._con = connection_for(sink, con)
+        self._stored: dict[str, str] = {}
 
     def process(self, source, table_name: str) -> SCDResult:
         """Detect changes and rotate column history; insert new rows into *table_name*.
@@ -52,8 +57,8 @@ class LazyType3Processor:
         Returns an :class:`~sqldim.scd.handler.SCDResult` with inserted /
         versioned / unchanged row counts.
         """
-        self._register_source(source)
         self._register_current_checksums(table_name)
+        self._register_source(source)
         self._classify()
         one_row_per_key(self._con, table_name, [self.natural_key])
 
@@ -76,24 +81,28 @@ class LazyType3Processor:
         from sqldim.sources import coerce_source
 
         _sql = coerce_source(source).as_sql(self._con)
-        cols = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.track_cols
-        )
+        checksum = checksum_of(self.track_cols, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
             SELECT *,
-                   md5({cols}) AS _checksum
+                   {checksum} AS _checksum
             FROM {from_item(_sql)}
         """)
 
     def _register_current_checksums(self, table_name: str) -> None:
-        """Materialise a slim (NK + checksum) TABLE from the sink's current state."""
+        """Materialise a slim (NK + checksum) TABLE from the sink's current state.
+
+        The checksum is of the values stored now.  The ``checksum`` column is not
+        read: it is of the values that were inserted.  Call this before the source
+        is registered, which casts its values to the types found here.
+        """
         nk = self.natural_key
-        sql = self.sink.current_state_sql(table_name)
+        current = _as_subquery(self.sink.current_state_sql(table_name))
+        self._stored = column_types(self._con, current, self.track_cols)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_checksums AS
-            SELECT {nk}, checksum AS _checksum
-            FROM {_as_subquery(sql)}
+            SELECT {nk}, {checksum_of(self.track_cols, self._stored)} AS _checksum
+            FROM {current}
             WHERE is_current = TRUE
         """)
 
@@ -187,12 +196,10 @@ class LazyType3Processor:
 
     def _register_source_from_sql(self, sql_fragment: str) -> None:
         """Register an already-resolved SQL fragment as the ``incoming`` view."""
-        cols = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.track_cols
-        )
+        checksum = checksum_of(self.track_cols, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
-            SELECT *, md5({cols}) AS _checksum
+            SELECT *, {checksum} AS _checksum
             FROM ({sql_fragment})
         """)
 

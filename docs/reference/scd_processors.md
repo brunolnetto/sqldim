@@ -83,7 +83,7 @@ proc = LazyType1Processor(
 proc.process(customers_source, "dim_customer")
 ```
 
-**Logic:** Issues SQL UPDATE statements to overwrite tracked columns where the natural key matches.
+**Logic:** Compares the batch with the values stored now, in the types of the table, and issues SQL UPDATE statements to overwrite the tracked columns of the keys that changed. The `checksum` column is written when a row is inserted and is not updated, so it is not used for the comparison.
 
 ### LazyType3Processor (Type 3)
 
@@ -105,7 +105,7 @@ proc.process(customers_source, "dim_customer")
 |---|---|---|
 | `column_pairs` | `List[Tuple[str, str]]` | List of `(current_column, previous_column)` tuples |
 
-**Logic:** On change, shifts the current value to the previous column and writes the new value to the current column.
+**Logic:** Compares the batch with the values stored now, as Type 1 does. On change, shifts the current value to the previous column and writes the new value to the current column. A change in one pair rotates every pair of that row.
 
 ### LazyType6Processor (Type 6 — Hybrid T1 + T2)
 
