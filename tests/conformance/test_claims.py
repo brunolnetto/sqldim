@@ -632,6 +632,10 @@ _PATTERNS = (
     (("repeat", "e", "fwd", 0, 2, "SIMPLE"),),
     (("repeat", "e", "fwd", 1, 2, "TRAIL"),),
     (("repeat", "e", "fwd", 0, 2, "WALK"),),
+    (("repeat", "e", "fwd", 0, None, "TRAIL"),),
+    (("repeat", "e", "fwd", 1, None, "SIMPLE"),),
+    (("repeat", "e", "fwd", 2, None, "SIMPLE"),),
+    (("repeat", "e", "fwd", 2, None, "TRAIL"),),
 )
 
 
@@ -678,6 +682,48 @@ def test_claim_datalog_translation() -> None:
     graphs = _up_to_isomorphism(3, loops=False) + _up_to_isomorphism(2, loops=True)
     checked += _agree(graphs, _path_queries(), ("x",))
     assert checked > 0
+
+
+def _four_nodes_four_edges() -> list[dict]:
+    """Every graph of 4 edges that touches 4 nodes, up to isomorphism, x ∈ {0, 1}.
+
+    Three nodes leave no room for a step after two SIMPLE iterations.
+    """
+    names = ("a", "b", "c", "d")
+    renamings = [dict(zip(names, p)) for p in permutations(names)]
+    shapes = {
+        min(tuple(sorted((r[a], r[b]) for a, b in es)) for r in renamings)
+        for es in combinations(permutations(names, 2), 4)
+        if len({v for e in es for v in e}) == 4
+    }
+    return [
+        {"nodes": {v: {"x": x} for v, x in zip(names, xs)},
+         "edges": [(a, b, "e") for a, b in es]}
+        for es in sorted(shapes) for xs in product((0, 1), repeat=4)
+    ]  # fmt: skip
+
+
+def test_claim_datalog_translation_after_min_iterations() -> None:
+    queries = [
+        ("where", ("pp", mode, phi, (("repeat", "e", "fwd", lo, None, m),)))
+        for lo in (1, 2, 3)
+        for m in ("SIMPLE", "TRAIL")
+        for mode, phi in (("EVENTUALLY", _X1), (("UNTIL", _X1), _X0), ("NEXT", _X1))
+    ]
+    assert _agree(_four_nodes_four_edges(), queries, ("x",)) > 0
+
+
+def test_claim_walk_differs_from_simple_when_min_is_one() -> None:
+    """§8.13: on s ⇄ t with φ at s only, the walk s, t, s has no SIMPLE instance."""
+    g = {
+        "nodes": {"s": {"p": True}, "t": {"p": False}},
+        "edges": [("s", "t", "e"), ("t", "s", "e")],
+    }
+    reach = _walk_fixpoint(g, {"s"}, None)
+    assert any(y in reach for x, y, _l in g["edges"] if x == "s")
+    assert not _pp(g, "s", "EXISTS", "EVENTUALLY", PHI, REPEAT_1)
+    trail = (("repeat", "e", "fwd", 1, None, "TRAIL"),)
+    assert _pp(g, "s", "EXISTS", "EVENTUALLY", PHI, trail)
 
 
 # --------------------------------------------------------------------------

@@ -65,11 +65,11 @@ not exist, or when a check is not referenced by any claim.
 | `CLM-8.11-QC` | §8.11 Question completeness theorem | proof in the specification, not checked | not evidenced | — |
 | `CLM-8.11-ENUM` | §8.11 Question completeness, part 1; §12.3 `dgm_what_can_i_answer` enumeration | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_question_enumeration` |
 | `CLM-8.11-QH` | §8.11 Outside the claim (each hypothesis is used) | executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_question_hypotheses_are_used` |
-| `CLM-8.13-WALK` | §8.13 Theorem 1 (key step) and Theorem 2 | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_walk_equals_simple_one_hop` |
+| `CLM-8.13-WALK` | §8.13 Theorem 1 (key step) and Theorem 2 | exhaustive check on a bounded domain; executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_walk_equals_simple_one_hop`<br>`tests/conformance/test_claims.py::test_claim_walk_differs_from_simple_when_min_is_one` |
 | `CLM-8.13-D4` | §8.13 Why D4 is needed | executable witness (a single fixture); cited proof from the literature | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_two_hop_body_breaks_walk_reading` |
 | `CLM-8.13-FD` | §8.13 Why each condition of F_D is there | executable witness (a single fixture); cited proof from the literature | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_fragment_conditions_are_used` |
 | `CLM-8.13-T1` | §8.13 Theorem 1 (F_D ⊆ Datalog¬,≤) | proof in the specification, not checked | not evidenced | — |
-| `CLM-8.13-TRANSL` | §8.13 Theorem 1, the translation of its proof | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_datalog_translation` |
+| `CLM-8.13-TRANSL` | §8.13 Theorem 1, the translation of its proof | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_datalog_translation`<br>`tests/conformance/test_claims.py::test_claim_datalog_translation_after_min_iterations` |
 | `CLM-8.13-PTIME` | §8.13 Corollary (data complexity of F_D) and table | cited proof from the literature | rests on the citation | — |
 | `CLM-8.14-CANON` | §8.14 Canonical form theorem (soundness) | proof in the specification, not checked | not evidenced | — |
 | `CLM-8.15-PARAM` | §8.15 Parameter completeness; finite parametric skeleton | proof in the specification, not checked | not evidenced | — |
@@ -124,18 +124,17 @@ not exist, or when a check is not referenced by any claim.
 - **`CLM-8.11-QH`** — Without any one of QH1–QH6 the set of questions has an infinite family of distinct members, so part 1 fails.
   *Domain:* the first members of one family per hypothesis — QH1: 0 … 3 Boolean properties; QH2: paths of 1 … 6 hops, told apart by chains; QH3: sums of 1 … 6 terms, told apart by x = 1; QH4: 1 … 6 aggregate functions; QH5: x > c for six constants, told apart by the values of x; QH6: six spellings p, NOT NOT p, … of one Boolean function.
   *Note:* the check shows that the members compared are distinct (QH1 and QH4: that their number grows). That each family continues for every n is evident from its definition and is not checked.
-- **`CLM-8.13-WALK`** — For a one-hop body under Repeat(·, 0, UNBOUNDED), SIMPLE, TRAIL and walk semantics (the Datalog rules of Theorem 1, as a least fixpoint) agree on EF φ, EX φ and E(φ U ψ).
-  *Domain:* every one-label graph on 3 nodes (self-loops included for EF and EX, excluded for E(φ U ψ)), every two-valued labelling of φ, ψ, start node fixed by symmetry.
+- **`CLM-8.13-WALK`** — For a one-hop body under Repeat(·, 0, UNBOUNDED), SIMPLE, TRAIL and walk semantics (the Datalog rules of Theorem 1, as a least fixpoint) agree on EF φ, EX φ and E(φ U ψ); with min = 1 SIMPLE and walks differ.
+  *Domain:* every one-label graph on 3 nodes (self-loops included for EF and EX, excluded for E(φ U ψ)), every two-valued labelling of φ, ψ, start node fixed by symmetry; min = 1 by the witness s ⇄ t.
 - **`CLM-8.13-D4`** — For a body of two or more hops, walk and simple-path existence differ.
   *Domain:* one witness: (a·a)* from s to t on s→t, t→u, u→v, v→t; NP-completeness of the simple case is cited [19].
 - **`CLM-8.13-FD`** — Without any one of D1–D6 a step of the proof of Theorem 1 fails.
   *Domain:* one witness per condition — D1, D2: SUM and × of the values 2 and 3 give a value that no program derives; D3: EG φ on s ⇄ t → w holds for walks and not for maximal simple traces; D4: the witness of CLM-8.13-D4; D5: EF φ on s → t → u differs under ALL and SHORTEST; D6: P = N EXCEPT P is refused as unstratified and has no solution.
   *Note:* the witnesses show that the translation of the proof does not carry over. Only for D1 and D2 does that rule out every program, by [20], and for D2 only where the created value is part of the result. For D3–D6 no claim is made that no program exists.
 - **`CLM-8.13-T1`** — Every query in F_D has a stratified Datalog program computing it.
-  *Note:* the translation is executed on a bounded sub-fragment (CLM-8.13-TRANSL) and its walk/simple step on its own (CLM-8.13-WALK); F_D as a whole — Joins over several anchors and PathJoins, IN, nested sub_filters, outer Refs, several edge labels, non-recursive WITH — is not.
-- **`CLM-8.13-TRANSL`** — The proof's translation — conditions in the T⁺ form with NULL as an absent fact, a fixed-length path or finite-max Repeat as a union of edge conjunctions with ≠ literals for SIMPLE and TRAIL, the recursion for an UNBOUNDED one-hop Repeat, a negated PathPred and EXCEPT as a negated IDB literal — is a safe, stratified Datalog¬,≤ program whose perfect model is the query's result.
-  *Domain:* unary queries anchored on one node type, against the reference semantics: 392 conditions (comparison with a constant and of two properties under all six operators, IsNull, NOT, AND, OR to depth 2) on a node with x, y ∈ {NULL, 0, 1, 2}; 35 queries — EXISTS with EVENTUALLY, UNTIL and NEXT over one hop, two hops, Repeat(e, 0|1, UNBOUNDED, SIMPLE|TRAIL) and Repeat(e, 0|1, 2, SIMPLE|TRAIL|WALK), with a sub_filter that is UNKNOWN on NULL, their negations, two mixed conditions, UNION, INTERSECT and EXCEPT — on every graph with one edge label and x ∈ {NULL, 0, 1}, on 3 nodes without self-loops and on 2 with them, up to isomorphism (406 graphs). The stratified evaluator is `tests/conformance/datalog.py`, which refuses an unsafe or unstratified program.
-  *Note:* TRAIL distinctness of two edges is a disjunction (source or target differs), so it gives one conjunction of ≠ literals per choice — a union of conjunctions, still Datalog, where the proof writes 'a conjunction'.
+  *Note:* the translation is executed on a bounded sub-fragment (CLM-8.13-TRANSL) and its walk/simple step on its own (CLM-8.13-WALK); F_D as a whole — Joins over several anchors and PathJoins, an UNBOUNDED Repeat inside a longer pattern, IN, nested sub_filters, outer Refs, several edge labels, non-recursive WITH — is not.
+- **`CLM-8.13-TRANSL`** — The proof's translation — conditions in the T⁺ form with NULL as an absent fact, a fixed-length path or finite-max Repeat as a union of edge conjunctions with ≠ literals for SIMPLE and TRAIL, the recursion after the first min iterations for an UNBOUNDED one-hop Repeat, a negated PathPred and EXCEPT as a negated IDB literal — is a safe, stratified Datalog¬,≤ program whose perfect model is the query's result.
+  *Domain:* unary queries anchored on one node type, against the reference semantics: 392 conditions (comparison with a constant and of two properties under all six operators, IsNull, NOT, AND, OR to depth 2) on a node with x, y ∈ {NULL, 0, 1, 2}; 51 queries — EXISTS with EVENTUALLY, UNTIL and NEXT over one hop, two hops, Repeat(e, 0|1|2, UNBOUNDED, SIMPLE|TRAIL), Repeat(e, 0, 2, SIMPLE|WALK) and Repeat(e, 1, 2, TRAIL), with a sub_filter that is UNKNOWN on NULL, their negations, two mixed conditions, UNION, INTERSECT and EXCEPT — on every graph with one edge label and x ∈ {NULL, 0, 1}, on 3 nodes without self-loops and on 2 with them, up to isomorphism (406 graphs); 18 queries — EVENTUALLY, UNTIL and NEXT over Repeat(e, 1|2|3, UNBOUNDED, SIMPLE|TRAIL) — on every graph of 4 edges that touches 4 nodes, x ∈ {0, 1}, up to renaming of the unlabelled graph (368 graphs). The stratified evaluator is `tests/conformance/datalog.py`, which refuses an unsafe or unstratified program.
 - **`CLM-8.13-PTIME`** — F_D has polynomial data complexity; simple regular paths are NP-complete; counting simple paths is #P-complete; Immerman–Vardi does not make Q_algebra capture PTIME.
   *Note:* Abiteboul, Hull, Vianu [20]; Mendelzon and Wood [19]; Valiant [18]; Immerman [16], Vardi [17].
 - **`CLM-8.14-CANON`** — Two composed queries that reduce to the same query DAG node are equivalent.
@@ -154,6 +153,8 @@ None open.
 ### Corrected after a counterexample
 
 - **`CLM-8.6-SIMPLE-BOUND`** (§8.6 Finite traversal space): the bound was Σ_k |N_I|!/(|N_I|−k)!, which counts node sequences: nodes a, b and edges (a,b,x), (a,b,y), (a,b,z) give 5 simple path instances (2 of length 0, 3 of length 1) against 4; the corrected bound is 24.
+- **`CLM-8.13-WALK`** (§8.13 Theorem 1 (key step) and Theorem 2): the proof used the agreement for every min, which s ⇄ t with φ at s only refutes under SIMPLE; the spec now starts the recursion after the first min iterations (#282).
+- **`CLM-8.13-TRANSL`** (§8.13 Theorem 1, the translation of its proof): the recursion was the same for every min and the domain named Repeat(e, 1, UNBOUNDED, SIMPLE) without testing it; there it differed from the reference in 157 of 812 cases (#282).
 - **`CLM-8.16.6-NBHD`** (§8.16.6 Neighbourhood size under local moves): the line read 'replace one GroupBy key ≤ |V_P|', which fails when q groups by g ≥ 2 keys: replacing one of them gives g·(|V_P| − g) neighbours, 6 > 5 for g = 2, |V_P| = 5. Polynomiality is unaffected.
 
 <!-- END GENERATED -->
@@ -185,8 +186,10 @@ the claim still awaits a human reviewer. Two agents of one model can share a
 mistake, so their agreement is weak evidence. Neither opened the cited papers.
 "Confirmed" means that a third AI session (Claude Opus) reproduced the
 objection by running it or by reading the clause and the code; the other
-notes are the agents' own. The register's status column does not change with
-these verdicts, and the specification has not been corrected.
+notes are the agents' own. The verdicts are about the text of that day (commit
+`8d53dd9`) and stay as written. #282 corrects the specification and the checks
+clause by clause; the register above records each earlier statement and its
+counterexample.
 
 A human reviewer replaces `AI only` by `done`, with their name or handle, the
 date, a verdict (`agrees`, `disagrees` or `partial`) and a note or link. The

@@ -3314,7 +3314,7 @@ where `∅` (empty result) is the additive identity and `Q_top` (all tuples in `
 ```
 D1  every leaf is a Band 1 query (no GroupBy, Agg, Having, Window or Qualify);
 D2  every ScalarCond compares Refs and constants with =, ≠, <, ≤, >, ≥, IN, IsNull, IsNotNull —
-    no ArithExpr and no Func (they create values outside the database);
+    no ArithExpr, no Func and no depth_alias (they create values outside the database);
 D3  every PathPred is EXISTS with EVENTUALLY, NEXT or UNTIL, or the negation of one —
     i.e. EF, EX, E(·U·) and AG, AX; never EG, AF or A(·U·), whose duals require EG;
     no SignaturePred;
@@ -3329,8 +3329,9 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
 *Proof, by construction on the structure of the query.*
 - A conjunction of conditions is the body of one rule; a disjunction is one rule per disjunct; a join of two questions on a key is a rule whose body contains both IDB atoms sharing the key variable.
 - A comparison is a built-in literal. Three-valued semantics is respected by translating the T⁺ form of §6.1: a NULL property is an absent EDB fact, so a comparison on it fails, as in Kleene logic, and `IsNull` is negation of the property's existence.
-- A fixed-length path is a conjunction of edge literals. Under SIMPLE or TRAIL mode, the distinctness of its nodes or edges is a conjunction of `≠` literals. A Repeat with finite max is the union of these conjunctions for each admitted length.
-- A Repeat with UNBOUNDED max and a one-hop body `e` is the recursion `R(x) :- E_e(x, y), R(y)`, with the base and the per-position conditions of the mode:
+- A fixed-length path is a conjunction of edge literals. Under SIMPLE, the distinctness of its nodes is a conjunction of `≠` literals. Under TRAIL, two edges of one type differ when their sources or their targets do, so distinctness is a union of such conjunctions. A Repeat with finite max is the union of these bodies for each admitted length.
+- NEXT reads the nodes one hop away (§4.1), so EX φ is one rule, whatever the Repeat's bounds are.
+- A Repeat with a one-hop body `e`, `min = 0` and UNBOUNDED max is a unary recursion, with the base and the per-position conditions of the mode:
 
   ```
   EF φ        Rφ(x)   :- φ(x).               Rφ(x)   :- E_e(x, y), Rφ(y).
@@ -3338,7 +3339,19 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
   EX φ        Xφ(x)   :- E_e(x, y), φ(y).
   ```
 
-  These rules compute walks. A walk witness can be shortened to a simple path by removing cycles. For a one-hop body this keeps every remaining step an `e`-edge, and the remaining positions are a subset of the walk's: the shortened path ends at the same φ- or ψ-node, and its earlier positions satisfied φ on the walk. Conversely every simple path is a walk. So SIMPLE, TRAIL and walk semantics agree for EF, EX and E(·U·) over a one-hop body. Any finite simple witness extends to a maximal trace, so the finite-trace semantics of §4.1 gives the same answer.
+  These rules compute walks. A walk witness can be shortened to a simple path by removing cycles. For a one-hop body this keeps every remaining step an `e`-edge, and the remaining positions are a subset of the walk's: the shortened path ends at the same φ- or ψ-node, and its earlier positions satisfied φ on the walk. Conversely every simple path is a walk. So for `min = 0` SIMPLE, TRAIL and walk semantics agree for EF and E(·U·).
+- With `min = m ≥ 1` they do not agree, because removing a cycle can remove the witness or leave fewer than m iterations. On `s ⇄ t` with φ at `s` only, the walk `s, t, s` witnesses EF φ for `m = 1`, but the only SIMPLE instance is `s, t`, and the start is not a position. The first m iterations are therefore literals, and the recursion starts after them and avoids what they visited. For E(φ U ψ), with `v̄ = v₁, …, v_m`:
+
+  ```
+  B(x, v̄)       :- E_e(x, v₁), …, E_e(v_{m−1}, v_m), distinct(x, v̄).
+  R(x)          :- B(x, v̄), φ(v₁), …, φ(v_{i−1}), ψ(v_i).                  one rule for each i ≤ m
+  S(x, v̄, v_m)  :- B(x, v̄), φ(v₁), …, φ(v_m).
+  S(x, v̄, z)    :- S(x, v̄, y), E_e(y, z), new(x, v̄, y, z), φ(z).
+  R(x)          :- S(x, v̄, y), E_e(y, z), new(x, v̄, y, z), ψ(z).
+  ```
+
+  EF φ is the same program with φ for ψ and no condition on the earlier positions. `distinct` states SIMPLE or TRAIL for the first m iterations. `new` states that the step repeats nothing of them: under SIMPLE, `z` is none of `x, v₁, …, v_{m−1}`; under TRAIL, `(y, z)` is none of their m edges. Both are unions of conjunctions of `≠` literals, one rule each. The walk after `v_m` may repeat its own nodes; removing those cycles leaves the first m iterations untouched and introduces no node or edge, so the result is an instance of at least m iterations with the same witness. Conversely an instance splits into its first m iterations and a rest that repeats nothing of them.
+- Any finite witness extends to a maximal trace, so the finite-trace semantics of §4.1 gives the same answer. In a pattern with other hops, a Repeat is a relation between its entry and its exit node, built as above in two versions: with the conditions on its positions, for the part of the path up to the witness, and without them, for the part after it.
 - A negated PathPred or EXCEPT is a negated IDB literal, placed in a stratum above the IDB it negates. Nesting depth bounds the number of strata, so the program is stratified. Safety holds because every variable of a negated literal is bound by the anchor or by a positive literal of the same rule.
 
 ∎
@@ -3360,7 +3373,7 @@ Only a created value in the result (D1, D2) rules out every `Datalog¬,≤` prog
 
 Every IDB of such a program is expressed by a Band 1 query anchored on `x`.
 
-*Proof, by induction on strata.* A non-recursive rule is a Where clause: AND of `C` and of the PathPreds or negations expressing the `Lᵢ`, which exist by induction. Several rules for one head are their OR. A right-linear pair defines `E(θ U ψ)` along walks of `e`-edges, which is `PathPred(x, Repeat(hop_e, 0, UNBOUNDED), EXISTS, ALL, UNTIL(ψ), θ)`. The base rule matches position 0 of the Repeat. The default SIMPLE mode gives the same answer as walks for a one-hop body, by the argument of Theorem 1. ∎
+*Proof, by induction on strata.* A non-recursive rule is a Where clause: AND of `C` and of the PathPreds or negations expressing the `Lᵢ`, which exist by induction. Several rules for one head are their OR. A right-linear pair defines `E(θ U ψ)` along walks of `e`-edges, which is `PathPred(x, Repeat(hop_e, 0, UNBOUNDED), EXISTS, ALL, UNTIL(ψ), θ)`. The base rule matches position 0 of the Repeat. The default SIMPLE mode gives the same answer as walks for a one-hop body with `min = 0`, by the argument of Theorem 1. ∎
 
 *Programs outside this class* — IDBs of arity two or more, mutual or non-linear recursion, recursion along a multi-hop pattern or a union of edge types such as `(a | b)*` — are not claimed to be expressible.
 
@@ -3370,7 +3383,7 @@ Every IDB of such a program is expressed by a Band 1 query anchored on `x`.
 
 **Complexity.**
 
-**Corollary (data complexity of F_D).** For a fixed query in `F_D`, evaluation is in polynomial time in the size of `G_I`, since stratified Datalog with comparisons has polynomial data complexity [20]. The bound uses walk semantics, which Theorem 1 shows equivalent to the modes admitted by D4.
+**Corollary (data complexity of F_D).** For a fixed query in `F_D`, evaluation is in polynomial time in the size of `G_I`, since the program of Theorem 1 depends on the query alone and stratified Datalog with comparisons has polynomial data complexity [20]. The degree of the polynomial grows with `min`, because the predicates of the proof carry the first `min` iterations as arguments.
 
 The bound does not extend beyond `F_D`, and for some constructs a polynomial bound is not expected:
 
