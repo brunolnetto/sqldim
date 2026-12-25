@@ -266,8 +266,8 @@ class ParquetSink:
         updates_view: str,
         milestone_cols: list[str],
     ) -> int:
-        """Patch the non-null milestone columns of the rows matched."""
-        exprs = ", ".join(f"COALESCE(u.{c}, t.{c}) AS {c}" for c in milestone_cols)
+        """Fill the milestones that are still NULL on the rows matched."""
+        exprs = ", ".join(f"COALESCE(t.{c}, u.{c}) AS {c}" for c in milestone_cols)
         self._rewrite(
             con,
             table_name,

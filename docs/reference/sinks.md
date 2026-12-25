@@ -21,7 +21,7 @@ Sinks are the write boundary between sqldim's DuckDB execution engine and your s
 |--------|---------|
 | `update_attributes(con, table_name, nk_col, updates_view, update_cols)` | Overwrite columns in place — SCD Type 1 |
 | `rotate_attributes(con, table_name, nk_col, rotations_view, column_pairs)` | Shift current→previous columns — SCD Type 3 |
-| `update_milestones(con, table_name, match_col, updates_view, milestone_cols)` | Patch NULL milestone columns — accumulating snapshots |
+| `update_milestones(con, table_name, match_col, updates_view, milestone_cols)` | Fill NULL milestone columns — accumulating snapshots. A milestone that is set is kept, in every sink |
 
 ### Additional methods (not in protocol, available on some sinks)
 

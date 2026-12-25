@@ -260,7 +260,7 @@ class DuckDBSink(OwnsConnection):
         """
         tbl = f"{self._alias}.{self._schema}.{table_name}"
         set_clause = ",\n               ".join(
-            f"{c} = COALESCE((SELECT u.{c} FROM {updates_view} u WHERE u.{match_col} = {tbl}.{match_col}), {c})"
+            f"{c} = COALESCE({c}, (SELECT u.{c} FROM {updates_view} u WHERE u.{match_col} = {tbl}.{match_col}))"
             for c in milestone_cols
         )
         con.execute(f"""

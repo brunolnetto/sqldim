@@ -33,7 +33,7 @@ class SinkAdapter(Protocol):
     -----------------------------------------------------------
     update_attributes  — overwrite attribute columns in place (SCD Type 1)
     rotate_attributes  — shift current→previous columns (SCD Type 3)
-    update_milestones  — update non-null milestone columns (accumulating snap)
+    update_milestones  — fill NULL milestone columns (accumulating snap)
     """
 
     # ── Core (SCD2) ────────────────────────────────────────────────────────
@@ -153,9 +153,11 @@ class SinkAdapter(Protocol):
         milestone_cols: list[str],
     ) -> int:
         """
-        Patch non-null milestone columns for accumulating snapshot facts.
+        Fill the milestones of accumulating snapshot facts.
         `updates_view` must contain (match_col, *milestone_cols).
-        Only columns that are non-NULL in the source are written.
-        Returns rows updated.
+        A milestone that is NULL takes the incoming value; one that is set is
+        kept, also when another value arrives.  Correcting a recorded milestone
+        is another operation.
+        Returns the number of rows in `updates_view`.
         """
         ...

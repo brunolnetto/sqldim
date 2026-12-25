@@ -111,7 +111,7 @@ class OrderPipeline(AccumulatingFact, table=True):
     delivered_date: Optional[datetime] = None
 ```
 
-When `__strategy__` is set to `"accumulating"`, the `DimensionalLoader` instantiates an `AccumulatingLoader` that patches only the non-null milestone columns on each load.
+When `__strategy__` is set to `"accumulating"`, the `DimensionalLoader` instantiates an `AccumulatingLoader` that fills only the milestone columns that are still NULL. A milestone that is set is kept, also when another value arrives.
 
 ### Cumulative Fact
 

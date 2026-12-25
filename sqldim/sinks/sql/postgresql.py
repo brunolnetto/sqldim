@@ -105,6 +105,7 @@ class PostgreSQLSink(OwnsConnection):
         con: duckdb.DuckDBPyConnection,
         view_name: str,
         table_name: str,
+        batch_size: int = 100_000,
     ) -> int:
         """Insert all rows from *view_name* into the PostgreSQL table.
 
@@ -114,6 +115,9 @@ class PostgreSQLSink(OwnsConnection):
         result set in Python memory.  All intermediate tables (``incoming``,
         ``current_hashes``, ``classified``) are already spill-eligible DuckDB
         TABLEs, so memory pressure is bounded regardless of row count.
+
+        *batch_size* is accepted for the ``SinkAdapter`` contract; the insert is
+        one statement.
         """
         import logging
         import time
@@ -272,7 +276,7 @@ class PostgreSQLSink(OwnsConnection):
         incoming batch; already-completed milestones remain unchanged.
         """
         set_clause = ",\n               ".join(
-            f"{c} = COALESCE(u.{c}, t.{c})" for c in milestone_cols
+            f"{c} = COALESCE(t.{c}, u.{c})" for c in milestone_cols
         )
         con.execute(f"""
             UPDATE {self._alias}.{self._schema}.{table_name} t

@@ -255,4 +255,4 @@ class TestUpdateMilestones:
         all_sql = [c[0][0] for c in con.execute.call_args_list]
         update_calls = [s for s in all_sql if "UPDATE" in s]
         assert len(update_calls) == 1
-        assert "COALESCE(u.shipped_at, t.shipped_at)" in update_calls[0]
+        assert "COALESCE(t.shipped_at, u.shipped_at)" in update_calls[0]
