@@ -67,6 +67,8 @@ _classify ─── LEFT JOIN incoming × current on natural_key
     └─ unchanged → discard
 ```
 
+Types 1, 3 and 6 update rows in place, which leaves the stored `checksum` as it was. They compute the current checksum from the stored columns instead of reading it.
+
 ### Checksum Computation
 
 - **Algorithm**: MD5 hex digest

@@ -230,10 +230,13 @@ class ParquetSink:
     ) -> int:
         """Overwrite *update_cols* on the current rows matched in *updates_view*.
 
-        ``COALESCE(new, old)`` per column; the table is rewritten in one COPY.
+        A new value of NULL is stored too.  The table is rewritten in one COPY.
         """
         rows = attributes_per_key(con, table_name, nk_col, updates_view, update_cols)
-        exprs = ", ".join(f"COALESCE(u.{c}, t.{c}) AS {c}" for c in update_cols)
+        exprs = ", ".join(
+            f"CASE WHEN u.{nk_col} IS NOT NULL THEN u.{c} ELSE t.{c} END AS {c}"
+            for c in update_cols
+        )
         self._rewrite(
             con,
             table_name,

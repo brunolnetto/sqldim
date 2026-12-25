@@ -68,6 +68,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
+- `LazyType1Processor` and `LazyType3Processor` compare a batch with the values
+  stored now. They compared it with the ones inserted first, so a value that went
+  back to the first one was reported as unchanged and not stored. An equal load
+  counted as a change, and in type 3 it replaced the previous value. A wrong value
+  is corrected by the next load of its key; a previous value that was lost is not
+  (#275).
+- `ParquetSink.update_attributes` stores a new value of NULL. It kept the old one
+  (#275).
 - `ParquetSink` no longer stores a row twice when a batch has two rows for its key
   (#271).
 - The `Lazy` loaders and SCD processors can write to PostgreSQL. They failed with a
