@@ -19,8 +19,8 @@ class LazyAccumulatingLoader:
     Accumulating snapshot fact loader. Speaks only DuckDB SQL.
 
     New rows are inserted via ``sink.write()``.
-    Existing rows have their milestone columns patched via
-    ``sink.update_milestones()`` — only non-null incoming values are written.
+    Existing rows have their NULL milestone columns filled via
+    ``sink.update_milestones()``; a milestone that is set is never changed.
 
     Usage::
 
@@ -60,7 +60,7 @@ class LazyAccumulatingLoader:
         Process incoming records.
 
         - Rows whose match key is absent from the current state are INSERTed.
-        - Rows that already exist have their non-null milestone columns UPDATEd.
+        - Rows that already exist have their NULL milestone columns filled.
 
         Returns ``{"inserted": n, "updated": n}``.
         """
@@ -183,7 +183,7 @@ class AccumulatingLoader:
         """
         Process incoming records. For each:
         - If no existing row: INSERT
-        - If existing row: UPDATE milestone columns that are now non-null
+        - If existing row: fill the milestone columns that are still NULL
 
         Returns a dict with counts: {"inserted": n, "updated": n}
         """

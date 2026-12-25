@@ -218,9 +218,8 @@ class MotherDuckSink(OwnsConnection):
         """
         tbl = f"{self._alias}.{self._schema}.{table_name}"
         set_clause = ",\n               ".join(
-            f"{c} = COALESCE("
-            f"(SELECT u.{c} FROM {updates_view} u WHERE u.{match_col} = {tbl}.{match_col})"
-            f", {c})"
+            f"{c} = COALESCE({c}, "
+            f"(SELECT u.{c} FROM {updates_view} u WHERE u.{match_col} = {tbl}.{match_col}))"
             for c in milestone_cols
         )
         con.execute(f"""
