@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as its documentation said. The DuckDB, PostgreSQL, MotherDuck and Parquet sinks
   replaced it with the new value, also through `LazyAccumulatingLoader`. To correct
   a recorded milestone, update the table itself (#268).
+- **Behaviour change:** a batch that gives one key different values is refused by
+  `update_attributes`, `rotate_attributes` and `update_milestones`, with
+  `SinkUnsupported` and before anything is written. PostgreSQL kept the first value,
+  a rotation in DuckDB and MotherDuck the last. Equal rows count as one; DuckDB
+  used to refuse them (#271).
 - MotherDuck is declared *partial* for every query capability and for its sink,
   because nothing has run on it. No query or write is refused for that. The
   backend matrix counts apart what was checked only as SQL or as a plan (#264).
@@ -55,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
+- `ParquetSink` no longer stores a row twice when a batch has two rows for its key
+  (#271).
 - The `Lazy` loaders and SCD processors can write to PostgreSQL. They failed with a
   `TypeError`, because `PostgreSQLSink.write()` did not take `batch_size` (#268).
 - `IcebergSink` works against a real catalog, and CI runs it on one (#265).

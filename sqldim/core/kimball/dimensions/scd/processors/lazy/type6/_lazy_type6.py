@@ -65,9 +65,10 @@ class LazyType6Processor:
         self._classify()
 
         result = SCDResult()
+        # a batch that is refused is refused before anything is written
+        result.versioned = self._apply_type1_only(table_name)
         result.inserted = self._write_new(table_name, now)
-        result.versioned = self._write_type2_changed(table_name, now)
-        result.versioned += self._apply_type1_only(table_name)
+        result.versioned += self._write_type2_changed(table_name, now)
         result.unchanged = self._count_unchanged()
         self._con.execute("DROP VIEW IF EXISTS incoming")
         self._con.execute("DROP TABLE IF EXISTS current_state")
@@ -308,9 +309,10 @@ class LazyType6Processor:
             self._classify()
 
             batch_result = _SCDResult()
+            # a batch that is refused is refused before anything is written
+            batch_result.versioned = self._apply_type1_only(table_name)
             batch_result.inserted = self._write_new(table_name, now)
-            batch_result.versioned = self._write_type2_changed(table_name, now)
-            batch_result.versioned += self._apply_type1_only(table_name)
+            batch_result.versioned += self._write_type2_changed(table_name, now)
             batch_result.unchanged = self._count_unchanged()
 
             self._update_local_state_after_batch()

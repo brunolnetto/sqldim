@@ -34,6 +34,7 @@ from uuid import uuid4
 import duckdb
 
 from sqldim.sinks._errors import SinkUnsupported
+from sqldim.sinks._updates import attributes_per_key, milestones_per_key
 
 
 def _count(con: duckdb.DuckDBPyConnection, sql: str) -> int:
@@ -105,20 +106,23 @@ class ParquetSink:
         """Return the root output directory for Parquet partitions of *table_name*."""
         return f"{self._base}/{table_name}"
 
-    def _copy(self, con: duckdb.DuckDBPyConnection, select: str, out: str) -> None:
-        """Add the rows of *select* to directory *out* as new files."""
+    def _copy(self, con: duckdb.DuckDBPyConnection, select: str, out: str) -> int:
+        """Add the rows of *select* to directory *out* as new files; their count."""
         if "://" not in out:
             Path(out).mkdir(parents=True, exist_ok=True)
         if self._partition_by:
             target = f"'{out}' (FORMAT parquet{self._partition_clause()}, APPEND true)"
         else:
             target = f"'{out}/data_{uuid4().hex}.parquet' (FORMAT parquet)"
-        con.execute(f"COPY ({select}) TO {target}")
+        return _count(con, f"COPY ({select}) TO {target}")
 
     def _rewrite(
         self, con: duckdb.DuckDBPyConnection, table_name: str, select: str, op: str
     ) -> None:
-        """Replace the table's files by the rows of *select* (which reads them)."""
+        """Replace the table's files by the rows of *select* (which reads them).
+
+        A change of values keeps the number of rows, or it is not made.
+        """
         out = self._table_out(table_name)
         if "://" in out:
             raise SinkUnsupported(
@@ -129,7 +133,15 @@ class ParquetSink:
         stage, old = f"{out}.sqldim-stage-{tag}", f"{out}.sqldim-old-{tag}"
         os.makedirs(stage)
         try:
-            self._copy(con, select, stage)
+            copied = self._copy(con, select, stage)
+            stored = _count(
+                con, f"SELECT count(*) FROM {self.current_state_sql(table_name)}"
+            )
+            if copied != stored:
+                raise SinkUnsupported(
+                    f"ParquetSink.{op}: {stored} stored rows would become {copied}; "
+                    "nothing was written"
+                )
         except BaseException:
             shutil.rmtree(stage, ignore_errors=True)
             raise
@@ -220,17 +232,18 @@ class ParquetSink:
 
         ``COALESCE(new, old)`` per column; the table is rewritten in one COPY.
         """
+        rows = attributes_per_key(con, table_name, nk_col, updates_view, update_cols)
         exprs = ", ".join(f"COALESCE(u.{c}, t.{c}) AS {c}" for c in update_cols)
         self._rewrite(
             con,
             table_name,
             f"SELECT t.* REPLACE ({exprs}) "
             f"FROM {self.current_state_sql(table_name)} t "
-            f"LEFT JOIN {updates_view} u "
+            f"LEFT JOIN {rows} u "
             f"ON t.{nk_col} = u.{nk_col} AND t.is_current = TRUE",
             "update_attributes",
         )
-        return _count(con, f"SELECT count(*) FROM {updates_view}")
+        return _count(con, f"SELECT count(*) FROM {rows}")
 
     def rotate_attributes(
         self,
@@ -241,6 +254,9 @@ class ParquetSink:
         column_pairs: list[tuple[str, str]],
     ) -> int:
         """Rotate current → previous columns on the current rows matched."""
+        rows = attributes_per_key(
+            con, table_name, nk_col, rotations_view, [c for c, _ in column_pairs]
+        )
         hit = f"u.{nk_col} IS NOT NULL"
         exprs = ", ".join(
             f"CASE WHEN {hit} THEN t.{curr} ELSE t.{prev} END AS {prev}, "
@@ -252,11 +268,11 @@ class ParquetSink:
             table_name,
             f"SELECT t.* REPLACE ({exprs}) "
             f"FROM {self.current_state_sql(table_name)} t "
-            f"LEFT JOIN {rotations_view} u "
+            f"LEFT JOIN {rows} u "
             f"ON t.{nk_col} = u.{nk_col} AND t.is_current = TRUE",
             "rotate_attributes",
         )
-        return _count(con, f"SELECT count(*) FROM {rotations_view}")
+        return _count(con, f"SELECT count(*) FROM {rows}")
 
     def update_milestones(
         self,
@@ -267,13 +283,16 @@ class ParquetSink:
         milestone_cols: list[str],
     ) -> int:
         """Fill the milestones that are still NULL on the rows matched."""
+        rows = milestones_per_key(
+            con, table_name, match_col, updates_view, milestone_cols
+        )
         exprs = ", ".join(f"COALESCE(t.{c}, u.{c}) AS {c}" for c in milestone_cols)
         self._rewrite(
             con,
             table_name,
             f"SELECT t.* REPLACE ({exprs}) "
             f"FROM {self.current_state_sql(table_name)} t "
-            f"LEFT JOIN {updates_view} u ON t.{match_col} = u.{match_col}",
+            f"LEFT JOIN {rows} u ON t.{match_col} = u.{match_col}",
             "update_milestones",
         )
-        return _count(con, f"SELECT count(*) FROM {updates_view}")
+        return _count(con, f"SELECT count(*) FROM {rows}")
