@@ -1284,11 +1284,14 @@ A closed trace has no continuation but itself, so its verdict is its finite-trac
 | LIVENESS(good) | `good` holds at some recorded position | never while open | `good` not yet recorded |
 | SAFETY(bad) | never while open | `bad` holds at some recorded position | `bad` not yet recorded |
 | RESPONSE(trig, resp) | never while open | never while open | always — a later trigger may go unanswered, and an unanswered one may still be answered |
-| PERSISTENCE(good), RECURRENCE(good, win) | never while open | never while open | always |
+| PERSISTENCE(good) | never while open | never while open | always |
+| RECURRENCE(good, win) | never while open | a period of `win` is over and `good` holds at no recorded position in it | every period that is over has `good` |
+
+A period `[s, e)` of `win` is **over** in a trace once a position at or after `e` is recorded. The path is time-ordered, so no continuation adds a position to that period. That `now` has passed `e` is not enough: a transition that happened before `e` may not have been recorded yet.
 
 Over the traces of a start node, the monitor returns VIOLATED if any trace is VIOLATED, SATISFIED if all are SATISFIED, and UNDETERMINED otherwise. With no trace at all the verdict is UNDETERMINED while the log is open and follows `on_empty` once it is closed.
 
-For a closed trace `Monitor = SATISFIED` exactly when the corresponding PathPred is TRUE; the monitor adds nothing there. Its purpose is the open case: absence of evidence before the end of an open record is UNDETERMINED, never VIOLATED.
+For a closed trace `Monitor = SATISFIED` exactly when the corresponding PathPred is TRUE; the monitor adds nothing there. Its purpose is the open case: absence of evidence before the end of an open record is UNDETERMINED, never VIOLATED. A period of RECURRENCE that is over is not such a case: the record has already passed it.
 
 ```
 -- LIVENESS(done), done = (to_state = Complete), over the transition trace of artifact w (§2.4),
@@ -3159,7 +3162,7 @@ RECURRENCE(good, win)    good in every period of a fixed win: safety, Π₁    -
 
 DGM's LIVENESS is the *guarantee* class. The hierarchy has no class called liveness; that name belongs to a different classification, the safety–liveness one.
 
-**Scope.** The classes say nothing about evaluation: DGM evaluates finite traces (§4.1), on which `F G good` and `G F good` both say that `good` holds at the last position. They explain the verdicts on an open trace (§4.1): a finite prefix can settle a guarantee positively and a safety property negatively, and can settle neither G F nor F G. With a fixed window a completed period without `good` could settle RECURRENCE negatively; the table of §4.1 answers UNDETERMINED there, which is an open point (#282).
+**Scope.** The classes say nothing about evaluation: DGM evaluates finite traces (§4.1), on which `F G good` and `G F good` both say that `good` holds at the last position. They explain the verdicts on an open trace (§4.1): a finite prefix can settle a guarantee positively and a safety property negatively, and can settle neither G F nor F G. A period that is over without `good` settles RECURRENCE with a window negatively, as it does any safety property.
 
 ### 8.10  SIGNATURE_ENTROPY as information-theoretic measure
 

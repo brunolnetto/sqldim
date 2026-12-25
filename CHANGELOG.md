@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   question completeness needs (§8.11), and §8.1, §8.2, §8.6, §8.9 and §8.15.
   No code changes: the queries checked already agreed with the corrected text
   (#282).
+- The specification answers VIOLATED for `RECURRENCE(good, win)` on an open trace
+  once a period of `win` is over without `good`. It answered UNDETERMINED until the
+  trace closed. `sqldim` has no monitor, so no result changes (#282).
 - **Behaviour change:** `update_milestones` keeps a milestone that is already set,
   as its documentation said. The DuckDB, PostgreSQL, MotherDuck and Parquet sinks
   replaced it with the new value, also through `LazyAccumulatingLoader`. To correct
