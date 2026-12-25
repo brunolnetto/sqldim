@@ -100,12 +100,16 @@ RULES: dict[str, tuple[Callable[[Row], Row], Callable[[list[Row], Row], bool]]] 
 class Model:
     def __init__(self, kind: str) -> None:
         self.new, self.apply = RULES[kind]
+        # The metadata variant reads only the columns it stores, so two rows that
+        # differ in ``seq`` are equal to it.  The other tables store ``seq``.
+        self.unread = {"seq"} if kind == "metadata" else set()
         self.versions: dict[Any, list[Row]] = {}
 
     def load(self, rows: Sequence[Row]) -> Counts:
         """Apply one batch, or raise :class:`Refused` and change nothing."""
         batch: dict[Any, Row] = {}
-        for row in rows:
+        for given in rows:
+            row = {c: v for c, v in given.items() if c not in self.unread}
             if batch.setdefault(row["id"], row) != row:
                 raise Refused
         inserted = changed = 0
