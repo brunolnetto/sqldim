@@ -346,7 +346,7 @@ CLAIMS: tuple[Claim, ...] = (
         Status.HOLDS,
         (
             "check:test_claim_walk_equals_simple_one_hop",
-            "check:test_claim_walk_differs_from_simple_when_min_is_one",
+            "check:test_claim_walk_min_one_counterexample",
         ),
         "every one-label graph on 3 nodes (self-loops included for EF and EX, "
         "excluded for E(φ U ψ)), every two-valued labelling of φ, ψ, start node "
@@ -411,6 +411,7 @@ CLAIMS: tuple[Claim, ...] = (
         (
             "check:test_claim_datalog_translation",
             "check:test_claim_datalog_translation_after_min_iterations",
+            "check:test_claim_walk_min_one_counterexample",
         ),
         "unary queries anchored on one node type, against the reference "
         "semantics: 392 conditions (comparison with a constant and of two "

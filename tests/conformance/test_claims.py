@@ -713,7 +713,7 @@ def test_claim_datalog_translation_after_min_iterations() -> None:
     assert _agree(_four_nodes_four_edges(), queries, ("x",)) > 0
 
 
-def test_claim_walk_differs_from_simple_when_min_is_one() -> None:
+def test_claim_walk_min_one_counterexample() -> None:
     """§8.13: on s ⇄ t with φ at s only, the walk s, t, s has no SIMPLE instance."""
     g = {
         "nodes": {"s": {"p": True}, "t": {"p": False}},
