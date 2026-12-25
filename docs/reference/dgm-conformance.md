@@ -50,7 +50,7 @@ implement the area.
 
 <!-- BEGIN GENERATED: tests/conformance/matrix.py -->
 
-469 cases; 249 carry a value stated by the specification, the others are derived by the oracle from the definitions. Every case is checked against the oracle.
+473 cases; 253 carry a value stated by the specification, the others are derived by the oracle from the definitions. Every case is checked against the oracle.
 
 | Clause | Cases | `duckdb-dgmquery` | `duckdb-plan-ir` | `duckdb-ordering` | `dgm-bdd` | `duckdb-question-algebra` | `dgm-model` | `dgm-annotations` | `dgm-planner-model` | `pg-duckdb-plan-ir` | `planner-refusals` | `dgm-write-plan` | `sink-duckdb` | `sink-parquet` | `sink-postgresql` | `sink-motherduck` | `sink-delta` | `sink-iceberg` | `artifact-duckdb` | `artifact-postgresql` | `artifact-iceberg` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -89,7 +89,7 @@ implement the area.
 | §4.1 NULL rules (NULL is not a literal) | `CON-N-01`, `CON-N-02` | 2 pass | 2 pass | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | §4.1 Path-order modes and temporal modes (G^T); ADR 0001 Past-time modes | `CTL-PAST-ONCE-01` … `CTL-PAST-REJ-02` (18) | 2 pass, 15 refused, 1 n/e | 17 pass, 1 n/e | — | — | — | — | — | — | 17 pass, 1 n/e | 16 refused, 2 n/e | — | — | — | — | — | — | — | — | — | — |
 | §4.1 PathPred; FORALL elimination with NotTrue; ADR 0001 | `PP-EX-01` … `PP-NULL-04` (8) | 8 pass | 8 pass | — | — | — | — | — | — | 8 pass | 8 refused | — | — | — | — | — | — | — | — | — | — |
-| §4.1 Recorded traces and monitoring verdicts | `MON-01` … `MON-15` (15) | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
+| §4.1 Recorded traces and monitoring verdicts | `MON-01` … `MON-19` (19) | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | §4.1 Temporal mode with a strategy; §3.3; ADR 0001 | `CTL-STR-01` … `CTL-STR-11` (11) | 11 refused | 11 pass | — | — | — | — | — | — | 11 pass | 11 refused | — | — | — | — | — | — | — | — | — | — |
 | §4.1 evaluation position; ADR 0001 Definitions (path without a Repeat) | `CTL-POS-01` … `CTL-POS-10` (10) | 10 pass | 10 pass | — | — | — | — | — | — | 10 pass | 10 refused | — | — | — | — | — | — | — | — | — | — |
 | §4.2 TemporalWindow LATEST / EARLIEST | `TAGG-01`, `TAGG-02` | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |

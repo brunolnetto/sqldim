@@ -296,6 +296,23 @@ def _finite_truth(prop: Sequence, trace: Sequence[Mapping[str, Any]]) -> bool:
     raise Undefined(f"no finite-trace reading of {kind} is modelled")
 
 
+def _recurs(prop: Sequence, trace: Sequence[Mapping[str, Any]]) -> bool:
+    """``good`` holds in every period that is over.  *prop* lists the periods of
+    ``win`` as ``(start, end)``; a position's time is its property ``at``."""
+    _kind, good, periods = prop
+    times = [datetime.fromisoformat(x["at"]) for x in trace]
+    if times != sorted(times):
+        raise Undefined("a monitored path is time-ordered (§2.3)")
+    for start, end in (map(datetime.fromisoformat, p) for p in periods):
+        over = any(t >= end for t in times)
+        met = any(
+            start <= t < end and is_true(pred(good, x)) for t, x in zip(times, trace)
+        )
+        if over and not met:
+            return False
+    return True
+
+
 def _open_verdict(prop: Sequence, trace: Sequence[Mapping[str, Any]]) -> str:
     kind = prop[0]
     if kind == "LIVENESS":
@@ -306,8 +323,10 @@ def _open_verdict(prop: Sequence, trace: Sequence[Mapping[str, Any]]) -> str:
         return (
             VIOLATED if any(is_true(pred(prop[1], x)) for x in trace) else UNDETERMINED
         )
-    if kind in ("RESPONSE", "PERSISTENCE", "RECURRENCE"):
+    if kind in ("RESPONSE", "PERSISTENCE"):
         return UNDETERMINED
+    if kind == "RECURRENCE":
+        return UNDETERMINED if _recurs(prop, trace) else VIOLATED
     raise Undefined(f"unknown TemporalProperty {kind!r}")
 
 

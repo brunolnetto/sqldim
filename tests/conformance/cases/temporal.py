@@ -110,6 +110,18 @@ def _mon(cid, rule, exp, prop=("LIVENESS", DONE), traces=(IN_FLIGHT,), **inp):
     )
 
 
+WEEKS = (("2024-06-03", "2024-06-10"), ("2024-06-10", "2024-06-17"))
+
+
+def _visits(*visits: tuple[str, bool | None]) -> list[dict]:
+    return [{"at": at, "visited": visited} for at, visited in visits]
+
+
+def _rec(cid, rule, exp, *visits):
+    prop = ("RECURRENCE", ("prop", "visited", "=", True), WEEKS)
+    return _mon(cid, rule, exp, prop=prop, traces=(_visits(*visits),))
+
+
 MONITOR_CASES = [
     _mon("MON-01", "LIVENESS, log open, no deadline", "UNDETERMINED"),
     _mon("MON-02", "deadline window_end 2024-06-29 + 2 days not expired", "UNDETERMINED",
@@ -138,6 +150,14 @@ MONITOR_CASES = [
          traces=(DONE_TRACE, IN_FLIGHT)),
     _mon("MON-15", "PERSISTENCE closed: Complete holds from some point on", DERIVED,
          prop=("PERSISTENCE", DONE), traces=(DONE_TRACE,), log="CLOSED"),
+    _rec("MON-16", "RECURRENCE open: a period is over without good", "VIOLATED",
+         ("2024-06-04", False), ("2024-06-11", True)),
+    _rec("MON-17", "RECURRENCE open: every period that is over has good", "UNDETERMINED",
+         ("2024-06-04", True), ("2024-06-11", False)),
+    _rec("MON-18", "RECURRENCE open: now has passed the period, the record has not",
+         "UNDETERMINED", ("2024-06-04", False)),
+    _rec("MON-19", "RECURRENCE open: good is UNKNOWN in a period that is over",
+         "VIOLATED", ("2024-06-04", None), ("2024-06-10", True)),
 ]  # fmt: skip
 
 CASES = ALLEN_CASES + POINT_CASES + TYPING_CASES + THEOREM_CASES + MONITOR_CASES
