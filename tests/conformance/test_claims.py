@@ -18,7 +18,7 @@ import inspect
 import math
 import re
 import sys
-from collections import deque
+from collections import Counter, deque
 from fractions import Fraction
 from fnmatch import fnmatch
 from itertools import combinations, permutations, product
@@ -262,6 +262,42 @@ def test_claim_propositional_completeness() -> None:
     assert at4[0] == at0[0] and at4[1] != at0[1]
 
 
+def _null_envs(names: tuple[str, ...]) -> list[dict]:
+    return [
+        dict(zip(names, v)) for v in product((True, False, None), repeat=len(names))
+    ]
+
+
+def _filters(names: tuple[str, ...]) -> set[tuple]:
+    """Every Kleene function of a filter tree over *names*, by closure."""
+    envs = _null_envs(names)
+    fns = {tuple(e[n] for e in envs) for n in names}
+    while True:
+        new = {tuple(map(kleene.not_, f)) for f in fns}
+        for f, g in combinations(fns, 2):
+            new.add(tuple(kleene.and_(p) for p in zip(f, g)))
+            new.add(tuple(kleene.or_(p) for p in zip(f, g)))
+        if new <= fns:
+            return fns
+        fns |= new
+
+
+def test_claim_filters_over_nullable_atoms() -> None:
+    """§8.2 scope: T⁺ of the filters = monotone functions of p⁺, p⁻, but TRUE."""
+    for names in (("p",), ("p", "q")):
+        envs = _null_envs(names)
+        lits = [(n, v) for n in names for v in (True, False)]  # p⁺ and p⁻
+        cubes = [c for r in range(1, len(lits) + 1) for c in combinations(lits, r)]
+        rows = [tuple(all(e[n] is v for n, v in c) for e in envs) for c in cubes]
+        monotone = {tuple(False for _ in envs)}  # unions of cubes: every monotone DNF
+        for row in rows:
+            monotone |= {tuple(map(any, zip(f, row))) for f in monotone}
+        filters = {tuple(kleene.is_true(v) for v in f) for f in _filters(names)}
+        assert filters == monotone
+        unknown = envs.index(dict.fromkeys(names))
+        assert not any(f[unknown] for f in filters)  # so "p is not TRUE" is missing
+
+
 def _diagram(bits: tuple[bool, ...], m: int, i: int = 0, prefix: tuple = ()) -> list:
     """Reduced ordered decision diagram by Shannon expansion: TRUE paths as cubes."""
     sub = [b for a, b in zip(product((0, 1), repeat=m), bits) if a[:i] == prefix]
@@ -375,6 +411,35 @@ def test_claim_simple_path_bound_parallel_edges() -> None:
             assert count <= _node_bound(n, m), (g["edges"], count)
 
 
+def _undirected(g: dict) -> dict:
+    """Each edge instance traversable both ways, keyed by the edge itself."""
+    back = [(b, a, (lab, a, b)) for a, b, lab in g["edges"]]
+    there = [(a, b, (lab, a, b)) for a, b, lab in g["edges"]]
+    return {"nodes": g["nodes"], "edges": there + back}
+
+
+def _either_way(g: dict) -> tuple[int, int]:
+    """Simple instances whose hops may be reversed, and m over both directions."""
+    u = _undirected(g)
+    pairs = Counter(frozenset(e[:2]) for e in g["edges"])
+    return sum(len(simple_paths(u, s)) for s in g["nodes"]), max((1, *pairs.values()))
+
+
+def test_claim_simple_path_bound_with_reverse_hops() -> None:
+    for n, most in ((1, 0), (2, 3), (3, 2)):
+        for g, _m in _parallel(n, most):
+            count, m = _either_way(g)
+            assert count <= _node_bound(n, m), (g["edges"], count)
+    assert _either_way(_complete(3)) == (39, 2)
+
+
+def test_claim_simple_path_bound_reverse_counterexample() -> None:
+    """With m per ordered pair the bound fails once a hop may be reversed."""
+    count, m = _either_way(_complete(2))
+    assert count == 6 > _node_bound(2, 1) == 4
+    assert m == 2 and count <= _node_bound(2, m)
+
+
 def test_claim_simple_path_bound_counterexample() -> None:
     """The old bound counted node sequences; the corrected one counts edges."""
     g = {
@@ -386,11 +451,40 @@ def test_claim_simple_path_bound_counterexample() -> None:
     assert count <= _node_bound(2, 3) == 24
 
 
+def _patterns(hops: list[tuple], j: int):
+    """Every pattern of exactly *j* hops by the grammar of §3.2: a sequence of
+    plain hops and of Repeats, whose body holds hops and no Repeat (R3)."""
+    if j == 0:
+        yield ()
+        return
+    for size in range(1, j + 1):
+        for body in product(hops, repeat=size):
+            items = [("repeat", body)] + ([("hop", *body)] if size == 1 else [])
+            for rest in _patterns(hops, j - size):
+                for item in items:
+                    yield (item, *rest)
+
+
+def _grouped(hops: int, k: int) -> int:
+    """Σ_{j≤k} F(2j+1)·hops^j."""
+    fib = [0, 1]
+    while len(fib) < 2 * k + 2:
+        fib.append(fib[-1] + fib[-2])
+    return sum(fib[2 * j + 1] * hops**j for j in range(k + 1))
+
+
 def test_claim_pattern_count() -> None:
     for e_s, k in product(range(1, 4), range(0, 5)):
         hops = [(t, d) for t in range(e_s) for d in ("fwd", "rev")]
-        patterns = {p for j in range(k + 1) for p in product(hops, repeat=j)}
-        assert len(patterns) == sum((2 * e_s) ** j for j in range(k + 1))
+        found = [p for j in range(k + 1) for p in _patterns(hops, j)]
+        assert len(found) == len(set(found)) == _grouped(2 * e_s, k)
+        assert len(found) <= sum((6 * e_s) ** j for j in range(k + 1))
+
+
+def test_claim_pattern_count_counterexample() -> None:
+    """The old bound counted hop sequences: 3 for one edge type and one hop."""
+    hops = [("e", "fwd"), ("e", "rev")]
+    assert len({p for j in range(2) for p in _patterns(hops, j)}) == 5 > 1 + 2
 
 
 # --------------------------------------------------------------------------
@@ -492,6 +586,172 @@ def test_claim_entropy() -> None:
                 assert abs(h - math.log2(k)) < 1e-12
             elif k > 1:
                 assert h < math.log2(k) - 1e-12
+
+
+# --------------------------------------------------------------------------
+# §8.1 the derived Kripke structure
+# --------------------------------------------------------------------------
+
+
+def _bounds(elem: tuple) -> tuple[int, int | None]:
+    return (1, 1) if elem[0] == "hop" else (elem[3], elem[4])
+
+
+def _k_pi_steps(g: dict, pattern: tuple, state: tuple, memory: bool):
+    """R_π of §8.1 from *state* = (node, element, μ), μ = (iterations, visited)."""
+    n, i, (k, seen) = state
+
+    def enter(j: int, k0: int, before: frozenset):
+        elem = pattern[j]
+        most = _bounds(elem)[1]
+        if most is not None and k0 >= most:
+            return
+        mode = "WALK" if elem[0] == "hop" else elem[5]
+        for a, b, lab in (e[:3] for e in g["edges"]):
+            src, dst = (a, b) if elem[2] == "fwd" else (b, a)
+            if lab != elem[1] or src != n:
+                continue
+            if not memory:
+                yield (dst, j, (0, frozenset()))
+                continue
+            at_entry = before | ({n} if mode == "SIMPLE" else set())
+            new = {"SIMPLE": dst, "TRAIL": (a, b), "WALK": None}[mode]
+            if new is not None and new in at_entry:
+                continue
+            grown = at_entry if new is None else at_entry | {new}
+            yield (dst, j, (k0 + 1, frozenset(grown)))
+
+    if i >= 0:
+        yield from enter(i, k, seen)
+        if memory and k < _bounds(pattern[i])[0]:
+            return
+    for j in range(i + 1, len(pattern)):
+        yield from enter(j, 0, frozenset())
+        if _bounds(pattern[j])[0] > 0:
+            return
+
+
+def _k_pi_paths(g: dict, s: str, pattern: tuple) -> Counter:
+    """Node sequences of the paths of K_π from (s, 0, ∅) to an accepting state."""
+    out: Counter = Counter()
+
+    def accepting(state: tuple) -> bool:
+        _n, i, (k, _seen) = state
+        done = i < 0 or k >= _bounds(pattern[i])[0]
+        return done and all(_bounds(e)[0] == 0 for e in pattern[i + 1 :])
+
+    def walk(state: tuple, nodes: tuple) -> None:
+        out[nodes] += accepting(state)
+        for nxt in _k_pi_steps(g, pattern, state, True):
+            walk(nxt, nodes + (nxt[0],))
+
+    walk((s, -1, (0, frozenset())), (s,))
+    return +out
+
+
+_K_PATTERNS = (
+    HOP,
+    (("hop", "e", "rev", True),),
+    (("hop", "e", "fwd", True), ("hop", "e", "rev", True)),
+    *((("repeat", "e", "fwd", lo, None, m),)
+      for lo in (0, 1, 2) for m in ("SIMPLE", "TRAIL")),
+    *((("repeat", "e", "fwd", lo, 3, m),)
+      for lo in (0, 2) for m in ("SIMPLE", "TRAIL", "WALK")),
+    (("hop", "e", "fwd", True), ("repeat", "e", "rev", 0, None, "SIMPLE")),
+    (("repeat", "e", "fwd", 0, 2, "TRAIL"), ("hop", "e", "fwd", True)),
+    (("repeat", "e", "fwd", 1, 2, "SIMPLE"), ("repeat", "e", "fwd", 0, 1, "SIMPLE")),
+)  # fmt: skip
+
+
+def test_claim_kripke_paths_are_instances() -> None:
+    for g in [*digraphs(3, loops=False), *digraphs(2, loops=True)]:
+        for pattern in _K_PATTERNS:
+            for s in g["nodes"]:
+                insts = Counter(i[0] for i in paths.instances(g, s, pattern))
+                assert _k_pi_paths(g, s, pattern) == insts, (g["edges"], s, pattern)
+
+
+def test_claim_kripke_without_memory_counterexample() -> None:
+    """On s ⇄ t the states (node, position) alone have a cycle; no instance does."""
+    g = {"nodes": {"s": {}, "t": {}}, "edges": [("s", "t", "e"), ("t", "s", "e")]}
+    at_t = ("t", 0, (0, frozenset()))
+    (back,) = _k_pi_steps(g, REPEAT_0, at_t, False)
+    assert at_t in _k_pi_steps(g, REPEAT_0, back, False)
+    assert {i[0] for i in paths.instances(g, "s", REPEAT_0)} == {("s",), ("s", "t")}
+
+
+# --------------------------------------------------------------------------
+# §8.14 query DAG canonical form
+# --------------------------------------------------------------------------
+
+_JOINS = ("Customer", "Customer placed Sale")
+_KINDS = list(product((False, True), repeat=2))
+"""A customer is (x > 5, has a sale): the leaves here tell no two others apart."""
+_WHERES = {name: frozenset(k for k in _KINDS if keep(k)) for name, keep in {
+    "TRUE": lambda k: True, "FALSE": lambda k: False,
+    "x > 5": lambda k: k[0], "NOT x > 5": lambda k: not k[0]}.items()}  # fmt: skip
+
+
+def _leaf_result(leaf: tuple) -> frozenset:
+    joined = {k for k in _KINDS if k[1] or leaf[0] == _JOINS[0]}
+    return frozenset(joined & _WHERES[leaf[1]])
+
+
+def _contains(a: tuple, b: tuple, same_join: bool) -> bool:
+    """``contains`` of §8.14; *same_join* False is the rule before #282."""
+    if len(a) != 2 or len(b) != 2 or (same_join and a[0] != b[0]):
+        return False
+    return _WHERES[a[1]] <= _WHERES[b[1]]  # BDD implication over one atom
+
+
+def _make(op: str, a: tuple, b: tuple, same_join: bool = True) -> tuple:
+    """``QueryDAG.make`` of §8.14; a node is its own (op, left, right) key."""
+    top = (_JOINS[0], "TRUE")
+    if a == b:
+        return a
+    for x, y in ((a, b), (b, a)):
+        empty = len(x) == 2 and x[1] == "FALSE"
+        if empty:
+            return y if op == "union" else x
+        if x == top:
+            return x if op == "union" else y
+        if _contains(x, y, same_join):
+            return y if op == "union" else x
+    return (op, a, b)
+
+
+def _unsound(same_join: bool) -> list[tuple]:
+    """Compositions, up to two operators deep, whose node returns something else."""
+    known = {(leaf, _leaf_result(leaf)) for leaf in product(_JOINS, _WHERES)}
+    wrong = []
+    for _ in range(2):
+        for (a, ra), (b, rb) in list(product(known, repeat=2)):
+            for op, result in (("union", ra | rb), ("intersect", ra & rb)):
+                node = _make(op, a, b, same_join)
+                known.add((node, result))
+                if _node_result(node) != result:
+                    wrong.append((op, a, b))
+    return wrong
+
+
+def _node_result(node: tuple) -> frozenset:
+    if len(node) == 2:
+        return _leaf_result(node)
+    a, b = _node_result(node[1]), _node_result(node[2])
+    return a | b if node[0] == "union" else a & b
+
+
+def test_claim_canonical_form_is_sound() -> None:
+    assert not _unsound(same_join=True)
+
+
+def test_claim_canonical_form_counterexample() -> None:
+    """Without comparing the joins, UNION(x > 5, joined to a sale) loses rows."""
+    a, b = (_JOINS[0], "x > 5"), (_JOINS[1], "TRUE")
+    assert _make("union", a, b, same_join=False) == b
+    assert (True, False) in _leaf_result(a) - _leaf_result(b)
+    assert _unsound(same_join=False)
+    assert _make("union", a, b) == ("union", a, b)
 
 
 # --------------------------------------------------------------------------
@@ -830,6 +1090,40 @@ def test_claim_neighbourhood_bound() -> None:
     assert total == 56  # §8.16.8
 
 
+def _toy_points() -> list[tuple]:
+    """(Where atoms, GroupBy keys, two hops, AggFn, ordered value, unordered one)."""
+    subsets = [frozenset(c) for r in range(4) for c in combinations(range(3), r)]
+    wheres = [s for s in subsets if 2 not in s]  # m = 2 atoms
+    hops = list(product(range(4), repeat=2))  # L = 2 hops over 2|E_AB| = 4
+    return list(product(wheres, subsets, hops, range(3), range(3), range(4)))
+
+
+def _one_move(p: tuple, q: tuple) -> bool:
+    """*q* is one move of the §8.16.6 table away from *p*, read from the texts."""
+    changed = [i for i, (a, b) in enumerate(zip(p, q)) if a != b]
+    if len(changed) != 1:
+        return False
+    a, b = p[changed[0]], q[changed[0]]
+    return {
+        0: lambda: len(a ^ b) == 1,
+        1: lambda: len(a) == len(b) and len(a ^ b) == 2,
+        2: lambda: sum(x != y for x, y in zip(a, b)) == 1,
+        3: lambda: True,
+        4: lambda: abs(a - b) == 1,
+        5: lambda: True,
+    }[changed[0]]()
+
+
+def test_claim_neighbourhood_bound_on_a_toy_space() -> None:
+    points = _toy_points()
+    starts = [p for p in points if p[2] == (0, 1) and p[3] == p[5] == 0]
+    assert len(starts) == 4 * 8 * 3
+    for p in starts:
+        g = len(p[1])
+        bound = 2 + g * (3 - g) + 2 * 4 + 1 * 3 + 2 * 1 + (4 - 1)
+        assert sum(_one_move(p, q) for q in points) <= bound, p
+
+
 def test_claim_neighbourhood_bound_counterexample() -> None:
     """The old line 'replace one GroupBy key ≤ |V_P|' fails for g ≥ 2."""
     props = tuple(f"k{i}" for i in range(5))
@@ -1128,6 +1422,38 @@ def _by_spelling() -> tuple[list[tuple], set[tuple]]:
     return texts, {logic.truth_table(t, ("p",)) for t in texts}
 
 
+def _by_joins() -> list[int]:
+    """k PathJoins over one edge type: tuples of a node with two neighbours."""
+    g = {
+        "nodes": {"s": {}, "u": {}, "v": {}},
+        "edges": [("s", "u", "e"), ("s", "v", "e")],
+    }
+    leaves = [i[0][-1] for i in paths.instances(g, "s", HOP)]
+    return [len(set(product(leaves, repeat=k))) for k in range(1, FAMILY + 1)]
+
+
+def _by_nesting() -> list[tuple]:
+    """EX φ, EX EX φ, … at the start of chains with φ at the end only."""
+
+    def nested(k: int, n: int) -> bool:
+        holds = {n}
+        for _ in range(k):
+            holds = {i for i in range(n) if i + 1 in holds}
+        return 0 in holds
+
+    return [
+        tuple(nested(k, n) for n in range(FAMILY + 1)) for k in range(1, FAMILY + 1)
+    ]
+
+
+def _by_slots() -> list[tuple]:
+    """x = ? OR x = ? …, and x In (?, ?, …): what k distinct values select."""
+    return [
+        tuple(any(kleene.compare(x, "=", c) for c in range(k)) for x in range(FAMILY))
+        for k in range(1, FAMILY + 1)
+    ]
+
+
 def test_claim_question_hypotheses_are_used() -> None:
     def distinct(family: list) -> bool:
         return len(family) == len(set(family)) == FAMILY
@@ -1138,8 +1464,8 @@ def test_claim_question_hypotheses_are_used() -> None:
     texts, functions = _by_spelling()
     unbounded = {
         "QH1": grows(_by_properties()),
-        "QH2": distinct(_by_hops()),
-        "QH3": distinct(_by_depth()),
+        "QH2": distinct(_by_hops()) and distinct(_by_joins()),
+        "QH3": all(map(distinct, (_by_depth(), _by_nesting(), _by_slots()))),
         "QH4": grows(_by_operators()),
         "QH5": distinct(_by_constant()),
         "QH6": distinct(texts) and len(functions) == 1,

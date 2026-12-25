@@ -205,7 +205,7 @@ print(minimal.to_sql(final="all_sales"))
 The resulting CTE count is minimal *within the canonical form*: no rewrite by
 these rules gives fewer CTEs. It is not a lower bound over every equivalent
 query (§8.14), and the soundness of the canonical form (`CLM-8.14-CANON`) is
-proved in the specification but not independently evidenced. The laws are set
+proved in the specification and checked on a small domain. The laws are set
 laws, and `UNION`, `INTERSECT` and `EXCEPT` emit the SQL set operations, so a
 minimised algebra returns the rows of the original.
 

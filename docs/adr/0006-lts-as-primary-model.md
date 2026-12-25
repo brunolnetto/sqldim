@@ -46,7 +46,11 @@ L_π((n, i)) = {p⁺ | p is TRUE at n under the aliases bound at position i}
             ∪ {p⁻ | p is FALSE at n under the aliases bound at position i}
 ```
 
-CTL formulas of the predicate (§4.1) are interpreted on `K_π` over maximal paths (D31). A path of `K_π` from `(start, 0)` projects to a path instance of `π` in `T`, and every path instance arises this way. The quantifiers `A` and `E` therefore range over path instances of the pattern, as §4.1 states.
+CTL formulas of the predicate (§4.1) are interpreted on `K_π` over maximal paths (D31). A path of `K_π` from `(start, 0)` projects to a path instance of `π` in `T`, and every path instance arises this way.
+
+> **Corrected 2026-12-25 (#282).** This holds as written for patterns without `Repeat`. With one, the states above do not record what SIMPLE and TRAIL forbid to revisit, nor the iterations that `min` and `max` count, so `K_π` has paths that are not instances. §8.1 of the specification adds that memory to the state. The decision is unchanged.
+
+The quantifiers `A` and `E` therefore range over path instances of the pattern, as §4.1 states.
 
 `SignaturePred` constrains the action word of a run of `T` — the sequence of `(label, direction)` — and is evaluated on runs of `T`, not on states of a `K_π`.
 

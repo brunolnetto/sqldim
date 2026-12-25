@@ -37,9 +37,8 @@ What follows from those pages:
   lists each refusal.
 - **Theorems carry their evidence level.** "Holds on the checked domain"
   means an exhaustive check on a bounded domain, not a proof. Several claims
-  of the specification are not independently evidenced, among them the
-  canonical-form theorem behind query DAG minimisation (`CLM-8.14-CANON`)
-  and question completeness (`CLM-8.11-QC`). The PTIME data-complexity
+  of the specification are not independently evidenced, among them question
+  completeness (`CLM-8.11-QC`). The PTIME data-complexity
   result rests on a citation (`CLM-8.13-PTIME`).
 - **The natural-language interface has not been run with a real language
   model.** Its tests script the model. `--demo` selects a separate heuristic
@@ -578,8 +577,8 @@ minimal *within the canonical form*: no composition reachable by these rules
 has fewer nodes. It is **not** a lower bound over every equivalent query: a
 Band 2 composition can have a smaller equivalent that the rules do not find
 (§8.14). The soundness of the rules (two compositions with one DAG node are
-equivalent, `CLM-8.14-CANON`) is proved in the specification but not
-independently evidenced ([claims register](../reference/dgm-claims.md)).
+equivalent, `CLM-8.14-CANON`) is proved in the specification and checked on a
+small domain without JOIN and aggregates ([claims register](../reference/dgm-claims.md)).
 
 **Set semantics.** The elimination laws are set laws, and the algebra is a
 Boolean algebra of sets (§8.13): `UNION`, `INTERSECT` and `EXCEPT` are emitted

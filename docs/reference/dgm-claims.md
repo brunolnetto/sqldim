@@ -41,7 +41,7 @@ not exist, or when a check is not referenced by any claim.
 
 <!-- BEGIN GENERATED: tests/conformance/claims.py -->
 
-30 claims: 22 hold on their checked domain, 0 have a counterexample, 1 only cited, 7 are not independently evidenced.
+30 claims: 24 hold on their checked domain, 0 have a counterexample, 2 only cited, 4 are not independently evidenced.
 
 | Claim | Clause | Evidence | Status | Artifacts |
 |---|---|---|---|---|
@@ -51,16 +51,16 @@ not exist, or when a check is not referenced by any claim.
 | `CLM-4.1-DUAL` | §4.1 FORALL elimination; ADR 0001 Duality and construction | exhaustive check on a bounded domain; values stated by the spec, reproduced by the oracle | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_ctl_dualities`<br>`tests/conformance/test_claims.py::test_claim_dualities_need_nottrue`<br>cases `BDD-F-*` |
 | `CLM-ADR1-VALUES` | ADR 0001 Worked values (Graphs A and B) | values stated by the spec, reproduced by the oracle | holds on the checked domain | cases `CTL-A-*`<br>cases `CTL-B-*` |
 | `CLM-6.3-HOEFF` | §6.3 Strategy 3 — sampling with error bounds | cited proof from the literature; exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_hoeffding_sample_size`<br>`tests/conformance/test_claims.py::test_claim_hoeffding_exact` |
-| `CLM-8.1-KRIPKE` | §8.1 Derived Kripke structure | not independently evidenced | not evidenced | — |
-| `CLM-8.2-PC` | §8.2 Propositional completeness | exhaustive check on a bounded domain; values stated by the spec, reproduced by the oracle; proof in the specification, not checked | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_propositional_completeness`<br>cases `THM-PC-*` |
+| `CLM-8.1-KRIPKE` | §8.1 Derived Kripke structure | exhaustive check on a bounded domain; executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_kripke_paths_are_instances`<br>`tests/conformance/test_claims.py::test_claim_kripke_without_memory_counterexample` |
+| `CLM-8.2-PC` | §8.2 Propositional completeness | exhaustive check on a bounded domain; values stated by the spec, reproduced by the oracle; proof in the specification, not checked | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_propositional_completeness`<br>`tests/conformance/test_claims.py::test_claim_filters_over_nullable_atoms`<br>cases `THM-PC-*` |
 | `CLM-8.3-CUBE` | §8.3 Minterms, maxterms, canonical form | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_cubes_and_bdd_paths` |
 | `CLM-8.4-DIAMOND` | §8.4 PathPred as compact quantification | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_diamond_chain_and_tree` |
 | `CLM-8.5-COLLAPSE` | §8.5 EXISTS/FORALL duality | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_strategy_refinement_order` |
-| `CLM-8.6-SIMPLE-BOUND` | §8.6 Finite traversal space | exhaustive check on a bounded domain; executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_simple_path_bound_one_label`<br>`tests/conformance/test_claims.py::test_claim_simple_path_bound_parallel_edges`<br>`tests/conformance/test_claims.py::test_claim_simple_path_bound_counterexample` |
-| `CLM-8.6-PATTERNS` | §8.6 Finite traversal space | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_pattern_count` |
+| `CLM-8.6-SIMPLE-BOUND` | §8.6 Finite traversal space | exhaustive check on a bounded domain; executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_simple_path_bound_one_label`<br>`tests/conformance/test_claims.py::test_claim_simple_path_bound_parallel_edges`<br>`tests/conformance/test_claims.py::test_claim_simple_path_bound_with_reverse_hops`<br>`tests/conformance/test_claims.py::test_claim_simple_path_bound_counterexample`<br>`tests/conformance/test_claims.py::test_claim_simple_path_bound_reverse_counterexample` |
+| `CLM-8.6-PATTERNS` | §8.6 Finite traversal space | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_pattern_count`<br>`tests/conformance/test_claims.py::test_claim_pattern_count_counterexample` |
 | `CLM-8.7-CONE` | §8.7 Cone intersection theorem; §6.2 Rule 9 | exhaustive check on a bounded domain; values stated by the spec, reproduced by the oracle | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_cone_intersection_identity`<br>`tests/conformance/test_claims.py::test_claim_cone_old_counterexample_now_holds`<br>cases `CONE-*` |
 | `CLM-8.8-ALLEN` | §8.8 Allen exhaustiveness | exhaustive check on a bounded domain; values stated by the spec, reproduced by the oracle; proof in the specification, not checked | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_allen_exhaustive`<br>cases `TO-THM-*` |
-| `CLM-8.9-HIER` | §8.9 Temporal property class hierarchy | not independently evidenced | not evidenced | — |
+| `CLM-8.9-HIER` | §8.9 Temporal property class hierarchy | cited proof from the literature | rests on the citation | — |
 | `CLM-8.10-ENTROPY` | §8.10 SIGNATURE_ENTROPY | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_entropy` |
 | `CLM-8.11-QC` | §8.11 Question completeness theorem | proof in the specification, not checked | not evidenced | — |
 | `CLM-8.11-ENUM` | §8.11 Question completeness, part 1; §12.3 `dgm_what_can_i_answer` enumeration | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_question_enumeration` |
@@ -71,9 +71,9 @@ not exist, or when a check is not referenced by any claim.
 | `CLM-8.13-T1` | §8.13 Theorem 1 (F_D ⊆ Datalog¬,≤) | proof in the specification, not checked | not evidenced | — |
 | `CLM-8.13-TRANSL` | §8.13 Theorem 1, the translation of its proof | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_datalog_translation`<br>`tests/conformance/test_claims.py::test_claim_datalog_translation_after_min_iterations`<br>`tests/conformance/test_claims.py::test_claim_walk_min_one_counterexample` |
 | `CLM-8.13-PTIME` | §8.13 Corollary (data complexity of F_D) and table | cited proof from the literature | rests on the citation | — |
-| `CLM-8.14-CANON` | §8.14 Canonical form theorem (soundness) | proof in the specification, not checked | not evidenced | — |
+| `CLM-8.14-CANON` | §8.14 Canonical form theorem (soundness) | exhaustive check on a bounded domain; proof in the specification, not checked | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_canonical_form_is_sound`<br>`tests/conformance/test_claims.py::test_claim_canonical_form_counterexample` |
 | `CLM-8.15-PARAM` | §8.15 Parameter completeness; finite parametric skeleton | proof in the specification, not checked | not evidenced | — |
-| `CLM-8.16.6-NBHD` | §8.16.6 Neighbourhood size under local moves | exhaustive check on a bounded domain; executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_neighbourhood_bound`<br>`tests/conformance/test_claims.py::test_claim_neighbourhood_bound_counterexample` |
+| `CLM-8.16.6-NBHD` | §8.16.6 Neighbourhood size under local moves | exhaustive check on a bounded domain; executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_neighbourhood_bound`<br>`tests/conformance/test_claims.py::test_claim_neighbourhood_bound_on_a_toy_space`<br>`tests/conformance/test_claims.py::test_claim_neighbourhood_bound_counterexample` |
 | `CLM-ADR7-METRIC` | ADR 0007 d_S | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_shortest_path_metric`<br>`tests/conformance/test_claims.py::test_claim_move_graph` |
 
 ### Statements and checked domains
@@ -92,37 +92,38 @@ not exist, or when a check is not referenced by any claim.
 - **`CLM-6.3-HOEFF`** — For n anchors drawn uniformly without replacement, P(|X̄ − μ| ≥ t) ≤ 2·exp(−2nt²/(hi − lo)²); n* = ⌈log(2k/δ)/(2ε²)⌉ gives error_bound ≤ ε, and k = 1, δ = 0.05, ε = 0.05 gives n* = 738.
   *Domain:* the inequality by Hoeffding [15] (§6 for sampling without replacement); checked exactly (hypergeometric, rational arithmetic) for every population of N ≤ 16 values in {0, 1}, every n ≤ N and t on a grid; n* minimal for k ≤ 5, δ ∈ {0.01, 0.05, 0.1}, ε ∈ {0.01, 0.02, 0.05, 0.1}.
   *Note:* values in a general [lo, hi] rest on the citation; the union bound over k aggregates is elementary and not checked.
-- **`CLM-8.1-KRIPKE`** — Paths of K_π from (start, 0) correspond one to one to path instances of π.
-  *Note:* no product automaton is built by the oracle.
-- **`CLM-8.2-PC`** — Every Boolean function of a finite atom set A is expressed by a filter tree over A with AND, OR, NOT; a condition that is not a function of the atoms (x > 3 over {x > 5}) is not.
-  *Domain:* all 2^(2^m) functions for m ≤ 3 atoms, by the proof's minterm construction; the scope counterexample at x = 4 and x = 0.
+- **`CLM-8.1-KRIPKE`** — Paths of K_π from (start, 0, ∅) to an accepting state correspond one to one to path instances of π, where a state holds the node, the position in the pattern and the memory of the current Repeat.
+  *Domain:* K_π built from the text of §8.1, its paths compared as a multiset with the oracle's instances: 18 patterns — one hop in either direction, two hops, Repeat(e, 0|1|2, UNBOUNDED, SIMPLE|TRAIL), Repeat(e, 0|2, 3, SIMPLE|TRAIL|WALK), a Repeat after a hop, before a hop and after another Repeat — on every one-label graph on 3 nodes without self-loops and on 2 with them, every start.
+- **`CLM-8.2-PC`** — Every Boolean function of a finite atom set A is expressed by a filter tree over A with AND, OR, NOT; a condition that is not a function of the atoms (x > 3 over {x > 5}) is not. Over nullable atoms the filters are the monotone functions of p⁺ and p⁻ other than constant TRUE.
+  *Domain:* all 2^(2^m) functions for m ≤ 3 atoms, by the proof's minterm construction; the scope counterexample at x = 4 and x = 0; every filter over 1 and 2 nullable atoms, by closure under Kleene AND, OR and NOT.
+  *Note:* the scope note said that the theorem holds over p⁺ and p⁻. It does not: when every atom is UNKNOWN no filter tree is TRUE, so "p is not TRUE" has none (#282).
 - **`CLM-8.3-CUBE`** — A cube with j literals over |V| = m variables covers 2^(m−j) minterms; a BDD's paths to TRUE are pairwise disjoint cubes whose union is the formula's minterm set.
   *Domain:* every cube over 3 variables; every function of 3 variables, with a reduced decision diagram built in the check (not sqldim's BDD).
 - **`CLM-8.4-DIAMOND`** — The diamond chain D_n has |N| = 3n + 1, |E| = 4n and 2^n simple paths from s to v_n; in a tree there is one path between two nodes, so no gain.
   *Domain:* D_n for n ≤ 6 (path instances by the oracle); a binary tree of depth 3.
 - **`CLM-8.5-COLLAPSE`** — SHORTEST and MIN_WEIGHT select at most one instance, so EXISTS and FORALL collapse to a single term.
   *Domain:* as CLM-3.3-ORDER.
-- **`CLM-8.6-SIMPLE-BOUND`** — The number of simple path instances in G_I is at most Σ_k |N_I|!/(|N_I|−k)! · m^k, where m ≥ 1 is the maximum number of parallel edges between an ordered pair of nodes (1 without edges).
-  *Domain:* k read as the number of nodes, 1 ≤ k ≤ |N_I|; every one-label graph on ≤ 4 nodes (m = 1); every graph on ≤ 3 nodes with up to 2 parallel edges of distinct labels per ordered pair, and on 2 nodes with up to 3.
+- **`CLM-8.6-SIMPLE-BOUND`** — The number of simple path instances in G_I is at most Σ_k |N_I|!/(|N_I|−k)! · m^k, where m ≥ 1 is the maximum number of edges between two distinct nodes in both directions (1 without edges); in one direction if no hop is reversed.
+  *Domain:* k read as the number of nodes, 1 ≤ k ≤ |N_I|; every one-label graph on ≤ 4 nodes (m = 1); every graph on ≤ 3 nodes with up to 2 parallel edges of distinct labels per ordered pair, and on 2 nodes with up to 3 (m ≤ 6 with reverse hops).
   *Note:* simple path instances are counted by §3.3 key, so parallel edges are distinct instances.
-- **`CLM-8.6-PATTERNS`** — There are at most Σ_{j=0}^{k} (2·|E_S|)^j path patterns of at most k hops.
-  *Domain:* |E_S| ≤ 3, k ≤ 4: the enumeration meets the bound with equality.
+- **`CLM-8.6-PATTERNS`** — There are Σ_{j=0}^{k} F(2j+1)·(2·|E_S|)^j ≤ Σ_{j=0}^{k} (6·|E_S|)^j path patterns of at most k hops, F the Fibonacci numbers.
+  *Domain:* |E_S| ≤ 3, k ≤ 4: every pattern generated from the grammar of §3.2, equal in number to the first sum.
 - **`CLM-8.7-CONE`** — G_A* ∩ G_*B = G_AB, for node and edge sets; Rule 9 is therefore exact.
   *Domain:* every directed graph on ≤ 3 nodes, self-loops included, every (A, B).
   *Note:* false under the simple-path reading of §3.4.2 before #139 (A→X, X→B, B→n, n→X); the spec now defines the cones by reachability.
 - **`CLM-8.8-ALLEN`** — For two intervals of the domain (s < e, NULL bounds as ±∞) exactly one of the 13 relations holds, and the three-comparison tree of the proof picks it; a degenerate interval satisfies none.
   *Domain:* every pair of intervals with bounds in {0, …, 5, NULL}.
-- **`CLM-8.9-HIER`** — SAFETY, LIVENESS ∈ Π₁/Σ₁; RESPONSE ∈ Π₂; PERSISTENCE ∈ Σ₂; RECURRENCE ∈ GF.
-  *Note:* no proof and no citation in the spec (the classes are those of Manna and Pnueli's safety-progress hierarchy, which is not cited).
+- **`CLM-8.9-HIER`** — On one infinite trace SAFETY is Π₁ (safety), LIVENESS Σ₁ (guarantee), RESPONSE and RECURRENCE without a window Π₂ (recurrence), PERSISTENCE Σ₂ (persistence); RECURRENCE with a fixed window is Π₁.
+  *Note:* Manna and Pnueli [31]; the correspondence of the classes with Σ and Π is Theorem 6 of Sickert and Esparza [32]. That a fixed window makes RECURRENCE a safety property is argued in the text, not cited. Until #282 the text named RECURRENCE's class GF, which is a form of formula.
 - **`CLM-8.10-ENTROPY`** — H = 0 iff one signature type occurs; H = log₂ k for k equally frequent types, the maximum over k types.
   *Domain:* every count vector of ≤ 4 types with counts ≤ 4.
 - **`CLM-8.11-QC`** — Under QH1–QH6 Q_valid(A, B) is finite and enumerable from the schema, membership is decidable, and every concrete query over G_AB is q(π).
-  *Note:* the theorem as a whole is not checked: CLM-8.11-ENUM checks that the §12.3 construction lists Q_valid on a bounded domain; membership (part 2) and coverage (part 3) have no independent check.
-- **`CLM-8.11-ENUM`** — The construction (a)–(e) of §12.3, with its Σ rules, lists each skeleton of Q_valid(𝒜) exactly once and in non-decreasing grade.
+  *Note:* until #282 the hypotheses did not bound the nesting of PathPreds, the joins, the slots per atom or the length of lists, and the theorem was false. The theorem as a whole is not checked: CLM-8.11-ENUM checks that the §12.3 construction lists Q_valid on a bounded domain; membership (part 2) and coverage (part 3) have no independent check.
+- **`CLM-8.11-ENUM`** — The construction (a)–(e) of §12.3, with its Σ rules, lists each skeleton of the part of Q_valid(𝒜) it describes exactly once and in non-decreasing grade.
   *Domain:* an enumeration written from §8.11, §12.3, §4.1, §4.2 and §5.2.3 in `tests/conformance/qvalid.py` (no `sqldim`), compared as a set and a count with the lattice's generator: every skeleton of grade ≤ 2 over two anchors and one edge type with h = 1 (one Join), for six schemas — no properties; a numeric dimension attribute; a String property on a BRONZE dimension and a Boolean; an ADDITIVE measure; a NON_ADDITIVE measure; a Degenerate attribute — 5,920 skeletons, none missing, none extra, none twice.
-  *Note:* evidence that sqldim's enumeration meets the definition on this domain. Grade ≤ 2 keeps every filter to two atoms, where the reduced BDD size does not depend on the variable order that §8.14 leaves to the atoms' encoding. Outside the domain: properties of a FactlessFact, constellations (DA1–DA3), time-ordered bridges and Joins of more than one hop.
+  *Note:* evidence that sqldim's enumeration meets the definition on this domain. Grade ≤ 2 keeps every filter to two atoms, where the reduced BDD size does not depend on the variable order that §8.14 leaves to the atoms' encoding. Outside the domain: properties of a FactlessFact, constellations (DA1–DA3), time-ordered bridges and Joins of more than one hop. Both sides take the six comparison operators as six atoms, so x ≠ ? and NOT(x = ?) are two skeletons, where §6.1 makes them one (#283).
 - **`CLM-8.11-QH`** — Without any one of QH1–QH6 the set of questions has an infinite family of distinct members, so part 1 fails.
-  *Domain:* the first members of one family per hypothesis — QH1: 0 … 3 Boolean properties; QH2: paths of 1 … 6 hops, told apart by chains; QH3: sums of 1 … 6 terms, told apart by x = 1; QH4: 1 … 6 aggregate functions; QH5: x > c for six constants, told apart by the values of x; QH6: six spellings p, NOT NOT p, … of one Boolean function.
+  *Domain:* the first members of one family per hypothesis — QH1: 0 … 3 Boolean properties; QH2: paths of 1 … 6 hops, told apart by chains, and Joins of 1 … 6 paths, by their number of tuples; QH3: sums of 1 … 6 terms, told apart by x = 1, EX nested 1 … 6 times, told apart by chains, and x = c₁ OR … with 1 … 6 constants; QH4: 1 … 6 aggregate functions; QH5: x > c for six constants, told apart by the values of x; QH6: six spellings p, NOT NOT p, … of one Boolean function.
   *Note:* the check shows that the members compared are distinct (QH1 and QH4: that their number grows). That each family continues for every n is evident from its definition and is not checked.
 - **`CLM-8.13-WALK`** — For a one-hop body under Repeat(·, 0, UNBOUNDED), SIMPLE, TRAIL and walk semantics (the Datalog rules of Theorem 1, as a least fixpoint) agree on EF φ, EX φ and E(φ U ψ); with min = 1 SIMPLE and walks differ.
   *Domain:* every one-label graph on 3 nodes (self-loops included for EF and EX, excluded for E(φ U ψ)), every two-valued labelling of φ, ψ, start node fixed by symmetry; min = 1 by the witness s ⇄ t.
@@ -138,10 +139,12 @@ not exist, or when a check is not referenced by any claim.
 - **`CLM-8.13-PTIME`** — F_D has polynomial data complexity; simple regular paths are NP-complete; counting simple paths is #P-complete; Immerman–Vardi does not make Q_algebra capture PTIME.
   *Note:* Abiteboul, Hull, Vianu [20]; Mendelzon and Wood [19]; Valiant [18]; Immerman [16], Vardi [17].
 - **`CLM-8.14-CANON`** — Two composed queries that reduce to the same query DAG node are equivalent.
-- **`CLM-8.15-PARAM`** — Π_valid(q) is constructively characterisable; its discrete part is finite.
-  *Note:* proof sketch only.
+  *Domain:* the `make` and `contains` of §8.14 written again in the check: every UNION and INTERSECT up to two operators deep over 8 Band 1 leaves (a dimension alone or joined to a fact, with 4 filters over one atom), on the instance with one entity of each kind.
+  *Note:* JOIN nodes, Bands 2 and 3 and filters over several atoms are outside the domain and rest on the proof.
+- **`CLM-8.15-PARAM`** — An algorithm reads q and Σ|_AB and gives the slots of q, their domains and a decidable predicate for Π_valid(q); its projection on the slots of finite domain is finite.
+  *Note:* the terms are defined since #282; no check evaluates them.
 - **`CLM-8.16.6-NBHD`** — The neighbourhood has at most m + g·(|V_P| − g) + 2L·|E_AB| + a·|AggFn| + 2|P_ord| + Σ(|D_p| − 1) elements, one line per move kind, where g is the number of GroupBy keys of q.
-  *Domain:* the GroupBy line exactly, for every key set of every size g over |V_P| ≤ 6 properties; the other lines summed on a toy skeleton space; the §8.16.8 arithmetic (56).
+  *Domain:* the GroupBy line exactly, for every key set of every size g over |V_P| ≤ 6 properties; all six lines together by comparing pairs of points of a toy space of 18,432 (2 atoms, 3 properties, 2 hops, 1 aggregate, an ordered and an unordered parameter), from 96 of them; the §8.16.8 arithmetic (56).
 - **`CLM-ADR7-METRIC`** — d_S, the unit-weight shortest-path distance in the undirected move graph M, is a metric on each connected component of M; BFS to depth k visits at most Σ_{j≤k} N^j skeletons; the ADR's example has d_S = 3.
   *Domain:* every undirected graph on ≤ 5 nodes; a toy move graph of 3 atoms × 3 keys × 2 hops × 3 AggFns.
   *Note:* the example reads 'order count' as COUNT over the same argument; a change of measure argument is not one of the four moves.
@@ -152,9 +155,12 @@ None open.
 
 ### Corrected after a counterexample
 
-- **`CLM-8.6-SIMPLE-BOUND`** (§8.6 Finite traversal space): the bound was Σ_k |N_I|!/(|N_I|−k)!, which counts node sequences: nodes a, b and edges (a,b,x), (a,b,y), (a,b,z) give 5 simple path instances (2 of length 0, 3 of length 1) against 4; the corrected bound is 24.
+- **`CLM-8.1-KRIPKE`** (§8.1 Derived Kripke structure): the states were (node, position). On s ⇄ t with Repeat(e, 0, UNBOUNDED) that K_π has a cycle, and the only SIMPLE instances from s are (s) and (s, t) (#282).
+- **`CLM-8.6-SIMPLE-BOUND`** (§8.6 Finite traversal space): the bound was Σ_k |N_I|!/(|N_I|−k)!, which counts node sequences: nodes a, b and edges (a,b,x), (a,b,y), (a,b,z) give 5 simple path instances (2 of length 0, 3 of length 1) against 4; the corrected bound is 24. Then m counted an ordered pair only: edges (a,b) and (b,a) with reverse hops give 6 instances against 4 for m = 1; the bound for m = 2 is 12 (#282).
+- **`CLM-8.6-PATTERNS`** (§8.6 Finite traversal space): the bound Σ_j (2·|E_S|)^j counts hop sequences and not how Repeats group them: one edge type and one hop give 5 patterns against 3 (#282).
 - **`CLM-8.13-WALK`** (§8.13 Theorem 1 (key step) and Theorem 2): the proof used the agreement for every min, which s ⇄ t with φ at s only refutes under SIMPLE; the spec now starts the recursion after the first min iterations (#282).
 - **`CLM-8.13-TRANSL`** (§8.13 Theorem 1, the translation of its proof): the recursion was the same for every min and the domain named Repeat(e, 1, UNBOUNDED, SIMPLE) without testing it; there it differed from the reference in 157 of 812 cases (#282).
+- **`CLM-8.14-CANON`** (§8.14 Canonical form theorem (soundness)): `contains` compared the filters of two leaves and not their joins: UNION(customers with x > 5, customers joined to a sale) reduced to the second and lost a customer with no sale. sqldim compares the joins (#282).
 - **`CLM-8.16.6-NBHD`** (§8.16.6 Neighbourhood size under local moves): the line read 'replace one GroupBy key ≤ |V_P|', which fails when q groups by g ≥ 2 keys: replacing one of them gives g·(|V_P| − g) neighbours, 6 > 5 for g = 2, |V_P| = 5. Polynomiality is unaffected.
 
 <!-- END GENERATED -->
