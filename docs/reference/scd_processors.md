@@ -67,6 +67,8 @@ with DuckDBSink(con) as sink:
 
 **Logic:** Materialises a slim fingerprint (NK + checksum) from the sink, joins against incoming data, closes expired versions, and inserts new versions.
 
+The `checksum` column is equal for NULL and for an empty text. The processor also reads which tracked columns are NULL, so a change from one to the other makes a new version. If both mean "no value" in your source, use one of them before the load.
+
 ### LazyType1Processor (Type 1)
 
 Overwrite in place — no history retained.

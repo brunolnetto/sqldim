@@ -68,6 +68,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
+- The lazy SCD processors store a change from NULL to an empty text or back, and
+  one that only moves a `|` from a column to the next. The `checksum` is equal in
+  both cases, so they reported the row as unchanged. The formula of the `checksum`
+  column stays, and equal loads make no versions. The first load makes a version of
+  each key whose change was missed (#279).
+- `LazyType4Processor` and `LazyType5Processor` load a row with a NULL in a column
+  of the mini-dimension. They left it out of the dimension without an error, and
+  each load added the profile to the mini-dimension again. `upsert` of the DuckDB
+  and MotherDuck sinks treats a NULL as equal to another NULL (#279).
 - Type 3 with several pairs of columns rotates only the pairs that changed. A
   change in one pair replaced the previous values of all the others, in
   `rotate_attributes` of every sink and in `SCDHandler`. Previous values that were

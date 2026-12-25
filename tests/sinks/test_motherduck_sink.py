@@ -279,6 +279,19 @@ def test_upsert_skips_existing_combinations(tmp_path):
         assert count == 2  # output_view has both (existing + new)
 
 
+def test_upsert_knows_a_combination_with_a_null(tmp_path):
+    with MotherDuckSink(db=_make_db(tmp_path)) as sink:
+        _create_mini_dim_table(sink, "dim_profile")
+        con, tbl = sink._con, f"{sink._alias}.{sink._schema}.dim_profile"
+        con.execute(f"INSERT INTO {tbl} VALUES (3, NULL, 'Gold'), (4, NULL, 'Gold')")
+        con.execute("CREATE VIEW src AS SELECT NULL::VARCHAR AS region, 'Gold' AS tier")
+        assert (
+            sink.upsert(con, "src", "dim_profile", ["region", "tier"], "id", "k") == 1
+        )
+        assert con.execute("SELECT id FROM k").fetchall() == [(3,)]
+        assert con.execute(f"SELECT count(*) FROM {tbl}").fetchall() == [(2,)]
+
+
 # ── __exit__ DETACH exception silenced ───────────────────────────────────────
 
 

@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import (
+    row_checksum,
+    shape_of,
+)
 from sqldim.sinks._connection import connection_for
 from sqldim.sinks._updates import (
     equal_rows_once,
@@ -101,7 +105,9 @@ class LazyType4Processor:
     def _attach_profile_sk(self) -> None:
         """Step 2 — join incoming rows with resolved profile SKs."""
         mini_cols = ", ".join(self.mini_dim_columns)
-        join_on = " AND ".join(f"i.{c} = m.{c}" for c in self.mini_dim_columns)
+        join_on = " AND ".join(
+            f"i.{c} IS NOT DISTINCT FROM m.{c}" for c in self.mini_dim_columns
+        )
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming_with_profile_sk AS
             SELECT i.* EXCLUDE ({mini_cols}),
@@ -113,19 +119,17 @@ class LazyType4Processor:
     def _run_scd2_base(self, now: str) -> tuple[int, int, int]:
         """Step 3 — SCD2 on the base dim; returns ``(inserted, versioned, unchanged)``."""
         track_cols = sorted(self.base_columns + [self.mini_dim_fk_col])
-        cols_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in track_cols
-        )
+        checksum, shape = row_checksum(track_cols), shape_of(track_cols)
         nk = self.natural_key
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming_checksummed AS
-            SELECT *, md5({cols_hash}) AS _checksum
+            SELECT *, {checksum} || {shape} AS _checksum
             FROM incoming_with_profile_sk
         """)
         current_sql = self.sink.current_state_sql(self.base_dim_table)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_checksums AS
-            SELECT {nk}, checksum AS _checksum
+            SELECT {nk}, checksum || {shape} AS _checksum
             FROM {_as_subquery(current_sql)}
             WHERE is_current = TRUE
         """)
@@ -148,7 +152,7 @@ class LazyType4Processor:
                    '{now}'::varchar AS valid_from,
                    NULL             AS valid_to,
                    TRUE             AS is_current,
-                   _checksum        AS checksum
+                   {checksum} AS checksum
             FROM classified WHERE _scd_class = 'new'
         """)
         inserted = self.sink.write(
@@ -165,7 +169,7 @@ class LazyType4Processor:
                    '{now}'::varchar AS valid_from,
                    NULL             AS valid_to,
                    TRUE             AS is_current,
-                   _checksum        AS checksum
+                   {checksum} AS checksum
             FROM classified WHERE _scd_class = 'changed'
         """)
         versioned = self.sink.write(
