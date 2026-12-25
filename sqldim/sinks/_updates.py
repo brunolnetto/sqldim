@@ -80,6 +80,46 @@ def milestones_per_key(
     return f"(SELECT {values} FROM {view} GROUP BY {key})"
 
 
+def column_types(
+    con: duckdb.DuckDBPyConnection, relation: str, columns: Sequence[str]
+) -> dict[str, str]:
+    """The type of each of *columns* in *relation*."""
+    described = con.execute(
+        f"DESCRIBE SELECT {', '.join(columns)} FROM {relation}"
+    ).fetchall()
+    return {c: str(d[1]) for c, d in zip(columns, described)}
+
+
+def rotated_columns(
+    con: duckdb.DuckDBPyConnection,
+    stored: str,
+    pairs: Sequence[tuple[str, str]],
+    *,
+    old: str,
+    new: str,
+) -> dict[str, str]:
+    """The new value of each column of *pairs*, in SQL over a stored and a new row.
+
+    *old* and *new* are the names of the two rows, and *stored* the relation of the
+    first one.  A pair rotates only when its own value changed: the other pairs of
+    the row keep their previous values.
+    """
+    types = column_types(con, stored, [c for pair in pairs for c in pair])
+
+    def as_type_of(column: str, value: str) -> str:
+        return f"CAST({value} AS {types[column]})" if column in types else value
+
+    columns = {}
+    for curr, prev in pairs:
+        value = as_type_of(curr, f"{new}.{curr}")
+        columns[prev] = (
+            f"CASE WHEN {value} IS DISTINCT FROM {old}.{curr} "
+            f"THEN {as_type_of(prev, f'{old}.{curr}')} ELSE {old}.{prev} END"
+        )
+        columns[curr] = value
+    return columns
+
+
 def _known(keys: Sequence[str]) -> str:
     return " AND ".join(f"{k} IS NOT NULL" for k in keys)
 

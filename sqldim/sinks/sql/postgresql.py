@@ -15,7 +15,11 @@ from typing import TYPE_CHECKING
 import duckdb
 
 from sqldim.sinks._connection import OwnsConnection, make_connection
-from sqldim.sinks._updates import attributes_per_key, milestones_per_key
+from sqldim.sinks._updates import (
+    attributes_per_key,
+    milestones_per_key,
+    rotated_columns,
+)
 from sqldim.sinks._write_id import (
     CommitRecordMismatch,
     SinkNotAttached,
@@ -250,12 +254,11 @@ class PostgreSQLSink(OwnsConnection):
         rows = attributes_per_key(
             con, table_name, nk_col, rotations_view, [c for c, _ in column_pairs]
         )
-        set_clause = ",\n               ".join(
-            f"{prev} = t.{curr},\n               {curr} = r.{curr}"
-            for curr, prev in column_pairs
-        )
+        tbl = f"{self._alias}.{self._schema}.{table_name}"
+        columns = rotated_columns(con, tbl, column_pairs, old="t", new="r")
+        set_clause = ", ".join(f"{c} = {value}" for c, value in columns.items())
         con.execute(f"""
-            UPDATE {self._alias}.{self._schema}.{table_name} t
+            UPDATE {tbl} t
                SET {set_clause}
               FROM {rows} r
              WHERE t.{nk_col} = r.{nk_col}

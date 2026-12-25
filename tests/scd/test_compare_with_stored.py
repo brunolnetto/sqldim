@@ -1,4 +1,4 @@
-"""Types 1 and 3 compare a batch with the values stored now.
+"""Types 1, 3 and 6 compare a batch with the values stored now.
 
 They overwrite the row in place, so its ``checksum`` column stays the one of the
 values that were inserted first.
@@ -17,6 +17,9 @@ from sqldim.core.kimball.dimensions.scd.processors.lazy.type1._lazy_type1 import
 )
 from sqldim.core.kimball.dimensions.scd.processors.lazy.type3._lazy_type3 import (
     LazyType3Processor,
+)
+from sqldim.core.kimball.dimensions.scd.processors.lazy.type6._lazy_type6 import (
+    LazyType6Processor,
 )
 from sqldim.sinks import DuckDBSink, ParquetSink
 
@@ -134,3 +137,78 @@ def test_a_stream_follows_the_value_back(opened: Any, kind: str) -> None:
     done = dim.processor.process_stream(Micro(*batches), "dim")
     assert (done.versioned, done.unchanged, done.batches_failed) == (2, 1, 0)
     assert dim.stored() == (("Oslo",) if kind == "type1" else ("Oslo", "Rome"))
+
+
+def test_type_3_rotates_only_the_pair_that_changed(tmp_path: Any) -> None:
+    with DuckDBSink(str(tmp_path / "s.duckdb")) as sink:
+        con, dim = sink.connection, f"{sink._alias}.{sink._schema}.dim"
+        con.execute(
+            f"CREATE TABLE {dim} (id VARCHAR, city VARCHAR, area VARCHAR, "
+            f"old_city VARCHAR, old_area VARCHAR, {SCD})"
+        )
+        pairs = [("city", "old_city"), ("area", "old_area")]
+        processor = LazyType3Processor("id", pairs, sink)
+        for city, area, old_city, old_area in (
+            ("Rome", "A1", None, None),
+            ("Rome", "A2", None, "A1"),
+            ("Oslo", "A2", "Rome", "A1"),
+        ):
+            con.execute(
+                "CREATE OR REPLACE TABLE batch AS "
+                f"SELECT 'a' AS id, '{city}' AS city, '{area}' AS area"
+            )
+            processor.process("batch", "dim")
+            found = con.execute(f"SELECT city, area, old_city, old_area FROM {dim}")
+            assert found.fetchall() == [(city, area, old_city, old_area)]
+
+
+@pytest.mark.parametrize("previous", ["INTEGER", "VARCHAR"])
+def test_type_3_rotates_numbers_in_parquet(tmp_path: Any, previous: str) -> None:
+    """Older loads left a previous value of type text in some files.
+
+    DuckDB takes the types of the first file, and the names of the files are random.
+    """
+    for n in range(8):
+        sink, con = ParquetSink(str(tmp_path / str(n))), duckdb.connect()
+        con.execute(
+            f"CREATE TABLE seed AS SELECT 'a' AS id, 5 AS qty, NULL::{previous} AS old, "
+            "NULL::VARCHAR AS valid_from, NULL::VARCHAR AS valid_to, "
+            "TRUE AS is_current, 'x' AS checksum"
+        )
+        sink.write(con, "seed", "dim")
+        processor = LazyType3Processor("id", [("qty", "old")], sink, con=con)
+        for rows in ("('a', 5), ('b', 1)", "('a', 6), ('b', 1)"):
+            con.execute(
+                f"CREATE OR REPLACE TABLE batch AS FROM (VALUES {rows}) v(id, qty)"
+            )
+            processor.process("batch", "dim")
+        state = sink.current_state_sql("dim")
+        found = con.execute(f"SELECT id, qty, old::INTEGER FROM {state} ORDER BY id")
+        assert found.fetchall() == [("a", 6, 5), ("b", 1, None)]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_type_6_makes_no_version_for_an_equal_load(tmp_path: Any, stream: bool) -> None:
+    """An integer in a column of decimals, in both kinds of columns."""
+    with DuckDBSink(str(tmp_path / "s.duckdb")) as sink:
+        con, dim = sink.connection, f"{sink._alias}.{sink._schema}.dim"
+        con.execute(
+            f"CREATE TABLE {dim} (id VARCHAR, tax DECIMAL(10, 2), "
+            f"price DECIMAL(10, 2), {SCD})"
+        )
+        processor = LazyType6Processor("id", ["tax"], ["price"], sink)
+        counts = []
+        for tax, price in ((1, 5), (1, 5), (2, 5), (2, 6), (2, 6)):
+            con.execute(
+                f"CREATE OR REPLACE TABLE batch AS SELECT 'a' AS id, {tax} AS tax, "
+                f"{price} AS price"
+            )
+            done: Any = (
+                processor.process_stream(Micro("batch"), "dim")
+                if stream
+                else processor.process("batch", "dim")
+            )
+            counts.append((done.inserted, done.versioned, done.unchanged))
+        versions = con.execute(f"SELECT tax, price FROM {dim} ORDER BY price")
+        assert versions.fetchall() == [(2, 5), (2, 6)]
+    assert counts == [(1, 0, 0), (0, 0, 1), (0, 1, 0), (0, 1, 0), (0, 0, 1)]

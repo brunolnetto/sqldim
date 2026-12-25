@@ -20,7 +20,7 @@ Sinks are the write boundary between sqldim's DuckDB execution engine and your s
 | Method | Purpose |
 |--------|---------|
 | `update_attributes(con, table_name, nk_col, updates_view, update_cols)` | Overwrite columns in place — SCD Type 1 |
-| `rotate_attributes(con, table_name, nk_col, rotations_view, column_pairs)` | Shift current→previous columns — SCD Type 3 |
+| `rotate_attributes(con, table_name, nk_col, rotations_view, column_pairs)` | Shift current→previous columns — SCD Type 3. A pair that did not change is left as it is |
 | `update_milestones(con, table_name, match_col, updates_view, milestone_cols)` | Fill NULL milestone columns — accumulating snapshots. A milestone that is set is kept, in every sink |
 
 **A key that a batch brings twice.** In `update_attributes`, `rotate_attributes` and `update_milestones`, equal rows count as one. Different values for one key raise `SinkUnsupported`, in every sink, before anything is written. For milestones, NULL is not a value: one row may bring the approval of an order and another its shipping. To keep only the latest row of each key, select it in the source, or pass `deduplicate_by` to `process_stream()`. The lazy SCD processors and `LazyAccumulatingLoader` apply the same rule to the rows that they insert.

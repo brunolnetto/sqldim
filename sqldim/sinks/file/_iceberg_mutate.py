@@ -10,7 +10,7 @@ raises, and what the other writer committed stays.  The methods are mixed into
 
 from __future__ import annotations
 
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -19,7 +19,11 @@ import duckdb
 
 from sqldim.exceptions import SchemaError
 from sqldim.sinks._errors import SinkUnsupported
-from sqldim.sinks._updates import attributes_per_key, milestones_per_key
+from sqldim.sinks._updates import (
+    attributes_per_key,
+    milestones_per_key,
+    rotated_columns,
+)
 
 #: The rows of the update that a stored row matches carry this column.
 _HIT = "sqldim_hit"
@@ -85,14 +89,15 @@ class _IcebergMutateMixin:
         table_name: str,
         keys: str | Sequence[str],
         incoming: str,
-        columns: dict[str, str],
+        columns: Callable[[str], dict[str, str]],
         *,
         current_only: bool,
     ) -> int:
         """Rewrite the stored rows ``t`` that match a row ``u`` of *incoming*.
 
-        *columns* gives the new value of each changed column, in SQL over ``t``
-        and ``u``.  Every other row is kept as it was.  Returns the rows
+        *columns* takes the relation of the stored rows and gives the new value of
+        each changed column, in SQL over ``t`` and ``u``.  Every other row is kept
+        as it was.  Returns the rows
         changed; without any, nothing is committed.
         """
         _require_pyarrow()
@@ -111,7 +116,7 @@ class _IcebergMutateMixin:
                 return 0
             exprs = ", ".join(
                 f"CASE WHEN u.{_HIT} THEN {new} ELSE t.{c} END AS {c}"
-                for c, new in columns.items()
+                for c, new in columns(old).items()
             )
             rows = shaped(
                 con, iceberg_table, f"SELECT t.* REPLACE ({exprs}) FROM {joined}"
@@ -143,7 +148,7 @@ class _IcebergMutateMixin:
             table_name,
             nk_col,
             f"(SELECT {keys} FROM {nk_view})",
-            {"is_current": "FALSE", "valid_to": literal},
+            lambda _: {"is_current": "FALSE", "valid_to": literal},
             current_only=True,
         )
 
@@ -161,7 +166,7 @@ class _IcebergMutateMixin:
             table_name,
             nk_col,
             attributes_per_key(con, table_name, nk_col, updates_view, update_cols),
-            {c: f"u.{c}" for c in update_cols},
+            lambda _: {c: f"u.{c}" for c in update_cols},
             current_only=True,
         )
 
@@ -174,15 +179,13 @@ class _IcebergMutateMixin:
         column_pairs: list[tuple[str, str]],
     ) -> int:
         """Rotate SCD3 current → previous columns on the current rows matched."""
-        columns = {prev: f"t.{curr}" for curr, prev in column_pairs}
-        columns |= {curr: f"u.{curr}" for curr, _ in column_pairs}
         currents = [curr for curr, _ in column_pairs]
         return self._change(
             con,
             table_name,
             nk_col,
             attributes_per_key(con, table_name, nk_col, rotations_view, currents),
-            columns,
+            lambda old: rotated_columns(con, old, column_pairs, old="t", new="u"),
             current_only=True,
         )
 
@@ -202,6 +205,6 @@ class _IcebergMutateMixin:
             milestones_per_key(
                 con, table_name, match_col, updates_view, milestone_cols
             ),
-            {c: f"COALESCE(t.{c}, u.{c})" for c in milestone_cols},
+            lambda _: {c: f"COALESCE(t.{c}, u.{c})" for c in milestone_cols},
             current_only=False,
         )

@@ -125,15 +125,16 @@ class SCDHandler(Generic[T]):
 
         For every field marked ``scd=3``, the existing *current* column value is
         moved to the paired *previous* column and the new value is written in its
-        place.  Bumps *result.versioned*.
+        place.  A field that did not change keeps its previous value.  Bumps *result.versioned*.
         """
         for col_name in self.model.model_fields:  # type: ignore[attr-defined]
             meta = self._get_dim_meta(col_name)
             if meta.get("scd") == 3:
                 prev_col = meta.get("previous_column")
-                if isinstance(prev_col, str):
-                    setattr(existing, prev_col, getattr(existing, col_name))
-                    setattr(existing, col_name, record.get(col_name))  # type: ignore[arg-type]
+                old, new = getattr(existing, col_name), record.get(col_name)
+                if isinstance(prev_col, str) and new != old:
+                    setattr(existing, prev_col, old)
+                    setattr(existing, col_name, new)
         existing.checksum = checksum  # type: ignore[attr-defined]
         self.session.add(existing)
         result.versioned += 1

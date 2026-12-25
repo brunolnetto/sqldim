@@ -8,9 +8,10 @@ Delegates all storage to a :class:`SinkAdapter`.
 from __future__ import annotations
 
 from sqldim.sinks._connection import connection_for
-from sqldim.sinks._updates import one_row_per_key
+from sqldim.sinks._updates import column_types, one_row_per_key
 
 from sqldim.core.kimball.dimensions.scd.handler import SCDResult
+from sqldim.core.kimball.dimensions.scd.processors.lazy._stored import checksum_of
 
 
 def _as_subquery(sql: str) -> str:
@@ -49,6 +50,7 @@ class LazyType6Processor:
         self.sink = sink
         self.batch_size = batch_size
         self._con = connection_for(sink, con)
+        self._stored: dict[str, str] = {}
 
     def process(self, source, table_name: str) -> SCDResult:
         """Detect type1/type2 changes and apply correct versioning strategy.
@@ -61,8 +63,8 @@ class LazyType6Processor:
 
         now = datetime.now(timezone.utc).isoformat()
 
-        self._register_source(source)
         self._register_current_state(table_name)
+        self._register_source(source)
         self._classify()
         one_row_per_key(self._con, table_name, [self.natural_key])
 
@@ -86,35 +88,35 @@ class LazyType6Processor:
         from sqldim.sources import coerce_source
 
         _sql = coerce_source(source).as_sql(self._con)
-        t1_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.type1_columns
-        )
-        t2_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.type2_columns
-        )
+        t1_hash = checksum_of(self.type1_columns, self._stored)
+        t2_hash = checksum_of(self.type2_columns, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
             SELECT *,
-                   md5({t1_hash}) AS _t1_checksum,
-                   md5({t2_hash}) AS _t2_checksum
+                   {t1_hash} AS _t1_checksum,
+                   {t2_hash} AS _t2_checksum
             FROM {_as_subquery(_sql)}
         """)
 
     def _register_current_state(self, table_name: str) -> None:
+        """Materialise the key and both checksums of the values stored now.
+
+        Call this before the source is registered, which casts its values to the
+        types found here.
+        """
         nk = self.natural_key
-        sql = self.sink.current_state_sql(table_name)
-        t1_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.type1_columns
+        current = _as_subquery(self.sink.current_state_sql(table_name))
+        self._stored = column_types(
+            self._con, current, self.type1_columns + self.type2_columns
         )
-        t2_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.type2_columns
-        )
+        t1_hash = checksum_of(self.type1_columns, self._stored)
+        t2_hash = checksum_of(self.type2_columns, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE TABLE current_state AS
             SELECT {nk},
-                   md5({t1_hash}) AS _t1_checksum,
-                   md5({t2_hash}) AS _t2_checksum
-            FROM {_as_subquery(sql)}
+                   {t1_hash} AS _t1_checksum,
+                   {t2_hash} AS _t2_checksum
+            FROM {current}
             WHERE is_current = TRUE
         """)
 
@@ -251,17 +253,13 @@ class LazyType6Processor:
         Computes separate type-1 and type-2 checksum columns so the Type-6
         classifier can distinguish which kind of change applies per row.
         """
-        t1_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.type1_columns
-        )
-        t2_hash = " || '|' || ".join(
-            f"coalesce(cast({c} as varchar), '')" for c in self.type2_columns
-        )
+        t1_hash = checksum_of(self.type1_columns, self._stored)
+        t2_hash = checksum_of(self.type2_columns, self._stored)
         self._con.execute(f"""
             CREATE OR REPLACE VIEW incoming AS
             SELECT *,
-                   md5({t1_hash}) AS _t1_checksum,
-                   md5({t2_hash}) AS _t2_checksum
+                   {t1_hash} AS _t1_checksum,
+                   {t2_hash} AS _t2_checksum
             FROM ({sql_fragment})
         """)
 

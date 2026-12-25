@@ -34,7 +34,11 @@ from uuid import uuid4
 import duckdb
 
 from sqldim.sinks._errors import SinkUnsupported
-from sqldim.sinks._updates import attributes_per_key, milestones_per_key
+from sqldim.sinks._updates import (
+    attributes_per_key,
+    milestones_per_key,
+    rotated_columns,
+)
 
 
 def _count(con: duckdb.DuckDBPyConnection, sql: str) -> int:
@@ -260,11 +264,12 @@ class ParquetSink:
         rows = attributes_per_key(
             con, table_name, nk_col, rotations_view, [c for c, _ in column_pairs]
         )
-        hit = f"u.{nk_col} IS NOT NULL"
+        columns = rotated_columns(
+            con, self.current_state_sql(table_name), column_pairs, old="t", new="u"
+        )
         exprs = ", ".join(
-            f"CASE WHEN {hit} THEN t.{curr} ELSE t.{prev} END AS {prev}, "
-            f"CASE WHEN {hit} THEN u.{curr} ELSE t.{curr} END AS {curr}"
-            for curr, prev in column_pairs
+            f"CASE WHEN u.{nk_col} IS NOT NULL THEN {value} ELSE t.{c} END AS {c}"
+            for c, value in columns.items()
         )
         self._rewrite(
             con,

@@ -68,6 +68,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language model was given. After two retries the result is shown without it (D61).
 
 ### Fixed
+- Type 3 with several pairs of columns rotates only the pairs that changed. A
+  change in one pair replaced the previous values of all the others, in
+  `rotate_attributes` of every sink and in `SCDHandler`. Previous values that were
+  lost do not come back (#277).
+- `LazyType6Processor` compares a batch in the types of the table. An integer in a
+  `DECIMAL(10,2)` column made a new version at every load (#277).
+- `LazyType3Processor` on `ParquetSink` no longer fails at random when the column
+  is not text (#277).
 - `LazyType1Processor` and `LazyType3Processor` compare a batch with the values
   stored now. They compared it with the ones inserted first, so a value that went
   back to the first one was reported as unchanged and not stored. An equal load
