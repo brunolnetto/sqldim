@@ -186,8 +186,9 @@ class Recorder:
     def fetchone(self) -> tuple[int]:
         return (1,)  # a non-empty source, so write() does not return early
 
-    def fetchall(self) -> list[tuple[int]]:
-        return [(1,)]
+    def fetchall(self) -> list[tuple[str, str]]:
+        """The columns of any relation, as ``DESCRIBE`` gives them."""
+        return [("id", "INTEGER"), ("is_current", "BOOLEAN")]
 
 
 def parses(sql: str) -> bool:
