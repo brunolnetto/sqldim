@@ -173,45 +173,55 @@ counterexample.
 
 ## Independent review
 
-No claim has been reviewed by a second person. Every check above was written
-by the same process that wrote this register, and a check can share a
-misreading with the text it checks. This table records an independent human
-review of each claim: of the statement against the specification, of the
-checked domain and of the check's code. A reviewer fills one row per claim
-reviewed, with their name or handle, the date, a verdict (`agrees`,
-`disagrees` or `partial`) and a note or link; `awaiting` means no one has. The
+This table is for an independent human review of each claim: of the statement
+against the specification, of the checked domain and of the check's code.
+**No claim has had one.** Every check above was written by the same process
+that wrote this register, and a check can share a misreading with the text it
+checks.
+
+On 2026-12-25 two AI agents (Claude Fable, "A" and "B") reviewed all 30
+claims, each without seeing the other's report. `AI only` marks these rows:
+the claim still awaits a human reviewer. Two agents of one model can share a
+mistake, so their agreement is weak evidence. Neither opened the cited papers.
+"Confirmed" means that a third AI session (Claude Opus) reproduced the
+objection by running it or by reading the clause and the code; the other
+notes are the agents' own. The register's status column does not change with
+these verdicts, and the specification has not been corrected.
+
+A human reviewer replaces `AI only` by `done`, with their name or handle, the
+date, a verdict (`agrees`, `disagrees` or `partial`) and a note or link. The
 table is kept by hand and is not generated; `test_claims.py` fails when a
 claim of the register is missing from it or listed twice.
 
 | Claim | Review | Reviewer | Date | Verdict and note |
 |---|---|---|---|---|
-| `CLM-3.3-ORDER` | awaiting | | | |
-| `CLM-3.4.2-CONE-SUBGRAPH` | awaiting | | | |
-| `CLM-3.4.5-PROJ` | awaiting | | | |
-| `CLM-4.1-DUAL` | awaiting | | | |
-| `CLM-ADR1-VALUES` | awaiting | | | |
-| `CLM-6.3-HOEFF` | awaiting | | | |
-| `CLM-8.1-KRIPKE` | awaiting | | | |
-| `CLM-8.2-PC` | awaiting | | | |
-| `CLM-8.3-CUBE` | awaiting | | | |
-| `CLM-8.4-DIAMOND` | awaiting | | | |
-| `CLM-8.5-COLLAPSE` | awaiting | | | |
-| `CLM-8.6-SIMPLE-BOUND` | awaiting | | | |
-| `CLM-8.6-PATTERNS` | awaiting | | | |
-| `CLM-8.7-CONE` | awaiting | | | |
-| `CLM-8.8-ALLEN` | awaiting | | | |
-| `CLM-8.9-HIER` | awaiting | | | |
-| `CLM-8.10-ENTROPY` | awaiting | | | |
-| `CLM-8.11-QC` | awaiting | | | |
-| `CLM-8.11-ENUM` | awaiting | | | |
-| `CLM-8.11-QH` | awaiting | | | |
-| `CLM-8.13-WALK` | awaiting | | | |
-| `CLM-8.13-D4` | awaiting | | | |
-| `CLM-8.13-FD` | awaiting | | | |
-| `CLM-8.13-T1` | awaiting | | | |
-| `CLM-8.13-TRANSL` | awaiting | | | |
-| `CLM-8.13-PTIME` | awaiting | | | |
-| `CLM-8.14-CANON` | awaiting | | | |
-| `CLM-8.15-PARAM` | awaiting | | | |
-| `CLM-8.16.6-NBHD` | awaiting | | | |
-| `CLM-ADR7-METRIC` | awaiting | | | |
+| `CLM-3.3-ORDER` | AI only | A, B | 2026-12-25 | `agrees`. True by definition of the prefixes. The domain has at most two instances per pair and unit weights, so k > 2 and MIN_WEIGHT rest on the three witnesses. |
+| `CLM-3.4.2-CONE-SUBGRAPH` | AI only | A, B | 2026-12-25 | `agrees`. Follows from the reachability definitions; the domain is adequate. |
+| `CLM-3.4.5-PROJ` | AI only | A, B | 2026-12-25 | `agrees`. Proof followed step by step. The sentence after the lemma fails for reverse hops; it is outside the claim. |
+| `CLM-4.1-DUAL` | AI only | A, B | 2026-12-25 | `agrees`. True. The check is two-valued; the NotTrue case under UNKNOWN rests on the argument alone. |
+| `CLM-ADR1-VALUES` | AI only | A, B | 2026-12-25 | `agrees`. Both tables of the ADR recomputed by hand. |
+| `CLM-6.3-HOEFF` | AI only | A, B | 2026-12-25 | `agrees`. 738 and the citation are correct. Not settled: NULLs under AVG and a percentage SAMPLE make n random. |
+| `CLM-8.1-KRIPKE` | AI only | A, B | 2026-12-25 | `disagrees`. Confirmed. The states of K_π do not record visited nodes, edges or iterations: on s ⇄ t, `Repeat(e, 0, UNBOUNDED)` under SIMPLE has two instances from s, and K_π has a cycle. True without Repeat. |
+| `CLM-8.2-PC` | AI only | A, B | 2026-12-25 | A `agrees`, B `partial`. True for two-valued atoms. Confirmed against the clause's last scope bullet: over p⁺ and p⁻ it fails, because AND, OR and NOT of UNKNOWN atoms are UNKNOWN, so "p is not TRUE" has no filter tree. |
+| `CLM-8.3-CUBE` | AI only | A, B | 2026-12-25 | `agrees`. Standard facts; the check builds its own diagram. B reports a shallow review. |
+| `CLM-8.4-DIAMOND` | AI only | A, B | 2026-12-25 | `agrees`. Counts are correct. The tree part is tested from the root of one tree. B reports a shallow review. |
+| `CLM-8.5-COLLAPSE` | AI only | A, B | 2026-12-25 | `agrees`. Follows from the cardinalities of §3.3, so the check cannot fail. |
+| `CLM-8.6-SIMPLE-BOUND` | AI only | A, B | 2026-12-25 | `partial`. True along edge direction. Confirmed: with reverse hops, edges a → b and b → a (m = 1) give 6 simple instances against the bound 4. |
+| `CLM-8.6-PATTERNS` | AI only | A, B | 2026-12-25 | A `disagrees`, B `partial`. Confirmed: the check asserts the size of a product it builds, so it cannot fail. The bound counts hop sequences; `Repeat(e)·Repeat(e)` and `Repeat(e·e)` are two patterns over one sequence. |
+| `CLM-8.7-CONE` | AI only | A, B | 2026-12-25 | `agrees`. Follows from the reachability definitions. |
+| `CLM-8.8-ALLEN` | AI only | A, B | 2026-12-25 | `agrees`. All 13 leaves compared with the table of §3.2. "Degenerate satisfies none" is a stipulation. |
+| `CLM-8.9-HIER` | AI only | A, B | 2026-12-25 | `partial`. No proof or citation. In the Manna–Pnueli hierarchy Σ₁ is "guarantee", not "liveness"; recurrence is the class Π₂, and GF is a form of formula, not a class. The hierarchy is for infinite linear traces, and §4.1 has CTL over finite ones. Original paper not opened. |
+| `CLM-8.10-ENTROPY` | AI only | A, B | 2026-12-25 | `agrees`. True. The empty distribution is not covered. |
+| `CLM-8.11-QC` | AI only | A, B | 2026-12-25 | `disagrees`. Confirmed. QH1–QH6 do not bound the nesting of PathPred: EX φ, EX EX φ, … are all distinct, so finiteness or coverage fails. §12.3 adds "predicate nesting 0" itself. |
+| `CLM-8.11-ENUM` | AI only | A, B | 2026-12-25 | `partial`. §12.3 enumerates a sub-space (no Repeat, TrimJoin, In, IsNull or nesting), not all of Q_valid. Confirmed in sqldim's output: `x ≠ ?` and `NOT(x = ?)` are both listed, although §6.1 makes them one predicate; the witness of the check does the same. |
+| `CLM-8.11-QH` | AI only | A, B | 2026-12-25 | `agrees`. Each family is infinite; the checks illustrate it, as the register says. |
+| `CLM-8.13-WALK` | AI only | A, B | 2026-12-25 | `partial`. True as stated (min = 0). The step of the proof in §8.13 is for any min and fails for min = 1 under SIMPLE. |
+| `CLM-8.13-D4` | AI only | A, B | 2026-12-25 | `agrees`. Witness and citation are correct. |
+| `CLM-8.13-FD` | AI only | A, B | 2026-12-25 | `agrees`. Each witness derived again. D1–D6 are shown necessary, not sufficient. |
+| `CLM-8.13-T1` | AI only | A, B | 2026-12-25 | `partial`. Confirmed: the step "SIMPLE, TRAIL and walk semantics agree" is false for min ≥ 1 under SIMPLE. On s ⇄ t with φ only at s, the walk returns to s and no simple path does. The theorem looks repairable. |
+| `CLM-8.13-TRANSL` | AI only | A, B | 2026-12-25 | `disagrees`. Confirmed. The domain reads as four combinations of min and mode; the check runs (0, SIMPLE) and (1, TRAIL). With (1, SIMPLE) the translation differs from the reference in 157 of 812 cases; (0, TRAIL) agrees in all. |
+| `CLM-8.13-PTIME` | AI only | A, B | 2026-12-25 | `partial`. The citations are correct. The corollary leans on the equivalence that fails for min ≥ 1 under SIMPLE; the bound should survive a corrected translation. |
+| `CLM-8.14-CANON` | AI only | A, B | 2026-12-25 | A `partial`, B `disagrees`. Confirmed for the pseudo-code of §8.14: `contains` compares the filters of two leaves, never their joins. sqldim does compare them (`_dag.py`, `_band1_skeleton`). |
+| `CLM-8.15-PARAM` | AI only | A, B | 2026-12-25 | `partial`. "Constructively characterizable" is not defined. "Discrete part finite" holds only for slots of finite domain, by definition. AggFn and GroupBy are parameters here and structure in §8.11. |
+| `CLM-8.16.6-NBHD` | AI only | A, B | 2026-12-25 | `partial`. The bound looks right. Confirmed: the check enumerates the GroupBy line only; the "toy skeleton space" of its domain is not in the test. |
+| `CLM-ADR7-METRIC` | AI only | A, B | 2026-12-25 | `agrees`. Textbook fact. Not settled: whether an AggFn replacement that merges two aggregates has an inverse. |
