@@ -3,7 +3,8 @@
 A skeleton is ``(anchors, Join, Where, Band 2?, Band 3?)``.  Each filter —
 Where, Having, Qualify — is ``(atoms, bdd)``: the atoms it depends on, sorted
 by the byte order of their canonical encoding, and a reduced ordered BDD
-over their positions.  Equal skeletons are equal values (QH6).
+over their positions.  ``NOT(x = ?)`` and ``x ≠ ?`` are one predicate (§6.1)
+and have one form, see :func:`states_opposites`.  Equal skeletons are equal values (QH6).
 
 ``question_key`` is §8.14's ``H(canon_version, schema_version,
 dag_hash(root), params)`` with the planner's encoding, Merkle rule and key
@@ -21,6 +22,8 @@ from typing import Any
 
 from sqldim.core.query.dgm.lattice import _bdd
 from sqldim.core.query.dgm.lattice._context import (
+    BASIC_OPS,
+    OPPOSITE,
     InvalidSkeleton,
     JoinCtx,
     join_ctx,
@@ -39,6 +42,7 @@ __all__ = [
     "compress",
     "expand",
     "question_key",
+    "states_opposites",
     "summary",
 ]
 
@@ -97,6 +101,31 @@ def compress(universe: Sequence[Term], f: _bdd.BDD) -> Filter:
     return tuple(universe[i] for i in used), _bdd.relabel(f, position)
 
 
+def states_opposites(flt: Filter) -> bool:
+    """§12.3 (c): a negated comparison is written with the opposite operator.
+
+    A comparison occurs only positively.  A function that needs it both ways
+    (``x = ? XOR p``) states it with the basic operator.  A comparison and its
+    opposite occur together only if each has a slot of its own, both
+    positively: negating one would give the other's operator a second slot,
+    and between two Refs one of them is redundant.
+    """
+    atoms, f = flt
+    present = set(atoms)
+    return all(
+        _states_atom(atom, _bdd.polarity(f, i), present)
+        for i, atom in enumerate(atoms)
+        if atom[0] == "cmp"
+    )
+
+
+def _states_atom(atom: Term, polarity: tuple[bool, bool], present: set[Term]) -> bool:
+    (rising, falling), (_, lhs, op, rhs) = polarity, atom
+    if ("cmp", lhs, OPPOSITE[op], rhs) in present:
+        return rising and rhs[0] == "param"
+    return rising or (not falling and op in BASIC_OPS)
+
+
 def expand(flt: Filter, universe: Sequence[Term]) -> _bdd.BDD:
     """The filter's function over positions of *universe* (a superset)."""
     position = {enc(a): i for i, a in enumerate(universe)}
@@ -119,6 +148,8 @@ def _filter_problems(flt: Filter, allowed: frozenset[bytes], where: str) -> list
         range(len(atoms))
     ):
         return [f"{where}: not a reduced ordered BDD over exactly its atoms"]
+    if not states_opposites(flt):
+        return [f"{where}: a negated comparison is not written with its opposite"]
     return []
 
 

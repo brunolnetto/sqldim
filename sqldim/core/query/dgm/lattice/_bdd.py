@@ -29,6 +29,7 @@ __all__ = [
     "is_canonical",
     "max_size",
     "merkle",
+    "polarity",
     "relabel",
     "remap",
     "render",
@@ -137,6 +138,12 @@ def restrict(f: BDD, var: int, value: bool) -> BDD:
     if f[0] == var:
         return f[2] if value else f[1]
     return _node(f[0], restrict(f[1], var, value), restrict(f[2], var, value))
+
+
+def polarity(f: BDD, var: int) -> tuple[bool, bool]:
+    """``(rising, falling)``: setting ``x_var`` never makes *f* false, never true."""
+    low, high = restrict(f, var, False), restrict(f, var, True)
+    return _and(low, _not(high), {}) is False, _and(high, _not(low), {}) is False
 
 
 def remap(f: BDD, mapping: Sequence[int]) -> BDD:

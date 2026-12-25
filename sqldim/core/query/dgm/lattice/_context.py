@@ -56,6 +56,10 @@ ORDER_STATS = ("PERCENT_RANK", "CUME_DIST")
 PAST_MODES = frozenset({"SINCE", "ONCE", "PREVIOUSLY"})
 DIRS = ("ASC", "DESC")
 MIRROR = {"=": "=", "≠": "≠", "<": ">", ">": "<", "≤": "≥", "≥": "≤"}
+OPPOSITE = {"=": "≠", "≠": "=", "<": "≥", "≥": "<", ">": "≤", "≤": ">"}
+"""``NOT(a op b)`` is ``a OPPOSITE[op] b``, UNKNOWN included (§6.1)."""
+BASIC_OPS = frozenset({"=", "<", ">"})
+"""One operator of each opposite pair; :data:`MIRROR` maps the set to itself."""
 
 
 class InvalidSkeleton(ValueError):

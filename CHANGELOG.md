@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR 0026).
 
 ### Changed
+- **Behaviour change:** `dgm_what_can_i_answer` lists each question once. It listed
+  `x ≠ ?` also as `NOT(x = ?)`, and the same for `<` and `≥`, and `>` and `≤`. A
+  negated comparison is written with the opposite operator. A filter that negates
+  one of two opposite comparisons on one property, such as
+  `x = ? AND NOT(x ≠ ?)`, is no longer listed: it needs two values for one
+  operator, which the enumeration leaves out. A stored question of either form is
+  no longer a point of the move graph (#283).
 - The specification corrects eleven statements that a review of its 30 claims
   refuted or found too broad: the Datalog translation of paths with a minimum
   length (§8.13), containment between different joins (§8.14), the bounds that

@@ -5882,15 +5882,23 @@ Where the interactive interface would ask the user to confirm a candidate, the n
               the type (§4.1), the two Refs in canonical order; PathPred(EXISTS, mode) over the pattern of each PathJoin,
               SINCE, ONCE and PREVIOUSLY only on a time-ordered pattern (§2.3). In, IsNull, IsNotNull, Holds and
               SignaturePred: not enumerated.
-(c) Where     every Boolean function of the atoms, as a reduced ordered BDD over the atoms it depends on, variables in
-              the byte order of §8.14; TRUE (no Where) and FALSE included.
+(c) Where     every Boolean function of the atoms that writes a negated Compare with the opposite operator, as a reduced
+              ordered BDD over the atoms it depends on, variables in the byte order of §8.14; TRUE (no Where) and FALSE
+              included.
 (d) Band 2    absent, or a GroupBy set of PropRefs (none of a BRONZE type), a non-empty set of aggregates AggFn(fn,
               PropRef) and COUNT(NodeArg(alias)) typed by §4.2 (AVG on a numeric argument), over = ENTITIES, and a
-              Having function of the Compare atoms over them. FactlessFact, AD1–AD4 and DA1–DA3 apply.
+              Having function of the Compare atoms over them, as in (c). FactlessFact, AD1–AD4 and DA1–DA3 apply.
 (e) Band 3    absent, or a non-empty set of RankFn, RunningAgg and StatFn expressions over the scope of §5.2.3, with any
               PARTITION BY set and ORDER BY sequence of distinct ordered keys the typing admits, and a Qualify function
-              of the Compare atoms over them. GraphExpr: not enumerated.
+              of the Compare atoms over them, as in (c). GraphExpr: not enumerated.
 ```
+
+*Opposite operators.* `=` and `≠`, `<` and `≥`, `>` and `≤` are opposites: `NOT(x = ?)` and `x ≠ ?` are one predicate (§6.1), so one question (QH6), and the enumeration lists it as `x ≠ ?`. In general:
+
+- A Compare occurs only positively: the function never needs its negation.
+- A function that needs a Compare both ways, such as `x = ? XOR p`, states it with `=`, `<` or `>`.
+- A Compare with a slot and its opposite occur together only positively, each with its own slot, as in `x > ? AND x ≤ ?`. Negating one would give the operator of the other a second slot, which s = 1 (QH3) leaves out: `x = ? AND NOT(x ≠ ?)` is `x = ? AND x = ?`.
+- Two Refs have no slot, so `x < y` and `x ≥ y` never occur together: one of them would be redundant.
 
 A property type maps to its §4.1 `Type` (`Integer` → `Int`, `Boolean` → `Bool`, an `Enum` is identified by its values). A numeric property of a fact of `G_𝒜` is a `Degenerate` attribute or a measure, whose kind is its `Additivity` or, without one, the default of its `Grain` (§2.4); a measure of a fact with no `Grain` is `UNSUPPORTED`. SUM and PROD, as an aggregate or a RunningAgg, are enumerated only over an ADDITIVE measure: over a SEMI_ADDITIVE one — by its `Additivity` or by the default of `Grain(PERIOD)` — AD2 decides each SUM by the period of the fact or the entity of a dimension, which the declaration does not identify (`Grain` names no period property), so it is not enumerated. AVG is enumerated over an ADDITIVE or SEMI_ADDITIVE measure (AD4) and not over a NON_ADDITIVE one, since AD3 accepts that AVG only with a warning, which a skeleton cannot carry; MIN and MAX over any measure (AD4). A `Degenerate` attribute is not a measure: no aggregate other than COUNT and no StatFn takes it as argument. A numeric attribute of a dimension is not a measure either: as an aggregate it takes COUNT, MIN, MAX and AVG over ENTITIES and never SUM or PROD (§2.4); a RunningAgg over it, which reads every tuple of C rather than each instance once, is COUNT only; and no StatFn takes it as argument. The enumeration order is: Joins by total hops, then by the hop counts of the PathJoins, then by start alias in binding order and hops in `(source, label, target, direction)` order; within a Join, by grade — the internal BDD nodes of the three filters plus the GroupBy keys, the aggregates and the size `1 + |partition| + |order|` of each window — then by `(size of Band 3, size of Band 2)` ascending, then in nested loops Where → Band 2 → Band 3. Boolean functions of one size come `TRUE` before `FALSE`, then by root variable, low child and high child, each child by size and then in this order. GroupBy and aggregate sets come by size, then as combinations of their members in canonical order; window sets by total size, then as combinations of windows ordered by size, head (RankFn, LEAD/LAG, RunningAgg, StatFn), argument, partition and order. A skeleton's `question_key` is that of §8.14 with empty `params` and with `schema_version` the hash of the declared `G_S`, `K_S`, `M`, `Σ` and its declared kinds. `complete` is true iff no skeleton follows the last one emitted.
 

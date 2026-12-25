@@ -1353,6 +1353,73 @@ def test_claim_question_enumeration() -> None:
         assert len(emitted) == len(expected), name
 
 
+def _basic(f: tuple) -> frozenset:
+    """*f* over the §6.1 predicates ``=``, ``<``, ``>``, each with its slots, up to
+    renaming slots.  Equal values are one question: a value is the set of the
+    readings of *f* as (variables, satisfying sets)."""
+    atoms = sorted(f[0], key=qvalid.key)
+    variables = []  # per atom: its basic predicate, and whether the atom negates it
+    for a in atoms:
+        negated = a[0] != "path" and a[2] in ("≠", "≤", "≥")
+        base = qvalid.opposite(a) if negated else a
+        slot = a[2] if a[0] == "cmp" else ""
+        variables.append((base, slot, negated))
+    readings = set()
+    slots = [
+        sorted({s for b, s, _n in variables if b == base}) for base, _, _ in variables
+    ]
+    for names in product(*(permutations(s) for s in slots)):
+        seen: dict = {}
+        if any(seen.setdefault(b, n) != n for (b, _s, _n), n in zip(variables, names)):
+            continue  # one renaming per predicate
+        ren = [(b, n.index(s)) for (b, s, _n), n in zip(variables, names)]
+        models = set()
+        for bits in product((False, True), repeat=len(set(ren))):
+            env = dict(zip(sorted(set(ren), key=qvalid.key), bits))
+            true = {a for a, v, (_b, _s, neg) in zip(atoms, ren, variables)
+                    if env[v] != neg}  # fmt: skip
+            if frozenset(true) in f[1]:
+                models.add(frozenset(v for v, b in env.items() if b))
+        readings.add((frozenset(ren), frozenset(models)))
+    return frozenset(readings)
+
+
+def _all_functions(universe: list, s: int) -> list[tuple]:
+    return [f for k in range(s + 1) for f in qvalid._functions(universe, k)]
+
+
+def test_claim_enumerated_filters_are_distinct_questions() -> None:
+    """No two filters of §12.3 (c) are one predicate, and none is lost: a function
+    left out is one that is listed, or needs two slots for one operator."""
+    domain = qvalid.Domain(_QVALID_SCHEMAS["numeric dimension attribute"])
+    refs = [("prop", "a1", "x"), ("prop", "a2", "y")]
+    ops = qvalid.OPS
+    universe = [("cmp", refs[0], op, "?") for op in ops] + [("path", 0, "NEXT")]
+    universe += [qvalid.pair(refs[0], op, refs[1]) for op in ops]
+    assert {a[0] for a in domain.where_universe()} <= {"cmp", "cmp2", "path"}
+    listed = [f for k in range(3) for f in qvalid.functions(universe, k)]
+    classes = {_basic(f) for f in listed}
+    assert len(classes) == len(listed)
+    for f in _all_functions(universe, 2):
+        if _basic(f) in classes:
+            continue
+        pairs = [(a, qvalid.opposite(a)) for a in f[0] if a[0] == "cmp"]
+        two = [a for a, b in pairs if b in f[0] and False in qvalid.occurrences(f, a)]
+        redundant = any(a[0] == "cmp2" and qvalid.opposite(a) in f[0] for a in f[0])
+        assert two or redundant, f
+
+
+def test_claim_enumerated_filters_counterexample() -> None:
+    """Every Boolean function of the atoms lists ``x ≠ ?`` also as ``NOT(x = ?)``."""
+    eq, ne = (("cmp", ("prop", "a1", "x"), op, "?") for op in ("=", "≠"))
+    negated = (frozenset({eq}), frozenset({frozenset()}))
+    stated = (frozenset({ne}), frozenset({frozenset({ne})}))
+    every = _all_functions([eq, ne], 1)
+    assert negated in every and stated in every
+    assert _basic(negated) == _basic(stated)
+    assert not qvalid.well_stated(negated) and qvalid.well_stated(stated)
+
+
 # --------------------------------------------------------------------------
 # §8.11 QH1–QH6: an unbounded family without each hypothesis
 # --------------------------------------------------------------------------
