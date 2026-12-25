@@ -1,9 +1,9 @@
-"""One row per key: what an update of stored rows needs from its batch.
+"""One row per key: what a batch must give to change or insert the row of a key.
 
 ``update_attributes``, ``rotate_attributes`` and ``update_milestones`` change
-the stored rows of a key to the values that a batch gives for it.  A batch with
-two answers for one key has no result, and each engine would pick another one,
-or store the row twice.
+the stored rows of a key to the values that a batch gives for it, and the SCD
+processors insert one current version of it.  A batch with two answers for one
+key has no result: each engine would pick another one, or store the row twice.
 """
 
 from __future__ import annotations
@@ -78,3 +78,109 @@ def milestones_per_key(
     )
     values = ", ".join([key, *(f"any_value({c}) AS {c}" for c in names)])
     return f"(SELECT {values} FROM {view} GROUP BY {key})"
+
+
+def _known(keys: Sequence[str]) -> str:
+    return " AND ".join(f"{k} IS NOT NULL" for k in keys)
+
+
+def repeats_a_key(
+    con: duckdb.DuckDBPyConnection, relation: str, keys: Sequence[str]
+) -> bool:
+    """Whether two rows of *relation* have the same key.  A NULL is no key."""
+    found = con.execute(
+        f"SELECT 1 FROM {relation} WHERE {_known(keys)} "
+        f"GROUP BY {', '.join(keys)} HAVING count(*) > 1 LIMIT 1"
+    ).fetchall()
+    return bool(found)
+
+
+def equal_rows_once(relation: str, keys: Sequence[str]) -> str:
+    """The query for *relation* in which equal rows of one key count as one."""
+    known = _known(keys)
+    return (
+        f"SELECT DISTINCT * FROM {relation} WHERE {known} "
+        f"UNION ALL SELECT * FROM {relation} WHERE NOT ({known})"
+    )
+
+
+def refuse_repeated_keys(
+    con: duckdb.DuckDBPyConnection, table_name: str, relation: str, keys: Sequence[str]
+) -> None:
+    """Raise :class:`SinkUnsupported` if a key still has several rows."""
+    names = ", ".join(keys)
+    _refuse_conflicts(
+        con,
+        table_name,
+        names,
+        f"SELECT {names} FROM {relation} WHERE {_known(keys)} "
+        f"GROUP BY {names} HAVING count(*) > 1",
+    )
+
+
+#: the classes of a row, the one that writes most first
+_CLASSES = "['type2_changed', 'reconnect', 'changed', 'type1_only', 'new', 'unchanged']"
+
+
+def one_row_per_key(
+    con: duckdb.DuckDBPyConnection, table_name: str, keys: Sequence[str]
+) -> None:
+    """Leave one row per key in the local DuckDB table ``classified``.
+
+    Equal rows count as one.  Rows that differ in any column raise
+    :class:`SinkUnsupported`.  Only the keys are read when none is repeated.
+
+    ``_scd_class`` is not compared.  It differs for one row of the batch when the
+    *stored* key has two current versions, as older loads could leave it.  The row
+    keeps the class that writes most, which closes both of them.
+    """
+    if not repeats_a_key(con, "classified", keys):
+        return
+    known = _known(keys)
+    con.execute(f"""
+        CREATE OR REPLACE TABLE classified AS
+        SELECT * REPLACE (
+            arg_min(_scd_class, list_position({_CLASSES}, _scd_class)) AS _scd_class
+        ) FROM classified WHERE {known} GROUP BY ALL
+        UNION ALL SELECT * FROM classified WHERE NOT ({known})
+    """)
+    refuse_repeated_keys(con, table_name, "classified", keys)
+
+
+def joined_rows(
+    con: duckdb.DuckDBPyConnection,
+    table_name: str,
+    key: str,
+    rows: str,
+    milestones: Sequence[str],
+) -> str:
+    """The rows of new keys with one row per key, as a relation in SQL.
+
+    The milestones of one key are joined, as :func:`milestones_per_key` does.
+    Every other column must be equal, NULL included.
+    """
+    described = con.execute(f"DESCRIBE SELECT * FROM {rows}").fetchall()
+    columns = [str(d[0]) for d in described]
+    steps = {m.lower() for m in milestones}
+    several = [
+        f"count(DISTINCT {_quoted(c)}) > 1" for c in columns if c.lower() in steps
+    ]
+    # the key is equal within its group, so it may stay in the row compared
+    others = ", ".join(_quoted(c) for c in columns if c.lower() not in steps)
+    several.append(f"count(DISTINCT row({others})) > 1")
+    _refuse_conflicts(
+        con,
+        table_name,
+        key,
+        f"SELECT {key} FROM {rows} WHERE {key} IS NOT NULL "
+        f"GROUP BY {key} HAVING {' OR '.join(several)}",
+    )
+    values = ", ".join(f"any_value({_quoted(c)}) AS {_quoted(c)}" for c in columns)
+    return (
+        f"(SELECT {values} FROM {rows} AS r WHERE r.{key} IS NOT NULL GROUP BY r.{key} "
+        f"UNION ALL SELECT * FROM {rows} AS r WHERE r.{key} IS NULL)"
+    )
+
+
+def _quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'

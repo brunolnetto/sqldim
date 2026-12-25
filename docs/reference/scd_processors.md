@@ -43,6 +43,8 @@ def process(self, source, table_name: str) -> SCDResult: ...
 
 Returns an `SCDResult` with counts of inserted, updated, and closed rows.
 
+A batch must give each natural key one row. Equal rows count as one. Rows of one key that differ in any column, tracked or not, raise `SinkUnsupported` before anything is written. Select the latest row of each key in the source, or pass `deduplicate_by` to `process_stream()`.
+
 ### LazySCDProcessor (Type 2)
 
 Full history with valid-from / valid-to ranges.

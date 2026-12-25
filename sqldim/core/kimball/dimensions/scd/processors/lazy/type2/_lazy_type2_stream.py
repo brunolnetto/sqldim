@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from sqldim.sinks._updates import one_row_per_key
+
 _log = logging.getLogger(__name__)
 
 
@@ -18,6 +20,7 @@ class _Type2StreamMixin:
     if TYPE_CHECKING:
         _register_current_checksums: Any
         _con: Any
+        _nk_cols: Any
         _resolve_dedup_sql: Any
         _register_source_from_sql: Any
         _classify: Any
@@ -36,6 +39,7 @@ class _Type2StreamMixin:
         try:
             self._register_source_from_sql(dedup_sql)
             self._classify()
+            one_row_per_key(self._con, table_name, self._nk_cols)
 
             batch_result = _SCDResult()
             batch_result.inserted = self._write_new(table_name, now)
