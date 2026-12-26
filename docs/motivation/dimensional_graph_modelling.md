@@ -4511,6 +4511,8 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 
 **D61** — A turn is traced to its stages from the checkpoints of the graph, and a result carries the statement that gave its rows. A stage that broke, a question that cannot be run here, and a step that was not carried out are three different endings. An explanation may state no number that is not in its facts. A log in the state was rejected: a step that raises could not write to it. Recorded in `docs/adr/0026-a-turn-is-traced-from-its-checkpoints.md`.
 
+**D62** — Under `as_of`, the planner reads an Anchor on a dimension with history at τ (§2.5), from the window that the model declares. A fact that stores an earlier version still belongs to the entity: the hop goes through the stored version. Without `as_of` the implementation reads every version, a known difference from D33, where τ is the captured clock. Recorded in `docs/adr/0027-an-anchor-reads-one-version.md`.
+
 ### 10.5  References
 
 [1] Chen, C., et al. (2008). Graph OLAP: Towards Online Analytical Processing on Graphs. *ICDM 2008*. https://doi.org/10.1109/ICDM.2008.45

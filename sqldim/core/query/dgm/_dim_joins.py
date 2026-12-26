@@ -50,12 +50,20 @@ def quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def valid_at(alias: str, at: str) -> str:
-    """``valid_from ≤ at < valid_to`` with NULL bounds open (§2.6)."""
-    return (
-        f"({alias}.valid_from IS NULL OR {alias}.valid_from <= {at})"
-        f" AND ({alias}.valid_to IS NULL OR {alias}.valid_to > {at})"
-    )
+def valid_at(
+    alias: str,
+    at: str,
+    start: "str | None" = "valid_from",
+    end: "str | None" = "valid_to",
+) -> str:
+    """``start ≤ at < end`` with NULL bounds open (§2.6).  A bound that the table
+    has no column for is open."""
+    bounds = []
+    if start is not None:
+        bounds.append(f"({alias}.{start} IS NULL OR {alias}.{start} <= {at})")
+    if end is not None:
+        bounds.append(f"({alias}.{end} IS NULL OR {alias}.{end} > {at})")
+    return " AND ".join(bounds)
 
 
 @dataclass(frozen=True)

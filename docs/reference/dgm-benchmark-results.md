@@ -40,11 +40,14 @@ runs the corpus again and fails when a verdict is no longer the recorded one.
 
 ## What the first run found
 
-- **Two wrong answers without a warning.** `as_of(τ)` does not choose the version of
-  an Anchor on a dimension with history: every version is read. AB-SEM-033 lists C1
-  in two regions, and C6 after it left. In AB-SEM-066 an old version of C1 passes a
-  condition that C1 does not satisfy.
-- **One cause behind five errors of ranking.** In AB-SEM-123 to 127 the aggregate is
+The tables below are of the last recorded run. This list is of the first, and says what
+was fixed since.
+
+- **Two wrong answers without a warning. Fixed (#294).** `as_of(τ)` did not choose the
+  version of an Anchor on a dimension with history: every version was read. AB-SEM-033
+  listed C1 in two regions, and C6 after it left. In AB-SEM-066 an old version of C1
+  passed a condition that C1 does not satisfy.
+- **One cause behind five errors of ranking (#296).** In AB-SEM-123 to 127 the aggregate is
   called `revenue`, like the column it sums. In a window, DuckDB then reads the
   column and not the aggregate. The same queries are right when the aggregate has a
   name that no column has.
@@ -54,11 +57,11 @@ runs the corpus again and fails when a verdict is no longer the recorded one.
 - **Two rules that only DuckDB enforces.** A number compared with a text
   (AB-SEM-007) and an alias that the aggregation consumed (AB-SEM-128) are not
   rejected before the query runs. The matrix declares both gaps.
-- **One refusal of the wrong kind.** `K_SHORTEST(0)` is an invalid query, and it is
+- **One refusal of the wrong kind (#297).** `K_SHORTEST(0)` is an invalid query, and it is
   reported as a feature that is missing (AB-SEM-110).
 
 Outside the corpus, writing the adapter showed one more: `COUNT(o)` over a fan-out
-counts the rows and not the distinct `o`. `COUNT(o.order_line_id)` is right, and
+counts the rows and not the distinct `o` (#295). `COUNT(o.order_line_id)` is right, and
 is the form that AB-SEM-016 uses.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->

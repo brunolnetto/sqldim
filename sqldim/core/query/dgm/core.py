@@ -224,6 +224,11 @@ class DGMQuery:
         τ resolves the validity of every path-join edge and the version read
         by an AS_IS dimension join; an AS_WAS join reads the version in force
         when the fact happened and does not move with τ (§2.5).
+
+        An Anchor on a dimension with history reads its version at τ.  Which
+        tables hold versions is declared in the model, so this needs
+        ``DGMPlanner(model=…)``: :meth:`to_sql` reads no model, and reads every
+        version of the anchor.  Without τ, every version is read (ADR 0027).
         """
         self._as_of = as_of
         return self
