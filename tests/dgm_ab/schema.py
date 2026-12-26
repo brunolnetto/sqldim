@@ -494,7 +494,10 @@ class Case(_Model):
     spec: Annotated[tuple[Section, ...], Field(min_length=1)]
     model_elements: Annotated[tuple[Text, ...], Field(min_length=1)]
     fixture: Annotated[
-        str, StringConstraints(pattern=r"^(base|negative/[a-z0-9]+(-[a-z0-9]+)*)$")
+        str,
+        StringConstraints(
+            pattern=r"^(base|(negative|variant)/[a-z0-9]+(-[a-z0-9]+)*)$"
+        ),
     ]
     reference_instant: AwareDatetime
     """τ of §5.1.  Always stated: no case reads the clock."""

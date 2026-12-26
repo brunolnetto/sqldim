@@ -408,11 +408,11 @@ SEMANTIC: tuple[Capability, ...] = (
         "time",
         "Order of events and intervals along a path (Allen relations)",
         ("3.2", "8.8"),
-        _U,
-        (),
+        _P,
+        (_REJ + "an_instant_is_not_widened_to_an_interval",),
         (_OUT + "a_temporal_ordering_is_refused",),
         "each relation has correct SQL on its own (`TO-*` cases), but no query "
-        "can use one: the planner refuses it",
+        "can use one: the planner refuses it. MEETS over instants is rejected (TO2)",
         (
             _gap(
                 "event-before-event",
@@ -425,7 +425,6 @@ SEMANTIC: tuple[Capability, ...] = (
                 "point-for-interval",
                 "MEETS over two instants",
                 "a point is not implicitly widened to an interval",
-                _REFUSED,
             ),
         ),
     ),
@@ -785,7 +784,7 @@ SEMANTIC: tuple[Capability, ...] = (
         (_OUT + "a_graph_algorithm_is_refused",),
         "the expression renders a name that is not SQL, and the planner refuses it",
         (
-            _gap("degree", "the number of suppliers of each product", _REFUSED),
+            _gap("degree", "the number of products of each supplier", _REFUSED),
             _gap("reachable", "whether one category lies under another", _REFUSED),
         ),
     ),

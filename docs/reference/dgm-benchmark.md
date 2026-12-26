@@ -6,10 +6,10 @@ analytical questions as the DGM specification
 its protocol (issue #201, epic #200): what is evaluated, on what evidence, and
 how a run is recorded and read.
 
-**Nothing has been measured yet.** The [reference model](dgm-benchmark-model.md)
-and the [data contract](dgm-benchmark-data.md) exist. The dataset, the oracle, the
-cases and the harness are later work (#204 to #208). The [metrics](#rates) exist
-and are tested on results written by hand. This page contains no benchmark result.
+**Only the SEM track has been measured**, on the small hand-written shop of the
+[data contract](dgm-benchmark-data.md): see the [results](dgm-benchmark-results.md).
+The realistic dataset (#204) and the cases of DIS and NL do not exist yet. This
+page contains no result.
 
 It is not the performance suite of
 [`architecture/benchmark-suite.md`](../architecture/benchmark-suite.md), which
@@ -98,10 +98,12 @@ false`). It still carries the answer of the specification, computed by the
 oracle. A runtime that says `unsupported` earns `declared_gap`: neither a
 success nor a rejection. A runtime that answers it wrongly is reported as such.
 
-The worst kind of gap is one *answered wrongly, without a warning*. None is known
-today: the planner checks a query against the declared model and refuses what
-the specification rejects ([ADR 0018](../adr/0018-a-query-is-checked-against-its-model.md)).
-The list of cases uses that label if one is found again.
+The worst kind of gap is one *answered wrongly, without a warning*. The planner
+checks a query against the declared model and refuses what the specification
+rejects ([ADR 0018](../adr/0018-a-query-is-checked-against-its-model.md)), and no
+gap is declared with that label today. The first run found wrong answers in rows
+that claim support. They are in the [results](dgm-benchmark-results.md), and a row
+does not become a gap to make them disappear.
 
 ### Difficulty
 
@@ -391,8 +393,9 @@ has no such table.
 2. The entry point is the one named for the track. The model is always declared,
    and the budget allows no substitution, so that no rewriting, sampling or
    fallback can take place.
-3. A case runs against a fresh connection on its fixture: `base`, or a
-   `negative/…` variant that holds one deliberate defect.
+3. A case runs on a connection of its own that cannot write, over its fixture:
+   `base`; `negative/…`, which holds one deliberate defect; or `variant/…`, valid
+   data under a model that declares one thing in another way.
 4. SEM and DIS are deterministic and run once. Every NL case runs **5 times**; each
    run is a `trial` and all are reported. A report with another number is refused.
    A fault that shows in half of the runs is then missed in 3 cases of 100, and one
@@ -488,10 +491,10 @@ Capabilities by status:
 
 | Track | supported | partial | unsupported | out of scope | Total |
 |---|---|---|---|---|---|
-| SEM | 7 | 9 | 9 | 6 | 31 |
+| SEM | 7 | 10 | 8 | 6 | 31 |
 | DIS | 2 | 7 | 0 | 2 | 11 |
 | NL | 1 | 7 | 2 | 4 | 14 |
-| **All** | 10 | 23 | 11 | 12 | 56 |
+| **All** | 10 | 24 | 10 | 12 | 56 |
 
 Cases by family:
 
@@ -499,11 +502,11 @@ Cases by family:
 |---|---|---|---|---|---|
 | SEM · model | 4 | 1 | 0 | 2 | 7 |
 | SEM · aggregation | 12 | 4 | 3 | 0 | 19 |
-| SEM · time | 11 | 3 | 8 | 1 | 23 |
+| SEM · time | 11 | 4 | 8 | 0 | 23 |
 | SEM · drill-across | 8 | 4 | 2 | 0 | 14 |
 | SEM · paths | 32 | 8 | 12 | 0 | 52 |
 | SEM · query structure | 10 | 7 | 0 | 1 | 18 |
-| **SEM** | 77 | 27 | 25 | 4 | 133 |
+| **SEM** | 77 | 28 | 25 | 3 | 133 |
 | DIS · question space | 14 | 5 | 5 | 0 | 24 |
 | DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
 | **DIS** | 21 | 6 | 9 | 0 | 36 |
@@ -511,7 +514,7 @@ Cases by family:
 | NL · dialogue | 4 | 0 | 5 | 0 | 9 |
 | NL · agentic | 5 | 1 | 3 | 0 | 9 |
 | **NL** | 14 | 2 | 13 | 0 | 29 |
-| **All** | 112 | 35 | 47 | 4 | 198 |
+| **All** | 112 | 36 | 47 | 3 | 198 |
 
 Cases by difficulty: 175 of level 1, 20 of level 2, 3 of level 3.
 
@@ -526,7 +529,7 @@ expect a question back.
 
 ### Track SEM: Semantic execution
 
-25 capabilities in scope, 16 evaluated.
+25 capabilities in scope, 17 evaluated.
 
 | Capability | Family | What it is | Specification | Status | Evaluated | Limit, behaviour or reason | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -539,7 +542,7 @@ expect a question back.
 | `SEM-ALLOCATION` | aggregation | A measure allocated along weighted paths (PathAgg) | §4.2 | **unsupported** | no: listed as a gap | `PathAgg` renders the aggregate without its path | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_path_aggregate_renders_no_path` |
 | `SEM-SCD` | time | Which version of a dimension a fact reads (AS_WAS, AS_IS) | §2.5, §2.6 | **supported** | yes | — | cases `SCD-0*` on `duckdb-plan-ir`: 5 pass<br>`test_dgm_query_semantics.py::test_as_was_over_entity_key_needs_event_time` |
 | `SEM-VALIDITY` | time | Versions and edges valid at the reference instant | §2.6, §5.1 | **partial** | within its limit | STRICT and LAX are stated for each dimension join. `TemporalContext`, which states them for the whole query and for edges, is refused. The instant is stated with `as_of`, which fails if a table on the path has no validity columns | cases `SCD-E-*,SCD-V-*` on `duckdb-plan-ir`: 13 pass<br>`test_runtime_probes.py::TestRejectedByTheModel::test_a_missing_version_without_a_policy`<br>outside: cases `SCD-TAU-01` on `duckdb-plan-ir`: 1 refused; `test_dgm_plan_ir.py::TestUnsupportedConstructsFailClosed::test_temporal_context`; `test_runtime_probes.py::TestOutsideSupport::test_an_instant_needs_a_validity_window_on_every_hop` |
-| `SEM-ORDERING` | time | Order of events and intervals along a path (Allen relations) | §3.2, §8.8 | **unsupported** | no: listed as a gap | each relation has correct SQL on its own (`TO-*` cases), but no query can use one: the planner refuses it | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_temporal_ordering_is_refused` |
+| `SEM-ORDERING` | time | Order of events and intervals along a path (Allen relations) | §3.2, §8.8 | **partial** | within its limit | each relation has correct SQL on its own (`TO-*` cases), but no query can use one: the planner refuses it. MEETS over instants is rejected (TO2) | `test_runtime_probes.py::TestRejectedByTheModel::test_an_instant_is_not_widened_to_an_interval`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_a_temporal_ordering_is_refused` |
 | `SEM-TIME-WINDOW` | time | Windows relative to τ (ROLLING, TRAILING, PERIOD, YTD, QTD, MTD) | §4.2, §5.1 | **unsupported** | no: listed as a gap | the window is rendered as text that is not SQL, which the planner refuses | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_time_window_is_refused` |
 | `SEM-SCD-3-6` | time | Previous value (SCD3) and mixed policies (SCD6) | §2.5 | **out of scope** | no | the reference model has only SCD2 dimensions (#202); the runtime has no executable form either (*Not covered*, conformance suite) | — |
 | `SEM-DELTA` | time | What changed between two instants (Q_delta) | §5.1, §5.3 | **unsupported** | no: listed as a gap | `DeltaQuery` renders a SQL comment, which DuckDB runs and answers with nothing | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_delta_query_renders_only_a_comment` |
@@ -655,7 +658,7 @@ the runtime does today with a declared gap.
 | `SEM-VALIDITY` | `undated-hop` | an instant over a path whose fact has no validity window | `successful` | fails in the backend | `SEM-FANOUT` |
 | `SEM-ORDERING` | `event-before-event` | deliveries with an exception before the arrival | `successful` | refused with a typed error | `SEM-PATHPRED` |
 | `SEM-ORDERING` | `intervals-meet` | two intervals that meet | `successful` | refused with a typed error | — |
-| `SEM-ORDERING` | `point-for-interval` | MEETS over two instants | `rejected` | refused with a typed error | — |
+| `SEM-ORDERING` | `point-for-interval` | MEETS over two instants | `rejected` | — | — |
 | `SEM-TIME-WINDOW` | `ytd` | revenue from the start of the year to τ | `successful` | refused with a typed error | — |
 | `SEM-TIME-WINDOW` | `rolling` | revenue of the last 30 days | `successful` | refused with a typed error | — |
 | `SEM-TIME-WINDOW` | `trailing` | revenue of the last three complete months | `successful` | refused with a typed error | — |
@@ -725,7 +728,7 @@ the runtime does today with a declared gap.
 | `SEM-STRATEGY` | `lightest-weighted` | the lightest path over a weighted bridge | `successful` | refused with a typed error | — |
 | `SEM-PROMOTE` | `promoted-measure` | the carrier of the shortest route, grouped by | `successful` | refused with a typed error | `SEM-STRATEGY`, `SEM-AGGREGATE` |
 | `SEM-SIGNATURE` | `prefix` | traces that begin with a given sequence of events | `successful` | refused with a typed error | — |
-| `SEM-GRAPH-ALGORITHM` | `degree` | the number of suppliers of each product | `successful` | refused with a typed error | — |
+| `SEM-GRAPH-ALGORITHM` | `degree` | the number of products of each supplier | `successful` | refused with a typed error | — |
 | `SEM-GRAPH-ALGORITHM` | `reachable` | whether one category lies under another | `successful` | refused with a typed error | — |
 | `SEM-BANDS` | `aggregate-in-where` | an aggregate in Where | `rejected` | — | — |
 | `SEM-BANDS` | `window-in-where` | a window value in Where | `rejected` | — | — |

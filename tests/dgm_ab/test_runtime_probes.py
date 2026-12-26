@@ -68,6 +68,7 @@ from sqldim.core.query.dgm.temporal import (
     DeltaQuery,
     TemporalAgg,
 )
+from sqldim.exceptions import SemanticError
 from tests.dgm_ab import edge_data, model
 
 REAL, STRING = PropType("Real"), PropType("String")
@@ -311,6 +312,10 @@ class TestRejectedByTheModel:
                 con.execute(_shop_plan(q)).fetchall()
         refusal = missing_version(raised.value)
         assert refusal is not None and refusal.policy == "UNSTATED"
+
+    def test_an_instant_is_not_widened_to_an_interval(self) -> None:
+        with pytest.raises(SemanticError, match="TO2"):
+            MEETS("s.sold_on", "r.sold_on")  # type: ignore[arg-type]
 
     def test_sum_of_a_non_additive_measure(self) -> None:
         self._rejects(sales().group_by("c.region").agg(v="SUM(s.unit_price)"), "AD3")
