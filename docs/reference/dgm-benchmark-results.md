@@ -60,22 +60,23 @@ was fixed since.
 - **One refusal of the wrong kind (#297).** `K_SHORTEST(0)` is an invalid query, and it is
   reported as a feature that is missing (AB-SEM-110).
 
-Outside the corpus, writing the adapter showed one more: `COUNT(o)` over a fan-out
-counts the rows and not the distinct `o` (#295). `COUNT(o.order_line_id)` is right, and
-is the form that AB-SEM-016 uses.
+Outside the corpus, writing the adapter showed one more, **fixed since (#295)**:
+`COUNT(o)` over a fan-out counted the rows and not the distinct `o`. The adapter used
+`COUNT(o.order_line_id)` in the first run. AB-SEM-016 and AB-SEM-018 now use the
+literal form.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->
 
 | What | Which |
 |---|---|
-| Run | `sem-64f0f59cca26`, 2026-12-26 |
-| Runtime | sqldim 2.0.1, commit `64f0f59cca26` |
+| Run | `sem-0e38d6e250c0`, 2026-12-26 |
+| Runtime | sqldim 2.0.1, commit `0e38d6e250c0` |
 | Specification | 0.26, `e0b449b728ca` |
 | Corpus | 1, `524e38bfbffb` |
 | Dataset | shop-1, `deb0d82d7012` |
 | DuckDB, Python | 2.0.1, 3.12.15 |
 
-## sqldim, track SEM, run sem-64f0f59cca26
+## sqldim, track SEM, run sem-0e38d6e250c0
 
 133 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
 

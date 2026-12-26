@@ -403,7 +403,7 @@ def _(f: Fixture, at: str) -> Any:
 
 @asks("FANOUT/count-entities")
 def _(f: Fixture, at: str) -> Any:
-    return line_parcels().agg(lines="COUNT(o.order_line_id)")
+    return line_parcels().agg(lines="COUNT(o)")
 
 
 @asks("FANOUT/sum-paths")
@@ -413,7 +413,7 @@ def _(f: Fixture, at: str) -> Any:
 
 @asks("FANOUT/count-paths")
 def _(f: Fixture, at: str) -> Any:
-    return line_parcels().agg(over="PATHS", paths="COUNT(o.order_line_id)")
+    return line_parcels().agg(over="PATHS", paths="COUNT(o)")
 
 
 @asks("FANOUT/fanout-by-version")

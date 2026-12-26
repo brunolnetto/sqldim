@@ -34,7 +34,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sqldim.core.query.dgm._entities import _CALL, _close, _referenced
+from sqldim.core.query.dgm._entities import _CALL, _close, _referenced, counted_alias
 from sqldim.exceptions import SemanticError
 
 if TYPE_CHECKING:
@@ -151,7 +151,9 @@ class _Constellation:
 
     def branch_of_call(self, call: str, arg: str) -> int:
         """DA1: the one branch an aggregate call reads."""
-        hit = _branch_of(self.refs(arg), self.branches)
+        node = counted_alias(call.split("(", 1)[0].strip(), arg, self.aliases)
+        refs = self.refs(arg) if node is None else [node]
+        hit = _branch_of(refs, self.branches)
         if len(hit) != 1:
             raise SemanticError(
                 f"DA1: aggregate {call} references "

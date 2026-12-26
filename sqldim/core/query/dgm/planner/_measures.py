@@ -223,9 +223,10 @@ class Measures:
         return frozenset(self._equal(condition)) if condition else frozenset()
 
     def _aggregate(self, node: Node, fn: str, confined: frozenset[Column]) -> None:
-        if fn in _COUNTS:
-            return
         args = _arguments(node)
+        if fn in _COUNTS:
+            self._counted(args)
+            return
         if fn in _SUMS:
             for leaf in self._summands(args):
                 self._leaf(leaf, confined)
@@ -233,6 +234,16 @@ class Measures:
         for n in (n for a in args for n in walk(a) if column(n) is not None):
             if self._output(n) is None:
                 self._unsummed(self._resolve(n), fn)
+
+    def _counted(self, args: Iterable[Node]) -> None:
+        """A bare name in a COUNT is an alias (NodeArg, §4.2), an output or a key.
+        A column that no alias qualifies would be counted once for each row."""
+        nodes = {a.lower() for a in self.ctx.types}
+        for node in (n for a in args for n in walk(a)):
+            alias, name = column(node) or ("", "")
+            known = alias is not None or name.lower() in nodes
+            if not known and self._output(node) is None:
+                self._resolve(node)
 
     def _window(self, node: Node, fn: str) -> None:
         """A window aggregates over its partition, not over a group."""

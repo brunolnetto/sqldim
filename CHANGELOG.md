@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR 0026).
 
 ### Changed
+- **Behaviour change:** `COUNT(x)` of an alias counts the instances of `x`, as
+  `COUNT(x.key)` does. Over a path join it counted the joined rows. In an outer join, a
+  row where `x` is bound to nothing counted as one, and now counts as zero, also with
+  `over="PATHS"`. A drill-across accepts the form. Over a declared model, `COUNT` of a
+  column with no alias is refused when the query has more than one alias (#295).
 - **Behaviour change:** with `DGMPlanner(model=…)`, `as_of(τ)` chooses the version of an
   Anchor on a dimension with history. Every version was read, so an entity could
   appear once for each of its versions. Facts that store an earlier version key are
