@@ -69,14 +69,14 @@ literal form.
 
 | What | Which |
 |---|---|
-| Run | `sem-64f0f59cca26`, 2026-12-26 |
-| Runtime | sqldim 2.0.1, commit `64f0f59cca26` |
+| Run | `sem-0e38d6e250c0`, 2026-12-26 |
+| Runtime | sqldim 2.0.1, commit `0e38d6e250c0` |
 | Specification | 0.26, `e0b449b728ca` |
 | Corpus | 1, `524e38bfbffb` |
 | Dataset | shop-1, `deb0d82d7012` |
 | DuckDB, Python | 2.0.1, 3.12.15 |
 
-## sqldim, track SEM, run sem-64f0f59cca26
+## sqldim, track SEM, run sem-0e38d6e250c0
 
 133 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
 
