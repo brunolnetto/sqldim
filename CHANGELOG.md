@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR 0026).
 
 ### Changed
+- **Behaviour change:** with `DGMPlanner(model=…)`, `as_of(τ)` chooses the version of an
+  Anchor on a dimension with history. Every version was read, so an entity could
+  appear once for each of its versions. Facts that store an earlier version key are
+  still found. Without `as_of`, or without a model, nothing changes (D62, ADR 0027,
+  #294).
 - **Behaviour change:** `dgm_what_can_i_answer` lists each question once. It listed
   `x ≠ ?` also as `NOT(x = ?)`, and the same for `<` and `≥`, and `>` and `≤`. A
   negated comparison is written with the opposite operator. A filter that negates

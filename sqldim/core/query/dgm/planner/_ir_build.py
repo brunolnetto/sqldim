@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from sqldim.core.query.dgm.algebra import ComposeOp
+from sqldim.core.query.dgm.planner._anchor import AnchorVersion, anchor_version
 from sqldim.core.query.dgm.planner._ir import (
     BandQuery,
     Compare,
@@ -151,6 +152,7 @@ class _Ctx:
     ids: NodeIdentities | None = None
     relations: Mapping[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    anchor: AnchorVersion | None = None
 
 
 _CTX: ContextVar[_Ctx] = ContextVar("dgm_lowering", default=_Ctx())
@@ -173,6 +175,17 @@ def _identify(h: PathHop) -> PathHop:
     return replace(
         h, key=ids.key(h.scan.relation), weighted=ids.weighted(h.kind, h.label)
     )
+
+
+def _through_stored(on: Fragment, far: str) -> tuple[Scan, Fragment, Fragment] | None:
+    """The version that *far* stores, as a relation to read before it, when *on*
+    reads the version key of an anchor resolved at τ (:mod:`._anchor`)."""
+    anchor = _CTX.get().anchor
+    hop = None if anchor is None else anchor.through_stored(on, far)
+    if anchor is None or hop is None:
+        return None
+    alias, same, over = hop
+    return Scan(anchor.relation, alias, ReadRole.VERSIONED_JOIN), same, over
 
 
 def _identify_repeat(r: PathRepeat) -> PathRepeat:
@@ -226,6 +239,15 @@ def _check_alias(alias: object) -> str:
     return name
 
 
+def _bind(alias: object, visible: set[str]) -> str:
+    """Add a path alias to *visible* (in place)."""
+    name = _check_alias(alias)
+    if name in visible:
+        raise UnsupportedConstruct(f"path alias {name!r} shadows an alias in scope")
+    visible.add(name)
+    return name
+
+
 def _lower_hop(h: object, visible: set[str], role: ReadRole) -> PathHop:
     """Lower one hop; its alias joins *visible* (in place)."""
     from sqldim.core.query.dgm.preds import _HopBase
@@ -236,10 +258,7 @@ def _lower_hop(h: object, visible: set[str], role: ReadRole) -> PathHop:
         raise UnsupportedConstruct(
             f"hop {h.label!r} needs an explicit table and on clause"
         )
-    alias = _check_alias(h.to_alias)
-    if alias in visible:
-        raise UnsupportedConstruct(f"path alias {alias!r} shadows an alias in scope")
-    visible.add(alias)
+    alias = _bind(h.to_alias, visible)
     scan = Scan(check_relation_name(h.table), alias, role)
     on = check_fragment(h.on, frozenset(visible))
     return PathHop(getattr(h, "kind", "hop"), h.label, scan, on)
@@ -261,6 +280,10 @@ def _lower_repeat(
     if start not in visible:
         raise UnsupportedConstruct(f"Repeat starts from {start!r}, not in scope")
     body = tuple(_lower_hop(h, visible, role) for h in _flatten_path(r.path))
+    if any(_through_stored(h.on, h.scan.alias) for h in body):
+        raise UnsupportedConstruct(
+            f"a Repeat from {start!r} over its version key, under as_of, is not emitted"
+        )
     if clash := iteration_clash(body[-1].scan.alias, visible):
         raise UnsupportedConstruct(
             f"aliases {clash} clash with Repeat iteration aliases"
@@ -292,6 +315,16 @@ def _lower_hops(
             continue
         hop = _lower_hop(h, visible, ReadRole.EXISTS_PATH)
         relations[hop.scan.alias] = hop.scan.relation
+        if (stored := _through_stored(hop.on, hop.scan.alias)) is not None:
+            if keyed:
+                raise UnsupportedConstruct(
+                    f"hop {hop.label!r} reads the anchor by its version key: under "
+                    "as_of, a strategy or a temporal mode over it is not emitted"
+                )
+            scan, same, over = stored
+            _bind(scan.alias, visible)
+            hops.append(PathHop(hop.kind, hop.label, scan, same))
+            hop = replace(hop, on=over)
         hops.append(_identify(hop) if keyed else hop)
     if not hops:
         raise UnsupportedConstruct("a PathPred needs at least one hop")
@@ -435,7 +468,17 @@ def _path_joins(q: "DGMQuery", scope: _Scope) -> list[Join | RepeatJoin]:
         visible = scope.add(alias, rel)
         scan = Scan(rel, alias, ReadRole.PATH_JOIN)
         required = alias not in q._optional
-        out.append(Join(scan, check_fragment(on, visible), version, required))
+        condition = check_fragment(on, visible)
+        if (stored := _through_stored(condition, alias)) is not None:
+            if not required:
+                raise UnsupportedConstruct(
+                    f"the optional path join {alias!r} reads the anchor by its "
+                    "version key, which is not emitted under as_of"
+                )
+            held, same, condition = stored
+            scope.add(held.alias, held.relation)
+            out.append(Join(held, same, None, required))
+        out.append(Join(scan, condition, version, required))
     return out
 
 
@@ -522,9 +565,14 @@ def _lower_band(q: "DGMQuery") -> BandQuery:
     scope = _Scope()
     scope.add(anchor_alias, table)
     anchor = Scan(table, anchor_alias, ReadRole.ANCHOR)
-    joins = _path_joins(q, scope) + _dim_joins(q, anchor_alias, scope)
-    with _context(relations=dict(scope.relations)):
-        return _band(q, anchor, joins, scope.frozen())
+    ids = _CTX.get().ids
+    model = None if ids is None else ids.model
+    read = anchor_version(model, table, anchor_alias, q._as_of)
+    with _context(anchor=read):
+        joins = _path_joins(q, scope) + _dim_joins(q, anchor_alias, scope)
+        with _context(relations=dict(scope.relations)):
+            band = _band(q, anchor, joins, scope.frozen())
+    return band if read is None else replace(band, where=read.where(band.where))
 
 
 def _band(q: "DGMQuery", anchor: Scan, joins: list, s: frozenset[str]) -> BandQuery:
