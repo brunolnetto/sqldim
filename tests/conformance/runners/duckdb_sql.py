@@ -464,7 +464,7 @@ def _fanout(eng: Engine) -> Callable[[Case], Any]:
 
     def run(case: Case) -> Any:
         fixture, i = INPUTS[case.fixture], case.input
-        agg = f"SUM(s.{i['prop']})" if i["fn"] == "SUM" else "COUNT(s.id)"
+        agg = f"SUM(s.{i['prop']})" if i["fn"] == "SUM" else "COUNT(s)"
         # PATHS is asked for explicitly; ENTITIES is left to the default (§4.2)
         over = {"over": "PATHS"} if i["over"] == "PATHS" else {}
         q = (

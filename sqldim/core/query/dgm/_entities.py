@@ -17,7 +17,9 @@ of its versions give the argument different values the evaluation fails
 with :class:`EntityValueConflict` rather than pick one.  ``MIN`` and ``MAX`` are
 the same under both units and are kept; so are ``COUNT(*)`` (a tuple count,
 not an aggregate of §4.2), a ``DISTINCT`` argument and an argument that
-references no alias.  An aggregate with ``FILTER`` or ``OVER`` has no
+references no alias.  ``COUNT(x)`` of an alias counts the instances of ``x``
+(``NodeArg``, §4.2): :func:`count_bound` first writes it over a column that is NULL
+where ``x`` is bound to nothing.  An aggregate with ``FILTER`` or ``OVER`` has no
 ENTITIES rendering and raises ``UnsupportedConstruct`` unless it is asked
 for with ``over="PATHS"``.
 """
@@ -34,6 +36,8 @@ __all__ = [
     "EntityValueConflict",
     "PATHS",
     "check_over",
+    "count_bound",
+    "counted_alias",
     "entity_aggregate",
     "entity_conflict",
 ]
@@ -70,6 +74,48 @@ def _close(sql: str, start: int) -> int:
 def _referenced(arg: str, aliases: Iterable[str]) -> list[str]:
     text = re.sub(r"'(?:[^']|'')*'", "''", arg)  # ignore string literals
     return [a for a in aliases if re.search(rf"(?<![\w.]){re.escape(a)}\.\w", text)]
+
+
+_DISTINCT = re.compile(r"DISTINCT\s+", re.IGNORECASE)
+
+
+def counted_alias(fn: str, arg: str, aliases: Iterable[str]) -> str | None:
+    """The alias ``x`` of ``COUNT(x)`` or ``COUNT(DISTINCT x)``, if it is one."""
+    name = _DISTINCT.sub("", arg.strip(), count=1).lower()
+    if fn.upper() != "COUNT":
+        return None
+    return next((a for a in aliases if a.lower() == name), None)
+
+
+def count_bound(sql: str, bound: Mapping[str, str | None]) -> str:
+    """*sql* with each ``COUNT(x)`` over a column of ``x`` that says it is bound.
+
+    An outer join binds the columns of ``x`` to NULL, and its row is still a
+    value, which ``COUNT`` counts.  *bound* maps each such alias to an expression
+    that is NULL only there, or to ``None`` when the query states none.
+    """
+    from sqldim.core.query.dgm.planner._ir import UnsupportedConstruct
+
+    out, pos = [], 0
+    while (m := _CALL.search(sql, pos)) is not None:
+        end = _close(sql, m.end())
+        arg = sql[m.end() : end].strip()
+        alias = counted_alias(m.group(1), arg, bound)
+        out.append(sql[pos : m.end()])
+        if alias is None:
+            out.append(sql[m.end() : end])
+        elif (column := bound[alias]) is None:
+            raise UnsupportedConstruct(
+                f"COUNT({arg}): {alias!r} may be bound to nothing, and its join does "
+                f"not say how to tell; count its key, as in COUNT({alias}.<key>)"
+            )
+        elif _DISTINCT.match(arg):
+            out.append(f"DISTINCT CASE WHEN ({column}) IS NOT NULL THEN {alias} END")
+        else:
+            out.append(column)
+        pos = end
+    out.append(sql[pos:])
+    return "".join(out)
 
 
 class EntityValueConflict(SemanticError):
@@ -126,6 +172,11 @@ def _rewrite(fn: str, arg: str, refs: list[str], names: list[str]) -> str:
     )
 
 
+def _same_under_both(fn: str, arg: str) -> bool:
+    """The call gives one answer for ENTITIES and for PATHS."""
+    return fn in ("MIN", "MAX") or arg == "*" or arg.upper().startswith("DISTINCT")
+
+
 def _one_call(
     sql: str, m: re.Match, aliases: Mapping[str, str], require: frozenset[str] | None
 ) -> tuple[str, int]:
@@ -136,16 +187,19 @@ def _one_call(
     end = _close(sql, m.end())
     arg = sql[m.end() : end].strip()
     original = sql[m.start() : end + 1]
-    refs = _referenced(arg, aliases)
-    distinct = arg.upper().startswith("DISTINCT")
-    skip = require is not None and not require & set(refs)
-    if fn in ("MIN", "MAX") or arg == "*" or distinct or not refs or skip:
+    node = counted_alias(fn, arg, aliases)
+    refs = [node] if node is not None else _referenced(arg, aliases)
+    if _same_under_both(fn, arg) or not (
+        refs if require is None else require & {*refs}
+    ):
         return original, end + 1
     if _TRAILER.match(sql, end + 1):
         raise UnsupportedConstruct(
             f"{original}… with FILTER or OVER has no ENTITIES rendering (§4.2); "
             "write it with over='PATHS' if a measure per path instance is meant"
         )
+    if node is not None:
+        return f"COUNT(DISTINCT {aliases[node]})", end + 1
     return _rewrite(fn, arg, [aliases[a] for a in refs], refs), end + 1
 
 

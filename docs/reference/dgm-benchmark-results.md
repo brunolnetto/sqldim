@@ -60,9 +60,10 @@ was fixed since.
 - **One refusal of the wrong kind (#297).** `K_SHORTEST(0)` is an invalid query, and it is
   reported as a feature that is missing (AB-SEM-110).
 
-Outside the corpus, writing the adapter showed one more: `COUNT(o)` over a fan-out
-counts the rows and not the distinct `o` (#295). `COUNT(o.order_line_id)` is right, and
-is the form that AB-SEM-016 uses.
+Outside the corpus, writing the adapter showed one more, **fixed since (#295)**:
+`COUNT(o)` over a fan-out counted the rows and not the distinct `o`. The adapter used
+`COUNT(o.order_line_id)` in the first run. AB-SEM-016 and AB-SEM-018 now use the
+literal form.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->
 

@@ -7,10 +7,16 @@ public API.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Iterator
 
 from sqldim.exceptions import SemanticError
-from sqldim.core.query.dgm._entities import ENTITIES, PATHS, entity_aggregate
+from sqldim.core.query.dgm._entities import (
+    ENTITIES,
+    PATHS,
+    count_bound,
+    entity_aggregate,
+)
 from sqldim.core.query.dgm._dim_joins import (
     dim_join_steps,
     quote,
@@ -234,6 +240,36 @@ def _entity_keys(q: "DGMQuery") -> dict[str, str]:
     }
 
 
+_NOT_A_CONJUNCTION = re.compile(r"\b(OR|NOT|CASE|BETWEEN)\b|'", re.IGNORECASE)
+_EQUALITY = re.compile(r"\s*(\w+)\.(\w+)\s*=\s*(\w+)\.(\w+)\s*")
+
+
+def _matched_column(on: str, alias: str) -> str | None:
+    """A column of *alias* that *on* compares for equality: a row that the join
+    matched has a value in it."""
+    if _NOT_A_CONJUNCTION.search(on):
+        return None
+    for part in re.split(r"\bAND\b", on, flags=re.IGNORECASE):
+        if (m := _EQUALITY.fullmatch(part)) is None:
+            continue
+        for owner, column in ((m[1], m[2]), (m[3], m[4])):
+            if owner == alias:
+                return f"{alias}.{column}"
+    return None
+
+
+def _maybe_unbound(q: "DGMQuery", keys: dict[str, str]) -> dict[str, str | None]:
+    """Each alias that an outer join may bind to nothing, with what tells it."""
+    out: dict[str, str | None] = dict(keys)
+    for join in q._joins:
+        if isinstance(join, Repeat):
+            if join.to_alias in q._optional:
+                out[join.to_alias] = None
+        elif join[1] in q._optional:
+            out[join[1]] = _matched_column(join[2], join[1])
+    return out
+
+
 def rendered_aggregates(q: "DGMQuery") -> dict[str, str]:
     """The aggregate expressions of *q* under their ``over`` (§4.2).
 
@@ -250,12 +286,14 @@ def rendered_aggregates(q: "DGMQuery") -> dict[str, str]:
     aliases.update(keys)
     # without a PathJoin only an aggregate over a dimension-join alias fans out
     require = None if q._joins else keys
-    return {
-        name: expr
-        if q._agg_over.get(name, ENTITIES) == PATHS
-        else entity_aggregate(expr, aliases, require=require)
-        for name, expr in q._agg_exprs.items()
-    }
+    unbound = _maybe_unbound(q, keys)
+    out = {}
+    for name, sql in q._agg_exprs.items():
+        expr = count_bound(sql, unbound)
+        if q._agg_over.get(name, ENTITIES) != PATHS:
+            expr = entity_aggregate(expr, aliases, require=require)
+        out[name] = expr
+    return out
 
 
 def _build_select_list(q: "DGMQuery") -> list[str]:
