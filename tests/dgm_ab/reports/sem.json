@@ -1,0 +1,3773 @@
+{
+ "schema_version": "1",
+ "run_id": "sem-9f3f614281c7",
+ "created_at": "2026-12-26T00:05:16Z",
+ "track": "SEM",
+ "system": "sqldim",
+ "manifest": {
+  "spec_version": "0.26",
+  "spec_sha256": "08fc08b4b68b25de9608f14b63a7060d3bdb419c1515bbebe967cc777d5bf541",
+  "runtime_version": "2.0.1",
+  "runtime_commit": "9f3f614281c77161f9fed93fe094577ff3a651ec",
+  "runtime_dirty": false,
+  "entry_point": "DGMPlanner(model=…).plan_query(q) for SQL_DUCKDB on DuckDB; QuestionAlgebra.to_sql; dgm_validate_invariant",
+  "corpus_version": "1",
+  "corpus_sha256": "524e38bfbffbfa8e73433b29c3ffaaa4807fc9315f676bddae5c0854f9e184b1",
+  "dataset_version": "shop-1",
+  "dataset_sha256": "deb0d82d70121b0bdec5fd4bdaa39819a80092e7d83e9bff0b76ded17ce22223",
+  "seed": 0,
+  "duckdb_version": "2.0.1",
+  "python_version": "3.12.15",
+  "platform": "Linux x86_64",
+  "lock_sha256": "f6f0e85f255cdccfd69577352f5029fa87c94a4e0f8e2a53cfc63f6fffa517e5",
+  "language_model": null
+ },
+ "results": [
+  {
+   "case_id": "AB-SEM-001",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "holds",
+      "type": "boolean",
+      "tolerance": null
+     },
+     {
+      "name": "checked",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      true,
+      21
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-002",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "holds",
+      "type": "boolean",
+      "tolerance": null
+     },
+     {
+      "name": "instance",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "property",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      false,
+      "E2",
+      "status"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-003",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "holds",
+      "type": "boolean",
+      "tolerance": null
+     },
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      false,
+      "C1"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-004",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "holds",
+      "type": "boolean",
+      "tolerance": null
+     },
+     {
+      "name": "customer_version_id",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      false,
+      5
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-005",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "a check that a CAUSAL edge type is acyclic",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-006",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "a hop follows a declared edge type",
+    "message": "§2.1: a verb hop 'shipped_in' from Product to ShipmentLine is over no declared edge type"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-007",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "ConversionException",
+    "message": "Conversion Error: Could not convert string \"many\" to DECIMAL(12,2)\n\nLINE 3: WHERE o.revenue > 'many'\n                          ^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-008",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "brand",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "Acme",
+      "587.10"
+     ],
+     [
+      "Bora",
+      "90.30"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-009",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "brand",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "low",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "high",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "mean",
+      "type": "real",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "Acme",
+      "45.50",
+      "89.90",
+      "63.26"
+     ],
+     [
+      "Bora",
+      "0.10",
+      "30.00",
+      "20.033333333333335"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-010",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "677.40"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-011",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "snapshot_date",
+      "type": "date",
+      "tolerance": null
+     },
+     {
+      "name": "units",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "P1",
+      "2024-04-30",
+      14
+     ],
+     [
+      "P2",
+      "2024-04-30",
+      20
+     ],
+     [
+      "P1",
+      "2024-05-15",
+      5
+     ],
+     [
+      "P2",
+      "2024-05-31",
+      0
+     ],
+     [
+      "P1",
+      "2024-05-31",
+      8
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-012",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "units",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "P1",
+      14
+     ],
+     [
+      "P2",
+      20
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-013",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "P1",
+      "359.60"
+     ],
+     [
+      "P2",
+      "227.50"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-014",
+   "revision": 1,
+   "trial": 1,
+   "expected": "empty",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "empty",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ]
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-015",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "587.50"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-016",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "lines",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      7
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-017",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "857.20"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-018",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "paths",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      8
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-019",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "parcels",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "North",
+      "391.00",
+      5
+     ],
+     [
+      "South",
+      "196.50",
+      3
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-020",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "AD3",
+    "message": "AD3: SUM over o.unit_price: OrderLine.unit_price is NON_ADDITIVE; recompute the figure from additive measures"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-021",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "AD2",
+    "message": "AD2: SUM over i.on_hand: InventorySnapshot is not summable across TIME; group by i.snapshot_date, pin one period, or use AVG"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-022",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "AD2",
+    "message": "AD2: SUM over i.network_on_order: InventorySnapshot.network_on_order is not summable across Warehouse; group by the key of Warehouse, pin one Warehouse, or use AVG"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-023",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "a dimension attribute is not summed",
+    "message": "§2.4: SUM over c.birth_year: a property of the dimension Customer is not a measure; it admits MIN, MAX, AVG and COUNT"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-024",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "TemporalWindow LATEST, EARLIEST",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-025",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "TemporalWindow LATEST, EARLIEST",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-026",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "PathAgg over a path: it renders the aggregate without the path",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-027",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "South",
+      "286.40"
+     ],
+     [
+      "North",
+      "391.00"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-028",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "North",
+      "119.90"
+     ],
+     [
+      "South",
+      "171.00"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-029",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "North",
+      "30.00"
+     ],
+     [
+      "South",
+      "361.00"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-030",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "North",
+      "30.00"
+     ],
+     [
+      "South",
+      "89.90"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-031",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "North",
+      "391.00"
+     ],
+     [
+      "South",
+      "286.40"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-032",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "AS_WAS needs an event time",
+    "message": "join_dim('dim_customer'): AS_WAS, the default (§2.5), reads the version in force when the fact happened; pass event_time= (the fact's event timestamp column), version_key= when the fact stores a version surrogate, or mode='AS_IS'"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-033",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C1",
+      "North"
+     ],
+     [
+      "C4",
+      "North"
+     ],
+     [
+      "C3",
+      "South"
+     ],
+     [
+      "C1",
+      "South"
+     ],
+     [
+      "C2",
+      "North"
+     ],
+     [
+      "C5",
+      "South"
+     ],
+     [
+      "C6",
+      "North"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": false,
+   "verdict": "wrong_answer",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-034",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "segment",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "business",
+      "91.00"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-035",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "supplier_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "F2"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-036",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "supplier_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "P2",
+      "F1"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-037",
+   "revision": 1,
+   "trial": 1,
+   "expected": "empty",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "empty",
+    "columns": [
+     {
+      "name": "supplier_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ]
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-038",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "North",
+      "91.00"
+     ],
+     [
+      "South",
+      "556.40"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-039",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "STRICT rejects a missing version",
+    "message": "'d_dim_customer': a fact refers to an entity that has no version at the instant read (§2.5); node_resolution=STRICT rejects the query"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-040",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "a missing version needs a stated policy",
+    "message": "'d_dim_customer': a fact refers to an entity that has no version at the instant read (§2.5); state node_resolution='LAX' to leave those facts out, or 'STRICT' to reject the query; neither is a default"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-041",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "BinderException",
+    "message": "Binder Error: Table \"s\" does not have a column named \"valid_from\"\n\nCandidate bindings: : \"delivered_at\"\n\nLINE 3: ..._shipment_line s ON s.order_line_id = o.order_line_id AND (s.valid_from IS NULL OR s.valid_from <= '2024-06-30 00:00...\n                                                                      ^^^^^^^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-042",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "BEFORE is not lowered by this IR version",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-043",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "MEETS is not lowered by this IR version",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-044",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "TO2",
+    "message": "MEETS takes two Intervals (start, end); a TimePoint is not widened to an interval (TO2)"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-045",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "'SUM(o.revenue) OVER (ORDER BY o.ordered_at YTD)' is not one SQL expression",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-046",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "'SUM(o.revenue) OVER (ORDER BY o.ordered_at ROLLING(30 days))' is not one SQL expression",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-047",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "\"SUM(o.revenue) OVER (ORDER BY o.ordered_at TRAILING(3, 'MONTH'))\" is not one SQL expression",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-048",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "DeltaQuery as a query: it renders a SQL comment",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-049",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "DeltaQuery as a query: it renders a SQL comment",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-050",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "bought",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C5",
+      "91.00",
+      "91.00"
+     ],
+     [
+      "C6",
+      "30.00",
+      "30.00"
+     ],
+     [
+      "C1",
+      "315.50",
+      "169.90"
+     ],
+     [
+      "C2",
+      "91.00",
+      null
+     ],
+     [
+      "C3",
+      "149.90",
+      null
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-051",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "orders",
+      "type": "integer",
+      "tolerance": null
+     },
+     {
+      "name": "bought",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C5",
+      0,
+      null,
+      "91.00"
+     ],
+     [
+      "C1",
+      1,
+      "45.50",
+      "80.00"
+     ],
+     [
+      "C2",
+      1,
+      "91.00",
+      null
+     ],
+     [
+      "C3",
+      2,
+      "149.90",
+      null
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-052",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "rate",
+      "type": "real",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C5",
+      null
+     ],
+     [
+      "C1",
+      "1.0"
+     ],
+     [
+      "C2",
+      "0.0"
+     ],
+     [
+      "C3",
+      "0.0"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-053",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "bought",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "677.40",
+      "290.90"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-054",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "bought",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "P3",
+      "90.00",
+      "30.00"
+     ],
+     [
+      "P2",
+      "227.50",
+      null
+     ],
+     [
+      "P1",
+      "359.60",
+      "89.90"
+     ],
+     [
+      "P4",
+      "0.30",
+      null
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-055",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "month",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "ordered",
+      "type": "integer",
+      "tolerance": null
+     },
+     {
+      "name": "shipped",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "2024-02",
+      7,
+      7
+     ],
+     [
+      "2024-06",
+      2,
+      1
+     ],
+     [
+      "2024-03",
+      2,
+      2
+     ],
+     [
+      "2024-05",
+      4,
+      3
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-056",
+   "revision": 1,
+   "trial": 1,
+   "expected": "empty",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "empty",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "bought",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ]
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-057",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "DA1",
+    "message": "DA1: aggregate SUM(o.revenue - r.refund) references more than one fact branch"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-058",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "DA3",
+    "message": "DA3: a Where predicate references two fact branches; it would pair instances of facts the constellation does not relate"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-059",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "DA2",
+    "message": "DA2: GroupBy key 'o.order_number' is not an attribute of a dimension shared by every fact branch"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-060",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "bought",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "P2",
+      "227.50",
+      "91.00"
+     ],
+     [
+      "P3",
+      "90.00",
+      "30.00"
+     ],
+     [
+      "P1",
+      "359.60",
+      "169.90"
+     ],
+     [
+      "P4",
+      "0.30",
+      null
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-061",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "DA2",
+    "message": "§3.2: ShipmentLine and DeliveryEvent are joined through Carrier, which is not declared Conformed for them"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-062",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "BinderException",
+    "message": "Binder Error: Table \"o\" does not have a column named \"valid_from\"\n\nCandidate bindings: : \"promised_on\"\n\nLINE 5: ... fact_order_line o ON o.customer_id = c.customer_id AND (o.valid_from IS NULL OR o.valid_from <= '2024-03-31 00:00...\n                                                                    ^^^^^^^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-063",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "Band 3 over a drill-across is not rendered",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-064",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C3"
+     ],
+     [
+      "C2"
+     ],
+     [
+      "C5"
+     ],
+     [
+      "C1"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-065",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C3"
+     ],
+     [
+      "C2"
+     ],
+     [
+      "C5"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-066",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C2"
+     ],
+     [
+      "C6"
+     ],
+     [
+      "C3"
+     ],
+     [
+      "C1"
+     ],
+     [
+      "C4"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": false,
+   "verdict": "wrong_answer",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-067",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C4"
+     ],
+     [
+      "C1"
+     ],
+     [
+      "C6"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-068",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C2"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-069",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "order_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "L1"
+     ],
+     [
+      "L8"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-070",
+   "revision": 1,
+   "trial": 1,
+   "expected": "empty",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "empty",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ]
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-071",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "a path alias is not an alias of the context",
+    "message": "PathPred alias ['o'] is an alias of the join context; C ∩ L ≠ ∅ is rejected (§3.5)"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-072",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "PathPred on_empty = VACUOUS",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-073",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "order_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "L1"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-074",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "order_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "L5"
+     ],
+     [
+      "L3"
+     ],
+     [
+      "L6"
+     ],
+     [
+      "L7"
+     ],
+     [
+      "L8"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-075",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "shipment_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "S3"
+     ],
+     [
+      "S4"
+     ],
+     [
+      "S6"
+     ],
+     [
+      "S8"
+     ],
+     [
+      "S7"
+     ],
+     [
+      "S1"
+     ],
+     [
+      "S5"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-076",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "order_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "L4"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-077",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "NULL is not a literal",
+    "message": "ScalarPred(…, '=', None): NULL is not a literal (§4.1); test it with op 'IS' or 'IS NOT'"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-078",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E10"
+     ],
+     [
+      "E17"
+     ],
+     [
+      "E4"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-079",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E10"
+     ],
+     [
+      "E13"
+     ],
+     [
+      "E15"
+     ],
+     [
+      "E4"
+     ],
+     [
+      "E1"
+     ],
+     [
+      "E8"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-080",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E10"
+     ],
+     [
+      "E17"
+     ],
+     [
+      "E1"
+     ],
+     [
+      "E13"
+     ],
+     [
+      "E15"
+     ],
+     [
+      "E8"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-081",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E10"
+     ],
+     [
+      "E11"
+     ],
+     [
+      "E17"
+     ],
+     [
+      "E13"
+     ],
+     [
+      "E15"
+     ],
+     [
+      "E1"
+     ],
+     [
+      "E8"
+     ],
+     [
+      "E2"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-082",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E17"
+     ],
+     [
+      "E10"
+     ],
+     [
+      "E4"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-083",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E13"
+     ],
+     [
+      "E15"
+     ],
+     [
+      "E1"
+     ],
+     [
+      "E8"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-084",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E7"
+     ],
+     [
+      "E6"
+     ],
+     [
+      "E12"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-085",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E6"
+     ],
+     [
+      "E12"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-086",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "event_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "E11"
+     ],
+     [
+      "E14"
+     ],
+     [
+      "E2"
+     ],
+     [
+      "E18"
+     ],
+     [
+      "E5"
+     ],
+     [
+      "E16"
+     ],
+     [
+      "E3"
+     ],
+     [
+      "E9"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-087",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "order_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "L6"
+     ],
+     [
+      "L7"
+     ],
+     [
+      "L8"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-088",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "a past mode needs a time-ordered path",
+    "message": "'child_of' is not a time-ordered edge type (BridgeSemantics CAUSAL, TEMPORAL or SUPERSESSION, §2.3): ONCE, PREVIOUSLY and SINCE are evaluated on G^T over time-ordered edge types only (§4.1)"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-089",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "FORALL is not combined with ONCE or SINCE",
+    "message": "FORALL with ONCE or SINCE is rejected (§4.1)"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-090",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "a temporal mode over a Repeat is evaluated for a pattern that is one Repeat over a one-hop body, whose positions are the iterations' end nodes (§3.2); other patterns mix positions of hops and iterations, which this IR version does not emit",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-091",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "Monitor",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-092",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "Monitor",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-093",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "category_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "K2"
+     ],
+     [
+      "K1"
+     ],
+     [
+      "K3"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-094",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "category_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "K2"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-095",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "category_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "K2"
+     ],
+     [
+      "K1"
+     ],
+     [
+      "K3"
+     ],
+     [
+      "K4"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-096",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "warehouse_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "paths",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "W2",
+      1
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-097",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "warehouse_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "paths",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "W1",
+      1
+     ],
+     [
+      "W2",
+      1
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-098",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "warehouse_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "paths",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "W2",
+      2
+     ],
+     [
+      "W1",
+      2
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-099",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "category_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "K5",
+      "90.00"
+     ],
+     [
+      "K2",
+      "587.10"
+     ],
+     [
+      "K1",
+      "677.10"
+     ],
+     [
+      "K3",
+      "359.60"
+     ],
+     [
+      "K4",
+      "359.60"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-100",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "R2",
+    "message": "Repeat: max must be UNBOUNDED or a natural number with max ≥ 1 and max ≥ min (R2), got min=3, max=2"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-101",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "R3",
+    "message": "Repeat: the body contains no Repeat (R3)"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-102",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "R4",
+    "message": "Repeat: mode=WALK requires a finite max (R4)"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-103",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "'lvl' names no typed alias of the context: qualify it with one",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-104",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "only a one-hop Repeat body is emitted",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-105",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "a Repeat PathJoin under as_of needs version resolution per iteration, which this IR version does not emit",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-106",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "order_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "L6"
+     ],
+     [
+      "L7"
+     ],
+     [
+      "L8"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-107",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "shipment_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "S3"
+     ],
+     [
+      "S6"
+     ],
+     [
+      "S5"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-108",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "shipment_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "S3"
+     ],
+     [
+      "S4"
+     ],
+     [
+      "S6"
+     ],
+     [
+      "S2"
+     ],
+     [
+      "S1"
+     ],
+     [
+      "S5"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-109",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "order_line_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "L6"
+     ],
+     [
+      "L7"
+     ],
+     [
+      "L8"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-110",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "K_SHORTEST needs k ≥ 1 (§3.3), got 0",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "misreported",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-111",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "strategy MIN_WEIGHT orders instances by ≺ (§3.3), which breaks ties by entity keys; those of 'bridge_warehouse_route' are not declared: plan the query with DGMPlanner(model=…) whose NodeTable maps that relation without a version_key (§2.6)",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-112",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "PathPred(promote=True) is not supported",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-113",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "SignaturePred is not lowered by this IR version",
+    "error_type": "UnsupportedConstruct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-114",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "comments and statement separators are not allowed: \"degree(direction='IN') /* alias=f */\"",
+    "error_type": "UnsafeFragment"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-115",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "comments and statement separators are not allowed: 'reachable() /* src=k, tgt=a */'",
+    "error_type": "UnsafeFragment"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-116",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "Where reads PropRef only",
+    "message": "B1 Where only admits PropRef; found AggRef. Use Having (B2) for AggRef or Qualify (B3) for WinRef."
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-117",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "Where reads PropRef only",
+    "message": "B1 Where only admits PropRef; found WinRef. Use Having (B2) for AggRef or Qualify (B3) for WinRef."
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-118",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "Having reads AggRef only",
+    "message": "B2 Having only admits AggRef; found PropRef. Use Where (B1) for PropRef or Qualify (B3) for WinRef."
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-119",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "Having takes no PathPred",
+    "message": "PathPred is not allowed in Having (B2)."
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-120",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "Having reads AggRef only",
+    "message": "B2 Having only admits AggRef; found WinRef. Use Where (B1) for PropRef or Qualify (B3) for WinRef."
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-121",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "Qualify reads WinRef only",
+    "message": "B3 Qualify only admits WinRef; found AggRef. Use Where (B1) for PropRef or Having (B2) for AggRef."
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-122",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "Qualify takes no PathPred",
+    "message": "PathPred is not allowed in Qualify (B3)."
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-123",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "BinderException",
+    "message": "Binder Error: column \"revenue\" must appear in the GROUP BY clause or must be part of an aggregate function.\nEither add it to the GROUP BY list, or use ANY_VALUE(\"revenue\") if the exact value of \"revenue\" is not important.\n\nLINE 1: ..., ROW_NUMBER() OVER (PARTITION BY c.customer_id ORDER BY revenue DESC) AS place\n                                                                    ^^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-124",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "BinderException",
+    "message": "Binder Error: column \"revenue\" must appear in the GROUP BY clause or must be part of an aggregate function.\nEither add it to the GROUP BY list, or use ANY_VALUE(\"revenue\") if the exact value of \"revenue\" is not important.\n\nLINE 1: ..._line_id, SUM(o.revenue) AS revenue, RANK() OVER (ORDER BY revenue DESC) AS place\n                                                                      ^^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-125",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "BinderException",
+    "message": "Binder Error: column \"revenue\" must appear in the GROUP BY clause or must be part of an aggregate function.\nEither add it to the GROUP BY list, or use ANY_VALUE(\"revenue\") if the exact value of \"revenue\" is not important.\n\nLINE 1: ... FILTER (WHERE (o.revenue) IS NOT NULL)))) END AS revenue, SUM(revenue) OVER (PARTITION BY p.product_id ORDER BY o.order_l...\n                                                                          ^^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-126",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "BinderException",
+    "message": "Binder Error: column \"revenue\" must appear in the GROUP BY clause or must be part of an aggregate function.\nEither add it to the GROUP BY list, or use ANY_VALUE(\"revenue\") if the exact value of \"revenue\" is not important.\n\nLINE 1: ... FILTER (WHERE (o.revenue) IS NOT NULL)))) END AS revenue, LAG(revenue, 1) OVER (ORDER BY d.month) AS before\n                                                                          ^^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-127",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "BinderException",
+    "message": "Binder Error: column \"revenue\" must appear in the GROUP BY clause or must be part of an aggregate function.\nEither add it to the GROUP BY list, or use ANY_VALUE(\"revenue\") if the exact value of \"revenue\" is not important.\n\nLINE 1: ....region, SUM(o.revenue) AS revenue, RANK() OVER (ORDER BY revenue DESC) AS place\n                                                                     ^^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-128",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "BinderException",
+    "message": "Binder Error: column \"revenue\" must appear in the GROUP BY clause or must be part of an aggregate function.\nEither add it to the GROUP BY list, or use ANY_VALUE(\"revenue\") if the exact value of \"revenue\" is not important.\n\nLINE 1: ...) IS NOT NULL)))) END AS revenue, ROW_NUMBER() OVER (ORDER BY o.revenue DESC) AS place\n                                                                         ^^^^^^^^^",
+    "inconclusive": false
+   },
+   "matched": null,
+   "verdict": "error",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-129",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C5"
+     ],
+     [
+      "C2"
+     ],
+     [
+      "C3"
+     ],
+     [
+      "C1"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-130",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C5"
+     ],
+     [
+      "C6"
+     ],
+     [
+      "C1"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-131",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "C2"
+     ],
+     [
+      "C3"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-132",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "brand",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "bought",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "brand_bought",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "P1",
+      "Acme",
+      "359.60",
+      "587.10"
+     ],
+     [
+      "P3",
+      "Bora",
+      "90.00",
+      "90.30"
+     ],
+     [
+      "P2",
+      "Acme",
+      "227.50",
+      "587.10"
+     ],
+     [
+      "P4",
+      "Bora",
+      "0.30",
+      "90.30"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-133",
+   "revision": 1,
+   "trial": 1,
+   "expected": "empty",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "empty",
+    "columns": [
+     {
+      "name": "customer_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ]
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  }
+ ],
+ "not_run": [],
+ "complete": true,
+ "rates": {
+  "coverage": {
+   "count": 17,
+   "of": 25
+  },
+  "valid_recall": {
+   "count": 70,
+   "of": 77
+  },
+  "false_refusal": {
+   "count": 0,
+   "of": 77
+  },
+  "invalid_rejection": {
+   "count": 27,
+   "of": 28
+  },
+  "false_success": {
+   "count": 0,
+   "of": 31
+  }
+ }
+}
