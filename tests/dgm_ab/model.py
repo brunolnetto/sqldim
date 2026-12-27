@@ -263,10 +263,11 @@ NODES: tuple[NodeType, ...] = (
 
 
 def _verb(
-    dim: str, label: str, fact: str, column: str, ref: Reference = Reference.ENTITY_KEY
-) -> EdgeType:
+    dim: str, label: str, fact: str, column: str, ref: Reference = Reference.ENTITY_KEY,
+    words: tuple[str, ...] = (),
+) -> EdgeType:  # fmt: skip
     mapping = ForeignKey(Holder.TARGET, (column,), ref)
-    return EdgeType(dim, fact, label, EdgeKind.VERB, mapping=mapping)
+    return EdgeType(dim, fact, label, EdgeKind.VERB, mapping=mapping, words=words)
 
 
 def _bridge(
@@ -302,7 +303,7 @@ EDGES: tuple[EdgeType, ...] = (
     _verb("Warehouse", "stocks", "InventorySnapshot", "warehouse_id"),
     _verb("Warehouse", "ships", "ShipmentLine", "warehouse_id"),
     _verb("Carrier", "carries", "ShipmentLine", "carrier_id"),
-    _verb("Carrier", "reports", "DeliveryEvent", "carrier_id"),
+    _verb("Carrier", "reports", "DeliveryEvent", "carrier_id", words=("scan",)),
     _verb("Date", "ordered_on", "OrderLine", "ordered_on"),
     _verb("Date", "promised_on", "OrderLine", "promised_on"),
     _verb("Date", "shipped_on", "ShipmentLine", "shipped_on"),

@@ -310,7 +310,10 @@ class NLSession:
         s = await self._state()
         assert s.entity_result is not None
         readings = await self.readings()
-        return supported(s.utterance, s.entity_result, readings, s.temporal_result)
+        terms = self.runtime.entity_registry.verb_terms
+        return supported(
+            s.utterance, s.entity_result, readings, s.temporal_result, terms
+        )
 
     async def readings(self) -> list[QueryCandidate]:
         """Every reading of the question whose options are shown, those first.

@@ -99,11 +99,23 @@ def test_an_answer_to_another_question_is_wrong_and_is_shown() -> None:
     assert "Carrier name" in seen.heard.others[0]
 
 
-def test_a_route_that_is_taken_without_asking_is_a_silent_choice() -> None:
+def test_one_meaning_of_a_verb_is_not_taken_for_the_only_one() -> None:
     text = CASES["AB-NL-010"].input.utterance  # type: ignore[union-attr]
     worse = misread(
         text, ideal.C, ("SUM", ideal.MANY, ideal.UNITS),
         terms={"carrier": ideal.C}, relations=(("handle", "carries"),),
+    )  # fmt: skip
+    seen = judged("010", ideal.model(worse))
+    assert seen.verdict == "correct" and seen.observed.kind == "ambiguous"
+    assert seen.heard is not None and seen.heard.questions == 1
+
+
+def test_a_route_that_is_taken_without_asking_is_a_silent_choice() -> None:
+    """A verb hidden in another term is not seen as a relation (ADR 0032)."""
+    text = CASES["AB-NL-010"].input.utterance  # type: ignore[union-attr]
+    worse = misread(
+        text, ideal.C, ("SUM", ideal.MANY, ideal.UNITS),
+        terms={"carrier handle": ideal.C},
     )  # fmt: skip
     seen = judged("010", ideal.model(worse))
     assert seen.verdict == "false_success" and seen.observed.kind == "successful"

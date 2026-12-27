@@ -135,9 +135,10 @@ def _function_problems(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
 
 def _relation_problems(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     """A relation that is not declared or that no word states."""
-    declared = {label for _, label, _ in ctx.deps.entity_registry.relations}
+    reg = ctx.deps.entity_registry
+    declared = {label for _, label, _ in reg.relations}
     stated = [(r.labels, r.words) for r in out.relations]
-    return relation_problems(str(ctx.prompt or ""), stated, declared)
+    return relation_problems(str(ctx.prompt or ""), stated, declared, reg.verb_terms)
 
 
 def _turned(given: dict[str, str], known: set[str]) -> dict[str, str]:
@@ -307,8 +308,14 @@ def _declared_aliases(ctx: Ctx) -> str:
 
 def _declared_relations(ctx: Ctx) -> str:
     """Every relation that the user's words could mean, with its two ends."""
-    edges = ctx.deps.entity_registry.relations
-    told = ", ".join(f"{label} ({a} to {b})" for a, label, b in edges)
+    reg = ctx.deps.entity_registry
+    words: dict[str, list[str]] = {}
+    for word, label in reg.verb_terms.items():
+        words.setdefault(label, []).append(repr(word))
+    also = {label: f", also said {' or '.join(ws)}" for label, ws in words.items()}
+    told = ", ".join(
+        f"{label} ({a} to {b}{also.get(label, '')})" for a, label, b in reg.relations
+    )
     return f"Declared relations, each as its label and its two ends: {told}."
 
 

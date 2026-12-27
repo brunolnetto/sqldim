@@ -101,7 +101,8 @@ class GroundedEntityRegistry(EntityRegistry):
 
     ``alias_types`` maps each alias to a node type of the schema and is fixed
     at construction; ``node_terms`` may only name a bound alias.  ``agg_terms``
-    starts with the words of :data:`AGG_TERMS`.
+    starts with the words of :data:`AGG_TERMS`, and ``verb_terms`` with the
+    words that the schema declares for each relation.
     """
 
     def __init__(self, vocab: SchemaVocabulary, aliases: Mapping[str, str]) -> None:
@@ -114,6 +115,9 @@ class GroundedEntityRegistry(EntityRegistry):
         self.vocab = vocab
         self.alias_types: Mapping[str, str] = MappingProxyType(bound)
         self.verb_labels = VerbLabels(vocab)
+        for edge in vocab.model.edge_types:
+            for word in edge.words:
+                self.register_verb(word, edge.label)
 
     @property
     def relations(self) -> tuple[tuple[str, str, str], ...]:
@@ -125,6 +129,11 @@ class GroundedEntityRegistry(EntityRegistry):
         if alias not in self.alias_types:
             raise UnknownIdentifier(f"alias {alias!r} is not bound to a node type")
         super().register_node(nl_term, alias)
+
+    def register_verb(self, nl_term: str, verb_label: str) -> None:
+        if verb_label not in {label for _, label, _ in self.relations}:
+            raise UnknownIdentifier(f"{verb_label!r} is not a declared relation")
+        super().register_verb(nl_term, verb_label)
 
     def prop_refs(self, node_type: str) -> list[str]:
         """``alias.prop`` for every alias of *node_type* (``get_valid_prop_refs``)."""

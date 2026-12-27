@@ -121,7 +121,9 @@ from sqldim.core.query.dgm.runtime._functions import (  # noqa: F401
 )
 from sqldim.core.query.dgm.runtime._relations import (  # noqa: F401
     GroundedRelation,
+    declared_labels,
     relation_problems,
+    roots,
 )
 from sqldim.core.query.dgm.runtime._values import (  # noqa: F401
     GroundedValue,

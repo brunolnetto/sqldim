@@ -217,6 +217,9 @@ after two retries the turn fails.
 
 A word that says how two kinds of records are connected, such as “handled”, is
 quoted in the same way in `relations`, with every declared relation it could mean.
+An edge type declares the words that state it besides its label:
+`EdgeType(..., words=("scan",))`. A verb that is neither the label nor declared does
+not rule any route out, so it is asked back if the routes give different answers.
 The questions over a route that the words support are listed first.
 
 The words that changed nothing in the query are shown with the options. The list

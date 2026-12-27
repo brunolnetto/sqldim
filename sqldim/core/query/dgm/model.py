@@ -297,6 +297,10 @@ class EdgeType:
 
     ``weighted``, ``validity`` and ``many_to_many`` are the declarations M4
     reads; ``properties`` is ``K_S(e)``.
+
+    ``words`` are the user's words that state this relation besides its label,
+    such as "scan" for ``reports`` (§11.3, D68).  They change how a question is
+    read, never what a query means, so they are no part of ``schema_version``.
     """
 
     source: str
@@ -308,9 +312,15 @@ class EdgeType:
     validity: bool = False
     many_to_many: bool = False
     mapping: EdgeMapping | None = None
+    words: tuple[str, ...] = field(default=(), metadata={"versioned": False})
 
     def __post_init__(self) -> None:
         _require(bool(self.label), f"{self.term}: label must be non-empty")
+        _require(
+            not isinstance(self.words, str) and all(w.strip() for w in self.words),
+            f"{self.term}: words is a list of non-empty words",
+        )
+        object.__setattr__(self, "words", tuple(self.words))
         object.__setattr__(
             self, "kind", _coerce(EdgeKind, self.kind, f"{self.term}: τ_E")
         )
@@ -415,6 +425,18 @@ class DGMModel:
             triple = (e.source, e.target, e.label)
             _require(triple not in seen, f"{e.term}: edge type declared twice")
             seen.add(triple)
+        self._check_words()
+
+    def _check_words(self) -> None:
+        """A word states one relation: one that could mean two is asked back."""
+        states: dict[str, str] = {}
+        for e in self.edge_types:
+            for word in e.words:
+                label = states.setdefault(word.casefold(), e.label)
+                _require(
+                    label == e.label,
+                    f"{word!r} is declared for two relations, {label} and {e.label}",
+                )
 
     def _check_sigma(self) -> None:
         unknown = sorted(self.sigma_kinds - ANNOTATION_KINDS)

@@ -180,7 +180,7 @@ reaches its product directly and also through its order line.
 | `stocks` | `Warehouse` → `InventorySnapshot` | verb | 1:N | column `InventorySnapshot.warehouse_id` | Where it is in stock. |
 | `ships` | `Warehouse` → `ShipmentLine` | verb | 1:N | column `ShipmentLine.warehouse_id` | Where a parcel leaves from. |
 | `carries` | `Carrier` → `ShipmentLine` | verb | 1:N | column `ShipmentLine.carrier_id` | Who took the parcel on. |
-| `reports` | `Carrier` → `DeliveryEvent` | verb | 1:N | column `DeliveryEvent.carrier_id` | Who scanned it, which can be another carrier. The codes come from the scanning system, so Carrier is not conformed. |
+| `reports` | `Carrier` → `DeliveryEvent` | verb | 1:N | column `DeliveryEvent.carrier_id` | Who scanned it, which can be another carrier. The codes come from the scanning system, so Carrier is not conformed. Also said “scan”. |
 | `ordered_on` | `Date` → `OrderLine` | verb | 1:N | column `OrderLine.ordered_on` | The day of the order. |
 | `promised_on` | `Date` → `OrderLine` | verb | 1:N | column `OrderLine.promised_on` | The day promised to the customer: the same Date type in a second role. |
 | `shipped_on` | `Date` → `ShipmentLine` | verb | 1:N | column `ShipmentLine.shipped_on` | The day of dispatch, which lets orders and parcels be compared by month. |

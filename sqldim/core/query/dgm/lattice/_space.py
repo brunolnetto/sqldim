@@ -169,7 +169,8 @@ def _render(value: Any) -> Any:
     if isinstance(value, Enum):
         return str(value.value)
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        fields = dataclasses.fields(value)
+        every = dataclasses.fields(value)
+        fields = [f for f in every if f.metadata.get("versioned", True)]
         return (
             type(value).__name__,
             tuple((f.name, _render(getattr(value, f.name))) for f in fields),
