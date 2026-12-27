@@ -16,6 +16,7 @@ After a rejection the planner gives a new plan, and §12.5 asks it to keep every
 - **Code puts the answered calls before them**, as they were.
 - **What the model writes under the `call_id` of an answered call is left out.** To ask something else it has to use a new `call_id`.
 - **A plan without calls is a refusal**, and nothing is added to it.
+- **The fraction of an answered call no longer counts in P5.** Its cost is spent already. Measured without this, the model asked for all that was left for the one call it wrote, and the sum with the kept calls was over 1.
 - **The checks of §12.5 stay**, on the whole plan and for every planner.
 
 ## Alternatives rejected

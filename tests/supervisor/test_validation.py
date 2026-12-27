@@ -136,6 +136,12 @@ class TestP4Composability:
 
 
 class TestP5Budget:
+    def test_p5_an_answered_call_reserves_nothing(self) -> None:
+        """Its cost is spent: a new plan may give the rest to another call (D73)."""
+        p = plan(step("a", fraction=0.8), step("b", fraction=0.9))
+        assert not validate_plan(p, _reg(), auth()).valid
+        assert validate_plan(p, _reg(), auth(), answered=["a"]).valid
+
     def test_fractions_over_one(self) -> None:
         check = validate_plan(
             plan(step("a", fraction=0.6), step("b", fraction=0.6)), _reg(), auth()

@@ -5854,7 +5854,7 @@ P1  call_ids are unique.
 P2  every depends_on names an earlier step: the dependency relation is acyclic and respects step order.
 P3  every tool_name is in TOOL_REGISTRY with available = true, and its arguments validate against the tool's input_schema.
 P4  for every dependency d of step s: tool(s) ∈ composable_with(tool(d)).
-P5  Σ budget_fraction ≤ 1.
+P5  Σ budget_fraction ≤ 1, over the calls that still have to run: the cost of an answered call is in `spent` (§12.5).
 P6  every dataset of every step is granted to the principal with the actions the tool needs (§12.10).
 ```
 
