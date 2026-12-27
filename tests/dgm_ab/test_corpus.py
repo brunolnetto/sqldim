@@ -34,7 +34,8 @@ def test_the_file_is_what_the_definitions_give() -> None:
 
 def test_every_need_has_one_case() -> None:
     needs = [(c.id, n.slug) for c in CAPABILITIES if c.track == "SEM" for n in c.needs]
-    assert [(c.capability, c.need) for c in CORPUS] == needs
+    assert sorted((c.capability, c.need) for c in CORPUS) == sorted(needs)
+    # a need added later takes the next number, wherever the matrix lists it
     assert [_number(c) for c in CORPUS] == list(range(1, len(needs) + 1))
 
 

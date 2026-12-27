@@ -23,7 +23,7 @@ of the lowered plan is defined.
 
 from __future__ import annotations
 
-from sqldim.core.query.dgm._dim_joins import valid_at
+from sqldim.core.query.dgm._dim_joins import valid_at, with_condition
 from sqldim.core.query.dgm._missing_version import guarded_where
 from sqldim.core.query.dgm.algebra import ComposeOp
 from sqldim.core.query.dgm.planner._ir import (
@@ -470,7 +470,9 @@ def _join_sql(j: Join | RepeatJoin) -> str:
     join = "JOIN" if j.required else "LEFT JOIN"
     if isinstance(j, RepeatJoin):
         return _repeat_join_sql(j, join)
-    return f"{join} {j.scan.relation} {j.scan.alias} ON {j.on.sql}{_version_sql(j)}"
+    version = _version_sql(j)
+    on = with_condition(j.on.sql, version) if version else j.on.sql
+    return f"{join} {j.scan.relation} {j.scan.alias} ON {on}"
 
 
 def _version_sql(j: Join) -> str:
@@ -478,9 +480,9 @@ def _version_sql(j: Join) -> str:
     if v is None:
         return ""
     if v.kind is VersionKind.IS_CURRENT:
-        return f" AND {a}.is_current = TRUE"
+        return f"{a}.is_current = TRUE"
     assert v.as_of is not None
-    return " AND " + valid_at(a, sql_string(v.as_of))
+    return valid_at(a, sql_string(v.as_of))
 
 
 def _select_list(q: BandQuery) -> list[str]:

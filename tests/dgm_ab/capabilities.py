@@ -368,16 +368,17 @@ SEMANTIC: tuple[Capability, ...] = (
         _P,
         (
             f"cases:SCD-E-*,SCD-V-*@{_IR}",
+            _IN + "a_table_with_no_window_is_valid_at_every_instant",
             _REJ + "a_missing_version_without_a_policy",
         ),
         (
             f"cases:SCD-TAU-01@{_IR}",
             _PLAN + "temporal_context",
-            _OUT + "an_instant_needs_a_validity_window_on_every_hop",
+            _OUT + "the_construct_does_not_exist",
         ),
         "STRICT and LAX are stated for each dimension join. `TemporalContext`, which "
-        "states them for the whole query and for edges, is refused. The instant is stated with `as_of`, which fails if a table on the path has no "
-        "validity columns",
+        "states them for the whole query and for edges, is refused. `TemporalJoin`, "
+        "which reads one join at its own instant, does not exist",
         (
             _ok("inside", "τ inside one version"),
             _ok("start-inclusive", "τ at the start of a version reads the new one"),
@@ -395,11 +396,20 @@ SEMANTIC: tuple[Capability, ...] = (
                 "no version at τ, and the question states neither STRICT nor LAX",
                 "neither field has a default",
             ),
-            _gap(
+            _ok(
                 "undated-hop",
                 "an instant over a path whose fact has no validity window",
-                _FAILS,
                 "SEM-FANOUT",
+            ),
+            _ok(
+                "path-condition",
+                "a condition on a path follows only the edges valid at τ",
+                "SEM-PATHPRED",
+            ),
+            _gap(
+                "join-at-another-instant",
+                "one join is read at an instant that is not τ",
+                _ABSENT,
             ),
         ),
     ),
@@ -490,12 +500,8 @@ SEMANTIC: tuple[Capability, ...] = (
             _REJ + "a_drill_across_on_a_dimension_that_is_not_conformed",
             _IN + "a_drill_across_over_nothing_gives_no_rows",
         ),
-        (
-            _OUT + "band_3_over_a_drill_across_is_refused",
-            _OUT + "an_instant_needs_a_validity_window_on_every_hop",
-        ),
-        "Band 3 is refused, and an instant needs a validity window on every "
-        "joined table",
+        (_OUT + "band_3_over_a_drill_across_is_refused",),
+        "Band 3 is refused",
         (
             _ok("aligned", "sales and returns by customer, each on its own fact"),
             _ok(
@@ -535,10 +541,9 @@ SEMANTIC: tuple[Capability, ...] = (
                 "a shared dimension that is not declared conformed",
                 "Every GroupBy key is an attribute of a dimension d with Conformed",
             ),
-            _gap(
+            _ok(
                 "current-region",
                 "both facts by the region of the customer at τ",
-                _FAILS,
                 "SEM-VALIDITY",
             ),
             _gap(

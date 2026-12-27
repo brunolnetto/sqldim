@@ -21,6 +21,7 @@ a dimension join from the same :func:`dim_join_steps`.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from sqldim.core.query.dgm._missing_version import (
@@ -64,6 +65,13 @@ def valid_at(
     if end is not None:
         bounds.append(f"({alias}.{end} IS NULL OR {alias}.{end} > {at})")
     return " AND ".join(bounds)
+
+
+def with_condition(on: str, condition: str) -> str:
+    """*on* and *condition*; an ``OR`` in *on* does not reach the condition."""
+    text = re.sub(r"'(?:[^']|'')*'", "''", on)
+    grouped = f"({on})" if re.search(r"\bOR\b", text, re.IGNORECASE) else on
+    return f"{grouped} AND {condition}"
 
 
 @dataclass(frozen=True)

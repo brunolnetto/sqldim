@@ -1,4 +1,5 @@
-"""An Anchor on a dimension with history reads its version at τ (§2.5, D62, #294)."""
+"""What a query reads at τ: the version of an Anchor and the edges of every hop
+(§2.5, §2.6, D62, #294, #300)."""
 
 from __future__ import annotations
 
@@ -10,6 +11,8 @@ import duckdb
 import pytest
 
 from sqldim.core.query.dgm import (
+    EVENTUALLY,
+    GLOBALLY,
     NOT,
     SHORTEST,
     UNBOUNDED,
@@ -24,6 +27,7 @@ from sqldim.core.query.dgm import (
     Repeat,
     ScalarPred,
     VerbHop,
+    VerbHopInverse,
 )
 from sqldim.core.query.dgm.annotations import (
     Additivity,
@@ -66,12 +70,23 @@ CREATE TABLE member (customer_id VARCHAR, club VARCHAR,
 INSERT INTO member VALUES ('C1', 'K1', NULL, '2024-02-01'), ('C1', 'K2', '2024-02-01', NULL);
 CREATE TABLE club (id VARCHAR);
 INSERT INTO club VALUES ('K1'), ('K2');
+-- a post was replaced by the next one, and withdrawn at valid_to
+CREATE TABLE post (id VARCHAR, next VARCHAR, topic VARCHAR,
+                   valid_from TIMESTAMP, valid_to TIMESTAMP);
+INSERT INTO post VALUES ('A', 'B', 'x', NULL, NULL),
+                        ('B', 'C', 'y', NULL, '2024-04-01'), ('C', NULL, 'z', NULL, NULL);
 """
 KINDS = (Additivity, Conformed, Degenerate, FactlessFact, Grain)
 BEFORE, AFTER = "2024-02-15", "2024-06-01"
 STRING, REAL, DATE = PropType("String"), PropType("Real"), PropType("Date")
 CUSTOMER = NodeTable(
     "customer", ("id",), {"region": "region"}, version_key="vk",
+    effective_from="valid_from", effective_to="valid_to",
+)  # fmt: skip
+
+
+POST = NodeTable(
+    "post", ("id",), {"topic": "topic"},
     effective_from="valid_from", effective_to="valid_to",
 )  # fmt: skip
 
@@ -88,11 +103,16 @@ def model(customer: NodeTable = CUSTOMER) -> DGMModel:
             NodeType("Customer", NodeKind.DIM, {"region": STRING}, customer),
             NodeType("Refund", NodeKind.FACT, {"amount": REAL, "day": DATE}, refund),
             NodeType("Club", NodeKind.DIM, {}, NodeTable("club", ("id",))),
+            NodeType("Post", NodeKind.DIM, {"topic": STRING}, POST),
         ),
         edge_types=(
             EdgeType("Customer", "Refund", "got", EdgeKind.VERB, mapping=stored),
             EdgeType("Customer", "Club", "in", EdgeKind.BRIDGE, mapping=held,
                      many_to_many=True, validity=True),
+            EdgeType("Customer", "Customer", "referred", EdgeKind.BRIDGE,
+                     mapping=stored),
+            EdgeType("Post", "Post", "replaced_by", EdgeKind.BRIDGE, mapping=ForeignKey(
+                Holder.SOURCE, ("next",), Reference.ENTITY_KEY)),
         ),
         sigma=(
             Grain("Refund", GrainKind.PERIOD),
@@ -239,8 +259,107 @@ def test_forms_that_would_lose_or_repeat_a_fact_are_refused() -> None:
 
 
 def test_a_repeat_over_the_version_key_is_refused() -> None:
-    again = BridgeHop("c", "in", "x", table="customer", on="x.vk = c.vk")
+    again = BridgeHop("c", "referred", "x", table="customer", on="x.customer_vk = c.vk")
     repeated = PathPred(
         "c", Repeat(again, 1, UNBOUNDED), ScalarPred(PropRef("x.region"), "=", "South")
     )
-    _refused(customers().where(repeated), "Repeat from 'c' over its version key")
+    repeated.temporal_mode = EVENTUALLY
+    _refused(customers().where(repeated), "a Repeat, a strategy or a temporal mode")
+
+
+# --------------------------------------------------------------------------
+# Every hop at τ (#300)
+# --------------------------------------------------------------------------
+
+
+def joined(**hop: Any) -> BridgeHop:
+    on = hop.pop("on", "m.customer_id = c.id")
+    return BridgeHop("c", "in", "m", table="member", on=on)
+
+
+def in_club(club: str, **more: Any) -> PathPred:
+    is_club = ScalarPred(PropRef("m.club"), "=", club)
+    return PathPred("c", more.pop("path", joined()), is_club, **more)
+
+
+def ids(con: Any, q: DGMQuery) -> list[str]:
+    return sorted({r[0] for r in con.execute(plan(q, model())).fetchall()})
+
+
+@pytest.mark.parametrize(
+    ("at", "club", "found"),
+    [
+        ("2024-01-15", "K1", ["C1"]),
+        ("2024-01-15", "K2", []),
+        (AFTER, "K1", []),
+        (AFTER, "K2", ["C1"]),
+        ("2024-02-01", "K1", []),  # the window is half-open
+        ("2024-02-01", "K2", ["C1"]),
+    ],
+)
+def test_a_path_predicate_follows_the_edges_valid_at_the_instant(
+    con: Any, at: str, club: str, found: list[str]
+) -> None:
+    assert ids(con, customers(at).where(in_club(club))) == found
+
+
+def test_every_path_is_every_path_valid_at_the_instant(con: Any) -> None:
+    """C1 left K1, so all of its clubs at τ are K2."""
+    every = in_club("K2", quantifier=Quantifier.FORALL)
+    assert ids(con, customers().where(every)) == ["C1"]
+    assert ids(con, customers("2024-01-15").where(every)) == []
+
+
+def test_without_an_instant_a_path_follows_every_edge(con: Any) -> None:
+    for club in ("K1", "K2"):
+        assert ids(con, customers(None).where(in_club(club))) == ["C1"]
+
+
+def test_an_alternative_in_the_join_does_not_escape_the_window(con: Any) -> None:
+    either = joined(on="m.customer_id = c.id OR m.customer_id = c.region")
+    assert ids(con, customers().where(in_club("K1", path=either))) == []
+    q = customers().path_join(either).group_by("m.club")
+    assert [r[2] for r in con.execute(plan(q, model())).fetchall()] == ["K2"]
+    rows = con.execute(q.to_sql()).fetchall()  # it filters the join, not the anchor
+    assert {r[2] for r in rows} == {"K2"}
+
+
+def test_a_join_to_a_table_with_no_window_has_no_condition(con: Any) -> None:
+    club = BridgeHop("m", "in", "k", table="club", on="k.id = m.club")
+    q = DGMQuery().anchor("member", "m").path_join(club).group_by("k.id").as_of(AFTER)
+    assert con.execute(plan(q, model())).fetchall() == [("K2",)]
+    assert "k.valid_from" not in plan(q, model())
+
+
+def test_a_second_hop_from_a_version_read_at_the_instant(con: Any) -> None:
+    """From a membership to its customer, version 2, and to the refund of version 1."""
+    who = BridgeHop("m", "in", "c", table="customer", on="c.id = m.customer_id")
+    q = DGMQuery().anchor("member", "m").path_join(who).path_join(got()).as_of(AFTER)
+    q.group_by("c.region").agg(total="SUM(r.amount)")
+    assert con.execute(plan(q, model())).fetchall() == [("South", 30.0)]
+
+
+def test_a_stored_version_is_read_as_it_is(con: Any) -> None:
+    """§2.5, AS_WAS: no interval lookup, so an earlier version is not lost."""
+    whose = VerbHopInverse("r", "got", "c", table="customer", on="c.vk = r.customer_vk")
+    q = DGMQuery().anchor("refund", "r").path_join(whose).as_of(AFTER)
+    q.group_by("c.region").agg(total="SUM(r.amount)")
+    rows = sorted(con.execute(plan(q, model())).fetchall())
+    assert rows == [("North", 50.0), ("South", 20.0)]
+
+
+@pytest.mark.parametrize("mode", [EVENTUALLY, GLOBALLY])
+def test_the_stored_version_is_not_a_position_of_the_path(con: Any, mode: Any) -> None:
+    enough = ScalarPred(PropRef("r.amount"), ">=", 20)
+    pred = PathPred("c", got(), enough, temporal_mode=mode)
+    assert ids(con, customers().where(pred)) == ["C1", "C2"]
+
+
+@pytest.mark.parametrize(("at", "found"), [(BEFORE, ["A", "B"]), (AFTER, [])])
+def test_a_repeat_stops_at_what_is_not_valid(con: Any, at: str, found: list) -> None:
+    """A reaches C through B, which was withdrawn in April."""
+    after = BridgeHop("p", "replaced_by", "n", table="post", on="n.id = p.next")
+    is_z = ScalarPred(PropRef("n.topic"), "=", "z")
+    pred = PathPred("p", Repeat(after, 1, UNBOUNDED), is_z, temporal_mode=EVENTUALLY)
+    q = DGMQuery().anchor("post", "p").where(pred).group_by("p.id").as_of(at)
+    assert ids(con, q) == found

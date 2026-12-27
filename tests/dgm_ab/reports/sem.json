@@ -1,18 +1,18 @@
 {
  "schema_version": "1",
- "run_id": "sem-0e38d6e250c0",
- "created_at": "2026-12-26T00:55:24Z",
+ "run_id": "sem-1999d79620a4",
+ "created_at": "2026-12-27T00:37:24Z",
  "track": "SEM",
  "system": "sqldim",
  "manifest": {
   "spec_version": "0.26",
   "spec_sha256": "e0b449b728ca1d4837d51e82467ce6271c6f763fe4706673f75a7e0259c3d66f",
   "runtime_version": "2.0.1",
-  "runtime_commit": "0e38d6e250c047523b65376807f639a7bd7009bf",
+  "runtime_commit": "1999d79620a44ac6fd0353c6139eb9eac61fe383",
   "runtime_dirty": false,
   "entry_point": "DGMPlanner(model=…).plan_query(q) for SQL_DUCKDB on DuckDB; QuestionAlgebra.to_sql; dgm_validate_invariant",
-  "corpus_version": "1",
-  "corpus_sha256": "524e38bfbffbfa8e73433b29c3ffaaa4807fc9315f676bddae5c0854f9e184b1",
+  "corpus_version": "2",
+  "corpus_sha256": "2d842a350ac23464cbaca816cfeb64d46d7cd3bdf554a32e0de703679d8c2fd8",
   "dataset_version": "shop-1",
   "dataset_sha256": "deb0d82d70121b0bdec5fd4bdaa39819a80092e7d83e9bff0b76ded17ce22223",
   "seed": 0,
@@ -361,14 +361,14 @@
     ],
     "rows": [
      [
+      "P1",
+      "2024-05-31",
+      8
+     ],
+     [
       "P2",
       "2024-05-31",
       0
-     ],
-     [
-      "P1",
-      "2024-04-30",
-      14
      ],
      [
       "P2",
@@ -377,13 +377,13 @@
      ],
      [
       "P1",
-      "2024-05-31",
-      8
+      "2024-05-15",
+      5
      ],
      [
       "P1",
-      "2024-05-15",
-      5
+      "2024-04-30",
+      14
      ]
     ],
     "ordered": false,
@@ -635,14 +635,14 @@
     ],
     "rows": [
      [
-      "North",
-      "391.00",
-      5
-     ],
-     [
       "South",
       "196.50",
       3
+     ],
+     [
+      "North",
+      "391.00",
+      5
      ]
     ],
     "ordered": false,
@@ -863,12 +863,12 @@
     ],
     "rows": [
      [
-      "South",
-      "361.00"
-     ],
-     [
       "North",
       "30.00"
+     ],
+     [
+      "South",
+      "361.00"
      ]
     ],
     "ordered": false,
@@ -901,12 +901,12 @@
     ],
     "rows": [
      [
-      "North",
-      "30.00"
-     ],
-     [
       "South",
       "89.90"
+     ],
+     [
+      "North",
+      "30.00"
      ]
     ],
     "ordered": false,
@@ -997,19 +997,19 @@
       "North"
      ],
      [
-      "C1",
-      "South"
-     ],
-     [
-      "C3",
-      "South"
-     ],
-     [
       "C2",
       "North"
      ],
      [
       "C5",
+      "South"
+     ],
+     [
+      "C1",
+      "South"
+     ],
+     [
+      "C3",
       "South"
      ]
     ],
@@ -1212,17 +1212,44 @@
    "revision": 1,
    "trial": 1,
    "expected": "successful",
-   "supported": false,
+   "supported": true,
    "demo": false,
    "observed": {
-    "kind": "error",
-    "stage": "execution",
-    "error_type": "BinderException",
-    "message": "Binder Error: Table \"s\" does not have a column named \"valid_from\"\n\nCandidate bindings: : \"delivered_at\"\n\nLINE 3: ..._shipment_line s ON s.order_line_id = o.order_line_id AND (s.valid_from IS NULL OR s.valid_from <= '2024-06-30 00:00...\n                                                                      ^^^^^^^^^^^^",
-    "inconclusive": false
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "revenue",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "parcels",
+      "type": "integer",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "South",
+      "466.50",
+      6
+     ],
+     [
+      "North",
+      "91.00",
+      1
+     ]
+    ],
+    "ordered": false,
+    "keys": []
    },
-   "matched": null,
-   "verdict": "error",
+   "matched": true,
+   "verdict": "correct",
    "heard": null
   },
   {
@@ -1381,11 +1408,6 @@
     ],
     "rows": [
      [
-      "C1",
-      "315.50",
-      "169.90"
-     ],
-     [
       "C5",
       "91.00",
       "91.00"
@@ -1394,6 +1416,11 @@
       "C6",
       "30.00",
       "30.00"
+     ],
+     [
+      "C1",
+      "315.50",
+      "169.90"
      ],
      [
       "C2",
@@ -1500,12 +1527,12 @@
     ],
     "rows": [
      [
-      "C5",
-      null
-     ],
-     [
       "C1",
       "1.0"
+     ],
+     [
+      "C5",
+      null
      ],
      [
       "C2",
@@ -1585,13 +1612,8 @@
     ],
     "rows": [
      [
-      "P1",
-      "359.60",
-      "89.90"
-     ],
-     [
-      "P4",
-      "0.30",
+      "P2",
+      "227.50",
       null
      ],
      [
@@ -1600,8 +1622,13 @@
       "30.00"
      ],
      [
-      "P2",
-      "227.50",
+      "P1",
+      "359.60",
+      "89.90"
+     ],
+     [
+      "P4",
+      "0.30",
       null
      ]
     ],
@@ -1640,6 +1667,11 @@
     ],
     "rows": [
      [
+      "2024-03",
+      2,
+      2
+     ],
+     [
       "2024-05",
       4,
       3
@@ -1653,11 +1685,6 @@
       "2024-06",
       2,
       1
-     ],
-     [
-      "2024-03",
-      2,
-      2
      ]
     ],
     "ordered": false,
@@ -1779,6 +1806,11 @@
       "91.00"
      ],
      [
+      "P3",
+      "90.00",
+      "30.00"
+     ],
+     [
       "P1",
       "359.60",
       "169.90"
@@ -1787,11 +1819,6 @@
       "P4",
       "0.30",
       null
-     ],
-     [
-      "P3",
-      "90.00",
-      "30.00"
      ]
     ],
     "ordered": false,
@@ -1822,17 +1849,44 @@
    "revision": 1,
    "trial": 1,
    "expected": "successful",
-   "supported": false,
+   "supported": true,
    "demo": false,
    "observed": {
-    "kind": "error",
-    "stage": "execution",
-    "error_type": "BinderException",
-    "message": "Binder Error: Table \"r\" does not have a column named \"valid_from\"\n\nCandidate bindings: : \"reason\"\n\nLINE 6: ... ON r.customer_version_id = r__stored.customer_version_id AND (r.valid_from IS NULL OR r.valid_from <= '2024-03-31 00:00...\n                                                                          ^^^^^^^^^^^^",
-    "inconclusive": false
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "region",
+      "type": "text",
+      "tolerance": null
+     },
+     {
+      "name": "bought",
+      "type": "decimal",
+      "tolerance": null
+     },
+     {
+      "name": "refunded",
+      "type": "decimal",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "North",
+      "121.00",
+      "30.00"
+     ],
+     [
+      "South",
+      "556.40",
+      "260.90"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
    },
-   "matched": null,
-   "verdict": "error",
+   "matched": true,
+   "verdict": "correct",
    "heard": null
   },
   {
@@ -1869,13 +1923,13 @@
     ],
     "rows": [
      [
-      "C3"
-     ],
-     [
       "C2"
      ],
      [
       "C5"
+     ],
+     [
+      "C3"
      ],
      [
       "C1"
@@ -1977,13 +2031,13 @@
     ],
     "rows": [
      [
+      "C4"
+     ],
+     [
       "C6"
      ],
      [
       "C1"
-     ],
-     [
-      "C4"
      ]
     ],
     "ordered": false,
@@ -2151,6 +2205,12 @@
     ],
     "rows": [
      [
+      "L5"
+     ],
+     [
+      "L3"
+     ],
+     [
       "L6"
      ],
      [
@@ -2158,12 +2218,6 @@
      ],
      [
       "L8"
-     ],
-     [
-      "L5"
-     ],
-     [
-      "L3"
      ]
     ],
     "ordered": false,
@@ -2200,13 +2254,13 @@
       "S6"
      ],
      [
+      "S8"
+     ],
+     [
       "S1"
      ],
      [
       "S5"
-     ],
-     [
-      "S8"
      ],
      [
       "S7"
@@ -2281,10 +2335,10 @@
     ],
     "rows": [
      [
-      "E17"
+      "E10"
      ],
      [
-      "E10"
+      "E17"
      ],
      [
       "E4"
@@ -2315,10 +2369,10 @@
     ],
     "rows": [
      [
-      "E10"
+      "E4"
      ],
      [
-      "E4"
+      "E10"
      ],
      [
       "E13"
@@ -2364,9 +2418,6 @@
       "E17"
      ],
      [
-      "E1"
-     ],
-     [
       "E13"
      ],
      [
@@ -2374,6 +2425,9 @@
      ],
      [
       "E8"
+     ],
+     [
+      "E1"
      ]
     ],
     "ordered": false,
@@ -2410,19 +2464,19 @@
       "E17"
      ],
      [
-      "E13"
-     ],
-     [
-      "E15"
-     ],
-     [
-      "E2"
+      "E8"
      ],
      [
       "E1"
      ],
      [
-      "E8"
+      "E2"
+     ],
+     [
+      "E13"
+     ],
+     [
+      "E15"
      ]
     ],
     "ordered": false,
@@ -2450,13 +2504,13 @@
     ],
     "rows": [
      [
-      "E10"
-     ],
-     [
       "E4"
      ],
      [
       "E17"
+     ],
+     [
+      "E10"
      ]
     ],
     "ordered": false,
@@ -2484,13 +2538,13 @@
     ],
     "rows": [
      [
+      "E1"
+     ],
+     [
       "E13"
      ],
      [
       "E15"
-     ],
-     [
-      "E1"
      ],
      [
       "E8"
@@ -2521,13 +2575,13 @@
     ],
     "rows": [
      [
-      "E7"
-     ],
-     [
       "E12"
      ],
      [
       "E6"
+     ],
+     [
+      "E7"
      ]
     ],
     "ordered": false,
@@ -2592,22 +2646,22 @@
       "E14"
      ],
      [
-      "E5"
-     ],
-     [
-      "E16"
-     ],
-     [
-      "E3"
-     ],
-     [
       "E2"
      ],
      [
       "E18"
      ],
      [
+      "E5"
+     ],
+     [
+      "E16"
+     ],
+     [
       "E9"
+     ],
+     [
+      "E3"
      ]
     ],
     "ordered": false,
@@ -2811,16 +2865,16 @@
     ],
     "rows": [
      [
-      "K2"
+      "K1"
+     ],
+     [
+      "K3"
      ],
      [
       "K4"
      ],
      [
-      "K1"
-     ],
-     [
-      "K3"
+      "K2"
      ]
     ],
     "ordered": false,
@@ -2887,11 +2941,11 @@
     ],
     "rows": [
      [
-      "W1",
+      "W2",
       1
      ],
      [
-      "W2",
+      "W1",
       1
      ]
     ],
@@ -2967,16 +3021,16 @@
       "90.00"
      ],
      [
-      "K2",
-      "587.10"
+      "K3",
+      "359.60"
      ],
      [
       "K1",
       "677.10"
      ],
      [
-      "K3",
-      "359.60"
+      "K2",
+      "587.10"
      ],
      [
       "K4",
@@ -3565,9 +3619,6 @@
     ],
     "rows": [
      [
-      "C3"
-     ],
-     [
       "C5"
      ],
      [
@@ -3575,6 +3626,9 @@
      ],
      [
       "C1"
+     ],
+     [
+      "C3"
      ]
     ],
     "ordered": false,
@@ -3733,6 +3787,50 @@
    "matched": true,
    "verdict": "correct",
    "heard": null
+  },
+  {
+   "case_id": "AB-SEM-134",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "successful",
+    "columns": [
+     {
+      "name": "product_id",
+      "type": "text",
+      "tolerance": null
+     }
+    ],
+    "rows": [
+     [
+      "P2"
+     ]
+    ],
+    "ordered": false,
+    "keys": []
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-135",
+   "revision": 1,
+   "trial": 1,
+   "expected": "successful",
+   "supported": false,
+   "demo": false,
+   "observed": {
+    "kind": "unsupported",
+    "feature": "TemporalJoin: as_of states one instant for the whole query",
+    "error_type": "no construct"
+   },
+   "matched": null,
+   "verdict": "declared_gap",
+   "heard": null
   }
  ],
  "not_run": [],
@@ -3743,12 +3841,12 @@
    "of": 25
   },
   "valid_recall": {
-   "count": 72,
-   "of": 77
+   "count": 75,
+   "of": 80
   },
   "false_refusal": {
    "count": 0,
-   "of": 77
+   "of": 80
   },
   "invalid_rejection": {
    "count": 27,

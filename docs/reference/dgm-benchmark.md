@@ -502,11 +502,11 @@ Cases by family:
 |---|---|---|---|---|---|
 | SEM · model | 4 | 1 | 0 | 2 | 7 |
 | SEM · aggregation | 12 | 4 | 3 | 0 | 19 |
-| SEM · time | 11 | 4 | 8 | 0 | 23 |
-| SEM · drill-across | 8 | 4 | 2 | 0 | 14 |
+| SEM · time | 13 | 4 | 8 | 0 | 25 |
+| SEM · drill-across | 9 | 4 | 1 | 0 | 14 |
 | SEM · paths | 32 | 8 | 12 | 0 | 52 |
 | SEM · query structure | 10 | 7 | 0 | 1 | 18 |
-| **SEM** | 77 | 28 | 25 | 3 | 133 |
+| **SEM** | 80 | 28 | 24 | 3 | 135 |
 | DIS · question space | 14 | 5 | 5 | 0 | 24 |
 | DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
 | **DIS** | 21 | 6 | 9 | 0 | 36 |
@@ -514,9 +514,9 @@ Cases by family:
 | NL · dialogue | 4 | 0 | 5 | 0 | 9 |
 | NL · agentic | 5 | 1 | 3 | 0 | 9 |
 | **NL** | 14 | 2 | 13 | 0 | 29 |
-| **All** | 112 | 36 | 47 | 3 | 198 |
+| **All** | 115 | 36 | 46 | 3 | 200 |
 
-Cases by difficulty: 175 of level 1, 20 of level 2, 3 of level 3.
+Cases by difficulty: 176 of level 1, 21 of level 2, 3 of level 3.
 
 <!-- END GENERATED -->
 
@@ -541,13 +541,13 @@ expect a question back.
 | `SEM-CLOSING-VALUE` | aggregation | Closing and opening value of a period (LATEST, EARLIEST) | §4.2, §2.4 | **unsupported** | no: listed as a gap | `TemporalWindow` has neither member | outside: `test_runtime_probes.py::TestOutsideSupport::test_the_construct_does_not_exist` |
 | `SEM-ALLOCATION` | aggregation | A measure allocated along weighted paths (PathAgg) | §4.2 | **unsupported** | no: listed as a gap | `PathAgg` renders the aggregate without its path | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_path_aggregate_renders_no_path` |
 | `SEM-SCD` | time | Which version of a dimension a fact reads (AS_WAS, AS_IS) | §2.5, §2.6 | **supported** | yes | — | cases `SCD-0*` on `duckdb-plan-ir`: 5 pass<br>`test_dgm_query_semantics.py::test_as_was_over_entity_key_needs_event_time` |
-| `SEM-VALIDITY` | time | Versions and edges valid at the reference instant | §2.6, §5.1 | **partial** | within its limit | STRICT and LAX are stated for each dimension join. `TemporalContext`, which states them for the whole query and for edges, is refused. The instant is stated with `as_of`, which fails if a table on the path has no validity columns | cases `SCD-E-*,SCD-V-*` on `duckdb-plan-ir`: 13 pass<br>`test_runtime_probes.py::TestRejectedByTheModel::test_a_missing_version_without_a_policy`<br>outside: cases `SCD-TAU-01` on `duckdb-plan-ir`: 1 refused; `test_dgm_plan_ir.py::TestUnsupportedConstructsFailClosed::test_temporal_context`; `test_runtime_probes.py::TestOutsideSupport::test_an_instant_needs_a_validity_window_on_every_hop` |
+| `SEM-VALIDITY` | time | Versions and edges valid at the reference instant | §2.6, §5.1 | **partial** | within its limit | STRICT and LAX are stated for each dimension join. `TemporalContext`, which states them for the whole query and for edges, is refused. `TemporalJoin`, which reads one join at its own instant, does not exist | cases `SCD-E-*,SCD-V-*` on `duckdb-plan-ir`: 13 pass<br>`test_runtime_probes.py::TestWithinSupport::test_a_table_with_no_window_is_valid_at_every_instant`<br>`test_runtime_probes.py::TestRejectedByTheModel::test_a_missing_version_without_a_policy`<br>outside: cases `SCD-TAU-01` on `duckdb-plan-ir`: 1 refused; `test_dgm_plan_ir.py::TestUnsupportedConstructsFailClosed::test_temporal_context`; `test_runtime_probes.py::TestOutsideSupport::test_the_construct_does_not_exist` |
 | `SEM-ORDERING` | time | Order of events and intervals along a path (Allen relations) | §3.2, §8.8 | **partial** | within its limit | each relation has correct SQL on its own (`TO-*` cases), but no query can use one: the planner refuses it. MEETS over instants is rejected (TO2) | `test_runtime_probes.py::TestRejectedByTheModel::test_an_instant_is_not_widened_to_an_interval`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_a_temporal_ordering_is_refused` |
 | `SEM-TIME-WINDOW` | time | Windows relative to τ (ROLLING, TRAILING, PERIOD, YTD, QTD, MTD) | §4.2, §5.1 | **unsupported** | no: listed as a gap | the window is rendered as text that is not SQL, which the planner refuses | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_time_window_is_refused` |
 | `SEM-SCD-3-6` | time | Previous value (SCD3) and mixed policies (SCD6) | §2.5 | **out of scope** | no | the reference model has only SCD2 dimensions (#202); the runtime has no executable form either (*Not covered*, conformance suite) | — |
 | `SEM-DELTA` | time | What changed between two instants (Q_delta) | §5.1, §5.3 | **unsupported** | no: listed as a gap | `DeltaQuery` renders a SQL comment, which DuckDB runs and answers with nothing | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_delta_query_renders_only_a_comment` |
 | `SEM-TRANSACTION-TIME` | time | What the data said at an earlier load (transaction time, provenance) | §2.4, §10.7 | **out of scope** | no | the specification queries valid time only. A load timestamp is kept in the data as a trap, never as bitemporality | — |
-| `SEM-DRILL-ACROSS` | drill-across | Two facts compared through their shared dimensions | §5.2.2 | **partial** | within its limit | Band 3 is refused, and an instant needs a validity window on every joined table | cases `DA-*` on `duckdb-plan-ir`: 6 pass<br>cases `DA-*` on `dgm-planner-model`: 6 pass<br>`test_runtime_probes.py::TestWithinSupport::test_two_facts_without_declared_branches_are_drilled_across`<br>`test_runtime_probes.py::TestRejectedByTheModel::test_a_drill_across_on_a_dimension_that_is_not_conformed`<br>`test_runtime_probes.py::TestWithinSupport::test_a_drill_across_over_nothing_gives_no_rows`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_band_3_over_a_drill_across_is_refused`; `test_runtime_probes.py::TestOutsideSupport::test_an_instant_needs_a_validity_window_on_every_hop` |
+| `SEM-DRILL-ACROSS` | drill-across | Two facts compared through their shared dimensions | §5.2.2 | **partial** | within its limit | Band 3 is refused | cases `DA-*` on `duckdb-plan-ir`: 6 pass<br>cases `DA-*` on `dgm-planner-model`: 6 pass<br>`test_runtime_probes.py::TestWithinSupport::test_two_facts_without_declared_branches_are_drilled_across`<br>`test_runtime_probes.py::TestRejectedByTheModel::test_a_drill_across_on_a_dimension_that_is_not_conformed`<br>`test_runtime_probes.py::TestWithinSupport::test_a_drill_across_over_nothing_gives_no_rows`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_band_3_over_a_drill_across_is_refused` |
 | `SEM-PATHPRED` | paths | Some path, or every path, satisfies a condition | §4.1, §3.5, §3.2 | **partial** | within its limit | `on_empty` does not exist, so VACUOUS cannot be asked for | cases `PP-EX-*,PP-FA-01,PP-FA-02,PP-NOT-*,PP-ALIAS-*` on `duckdb-plan-ir`: 11 pass<br>outside: cases `PP-FA-03` on `duckdb-plan-ir`: 1 not expressible; `test_runtime_probes.py::TestOutsideSupport::test_a_path_predicate_has_no_empty_domain_policy` |
 | `SEM-NULL` | paths | NULL and UNKNOWN in filters and quantifiers | §4.1 | **supported** | yes | — | cases `PP-NULL-*,CON-N-*,WIN-02` on `duckdb-plan-ir`: 7 pass |
 | `SEM-TEMPORAL-MODE` | paths | Eventually, always, next, until, and their past forms | §4.1, §3.3 | **partial** | within its limit | a mode over a composed pattern that contains a Repeat is refused; `on_empty` does not exist | cases `CTL-A-*,CTL-B-*,CTL-U-*,CTL-POS-*,CTL-PAST-*,CTL-STR-*` on `duckdb-plan-ir`: 13 not expressible, 73 pass<br>cases `PP-UNTIL-*,PP-PAST-*` on `duckdb-plan-ir`: 5 pass<br>outside: cases `CTL-*-VAC,CTL-G1-*,CTL-G2-*` on `duckdb-plan-ir`: 21 not expressible; `test_dgm_plan_ir_identities.py::TestTraces::test_mode_over_a_composed_pattern_is_refused` |
@@ -655,7 +655,9 @@ the runtime does today with a declared gap.
 | `SEM-VALIDITY` | `missing-lax` | no version at τ under LAX: the row is dropped | `successful` | — | — |
 | `SEM-VALIDITY` | `missing-strict` | no version at τ under STRICT | `rejected` | — | — |
 | `SEM-VALIDITY` | `missing-unstated` | no version at τ, and the question states neither STRICT nor LAX | `rejected` | — | — |
-| `SEM-VALIDITY` | `undated-hop` | an instant over a path whose fact has no validity window | `successful` | fails in the backend | `SEM-FANOUT` |
+| `SEM-VALIDITY` | `undated-hop` | an instant over a path whose fact has no validity window | `successful` | — | `SEM-FANOUT` |
+| `SEM-VALIDITY` | `path-condition` | a condition on a path follows only the edges valid at τ | `successful` | — | `SEM-PATHPRED` |
+| `SEM-VALIDITY` | `join-at-another-instant` | one join is read at an instant that is not τ | `successful` | no construct | — |
 | `SEM-ORDERING` | `event-before-event` | deliveries with an exception before the arrival | `successful` | refused with a typed error | `SEM-PATHPRED` |
 | `SEM-ORDERING` | `intervals-meet` | two intervals that meet | `successful` | refused with a typed error | — |
 | `SEM-ORDERING` | `point-for-interval` | MEETS over two instants | `rejected` | — | — |
@@ -676,7 +678,7 @@ the runtime does today with a declared gap.
 | `SEM-DRILL-ACROSS` | `key-of-one-branch` | a key that only one fact reaches | `rejected` | — | — |
 | `SEM-DRILL-ACROSS` | `undeclared-branches` | the same question without declared branches | `successful` | — | `SEM-FANOUT` |
 | `SEM-DRILL-ACROSS` | `not-conformed` | a shared dimension that is not declared conformed | `rejected` | — | — |
-| `SEM-DRILL-ACROSS` | `current-region` | both facts by the region of the customer at τ | `successful` | fails in the backend | `SEM-VALIDITY` |
+| `SEM-DRILL-ACROSS` | `current-region` | both facts by the region of the customer at τ | `successful` | — | `SEM-VALIDITY` |
 | `SEM-DRILL-ACROSS` | `ranked` | customers ranked by a drill-across rate | `successful` | refused with a typed error | `SEM-RANKING` |
 | `SEM-PATHPRED` | `exists` | customers with some large order | `successful` | — | — |
 | `SEM-PATHPRED` | `forall` | customers whose every order is large | `successful` | — | — |

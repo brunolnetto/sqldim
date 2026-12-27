@@ -149,8 +149,8 @@ _DUCKDB_SQL: dict[Capability, Declared] = {
     Capability.NULL: Declared(S, "Kleene logic; NULL is not a literal"),
     Capability.TEMPORAL: Declared(
         P,
-        "as_of with SCD resolution and half-open validity; the Anchor is read at "
-        "τ over a declared model; TemporalContext raises UnsupportedConstruct",
+        "as_of with SCD resolution and half-open validity; over a declared model "
+        "the Anchor and every hop are read at τ; TemporalContext raises UnsupportedConstruct",
     ),
     Capability.AGGREGATION: Declared(
         S, "over = ENTITIES / PATHS; drill-across with DA1–DA4 (§5.2.2)"

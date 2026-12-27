@@ -19,8 +19,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from sqldim.core.query.dgm._dim_joins import quote, valid_at
 from sqldim.core.query.dgm.algebra import ComposeOp
-from sqldim.core.query.dgm.planner._anchor import AnchorVersion, anchor_version
 from sqldim.core.query.dgm.planner._ir import (
     BandQuery,
     Compare,
@@ -52,6 +52,7 @@ from sqldim.core.query.dgm.planner._ir import (
     check_relation_name,
     rename_aliases,
 )
+from sqldim.core.query.dgm.planner._versions import Instant
 
 if TYPE_CHECKING:
     from sqldim.core.query.dgm.algebra import QuestionAlgebra
@@ -152,7 +153,7 @@ class _Ctx:
     ids: NodeIdentities | None = None
     relations: Mapping[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
-    anchor: AnchorVersion | None = None
+    instant: Instant | None = None  # what as_of reads, over a declared model
 
 
 _CTX: ContextVar[_Ctx] = ContextVar("dgm_lowering", default=_Ctx())
@@ -177,15 +178,43 @@ def _identify(h: PathHop) -> PathHop:
     )
 
 
-def _through_stored(on: Fragment, far: str) -> tuple[Scan, Fragment, Fragment] | None:
-    """The version that *far* stores, as a relation to read before it, when *on*
-    reads the version key of an anchor resolved at τ (:mod:`._anchor`)."""
-    anchor = _CTX.get().anchor
-    hop = None if anchor is None else anchor.through_stored(on, far)
-    if anchor is None or hop is None:
-        return None
-    alias, same, over = hop
-    return Scan(anchor.relation, alias, ReadRole.VERSIONED_JOIN), same, over
+def _hop_at(b: PathHop, now: Instant) -> tuple[list[PathHop], Instant]:
+    """The hop *b* at τ, after the version that its end stores, if it needs it."""
+    read, now = now.hop(b.scan.relation, b.scan.alias, b.on)
+    hop = replace(b, on=read.condition())
+    if read.stored is None or read.same is None:
+        return [hop], now
+    return [PathHop(b.kind, b.label, read.stored, read.same), hop], now
+
+
+def _hops_at(p: PathExists, visible: frozenset[str]) -> PathExists:
+    """*p* over what is valid at τ (:mod:`._versions`)."""
+    now = _CTX.get().instant
+    if now is None:
+        return p
+    names = set(visible) | set(_path_aliases(p.hops))
+    hops: list[PathHop | PathRepeat] = []
+    plain = p.mode is None and p.strategy == "ALL"
+    for h in p.hops:
+        out: list[PathHop] = []
+        body = h.body if isinstance(h, PathRepeat) else (h,)
+        for b in body:
+            read, now = _hop_at(b, now)
+            out += read
+        if len(out) == len(body):
+            if isinstance(h, PathRepeat):
+                hops.append(replace(h, body=tuple(out)))
+            else:
+                hops += out
+            continue
+        if isinstance(h, PathRepeat) or not plain:
+            raise UnsupportedConstruct(
+                f"hop {body[0].label!r} is over a version key: under as_of, a "
+                "Repeat, a strategy or a temporal mode over it is not emitted"
+            )
+        _bind(out[0].scan.alias, names)
+        hops += out
+    return replace(p, hops=tuple(hops))
 
 
 def _identify_repeat(r: PathRepeat) -> PathRepeat:
@@ -280,10 +309,6 @@ def _lower_repeat(
     if start not in visible:
         raise UnsupportedConstruct(f"Repeat starts from {start!r}, not in scope")
     body = tuple(_lower_hop(h, visible, role) for h in _flatten_path(r.path))
-    if any(_through_stored(h.on, h.scan.alias) for h in body):
-        raise UnsupportedConstruct(
-            f"a Repeat from {start!r} over its version key, under as_of, is not emitted"
-        )
     if clash := iteration_clash(body[-1].scan.alias, visible):
         raise UnsupportedConstruct(
             f"aliases {clash} clash with Repeat iteration aliases"
@@ -315,16 +340,6 @@ def _lower_hops(
             continue
         hop = _lower_hop(h, visible, ReadRole.EXISTS_PATH)
         relations[hop.scan.alias] = hop.scan.relation
-        if (stored := _through_stored(hop.on, hop.scan.alias)) is not None:
-            if keyed:
-                raise UnsupportedConstruct(
-                    f"hop {hop.label!r} reads the anchor by its version key: under "
-                    "as_of, a strategy or a temporal mode over it is not emitted"
-                )
-            scan, same, over = stored
-            _bind(scan.alias, visible)
-            hops.append(PathHop(hop.kind, hop.label, scan, same))
-            hop = replace(hop, on=over)
         hops.append(_identify(hop) if keyed else hop)
     if not hops:
         raise UnsupportedConstruct("a PathPred needs at least one hop")
@@ -376,7 +391,8 @@ def _lower_path(pp: "PathPred", scope: frozenset[str]) -> PathExists:
     until = None
     if mode == "UNTIL":
         until = lower_pred(pp.temporal_mode.pred, inner)  # type: ignore[attr-defined, ty:missing-attribute]
-    return lower_mode(PathExists(quant, strategy, hops, sub, k), mode, until)
+    lowered = lower_mode(PathExists(quant, strategy, hops, sub, k), mode, until)
+    return _hops_at(lowered, scope)
 
 
 def _path_aliases(hops: tuple[PathHop | PathRepeat, ...]) -> list[str]:
@@ -454,10 +470,37 @@ def _repeat_join(q: "DGMQuery", r: "Repeat", scope: _Scope) -> RepeatJoin:
     return RepeatJoin(repeat, required=repeat.end not in q._optional)
 
 
+def _path_join_at(
+    q: "DGMQuery", scan: Scan, on: Fragment, required: bool, scope: _Scope
+) -> list[Join]:
+    """One path join at τ.  Without a model every table is taken to have the
+    columns ``valid_from`` and ``valid_to``, as ``DGMQuery.to_sql()`` does."""
+    ctx = _CTX.get()
+    at = VersionResolution(VersionKind.VALID_RANGE, q._as_of) if q._as_of else None
+    if ctx.instant is None:
+        return [Join(scan, on, at, required)]
+    hop, after = ctx.instant.hop(scan.relation, scan.alias, on)
+    _CTX.set(replace(ctx, instant=after))
+    usual = check_fragment(valid_at(scan.alias, quote(q._as_of or "")), scope.frozen())
+    join = (
+        Join(scan, hop.on, at, required)
+        if hop.valid == usual
+        else Join(scan, hop.condition(), None, required)
+    )
+    if hop.stored is None or hop.same is None:
+        return [join]
+    if not required:
+        raise UnsupportedConstruct(
+            f"the optional path join {scan.alias!r} is over a version key, which is "
+            "not emitted under as_of"
+        )
+    scope.add(hop.stored.alias, hop.stored.relation)
+    return [Join(hop.stored, hop.same, None, True), join]
+
+
 def _path_joins(q: "DGMQuery", scope: _Scope) -> list[Join | RepeatJoin]:
     from sqldim.core.query.dgm.preds import Repeat
 
-    version = VersionResolution(VersionKind.VALID_RANGE, q._as_of) if q._as_of else None
     out: list[Join | RepeatJoin] = []
     for entry in q._joins:
         if isinstance(entry, Repeat):
@@ -468,17 +511,7 @@ def _path_joins(q: "DGMQuery", scope: _Scope) -> list[Join | RepeatJoin]:
         visible = scope.add(alias, rel)
         scan = Scan(rel, alias, ReadRole.PATH_JOIN)
         required = alias not in q._optional
-        condition = check_fragment(on, visible)
-        if (stored := _through_stored(condition, alias)) is not None:
-            if not required:
-                raise UnsupportedConstruct(
-                    f"the optional path join {alias!r} reads the anchor by its "
-                    "version key, which is not emitted under as_of"
-                )
-            held, same, condition = stored
-            scope.add(held.alias, held.relation)
-            out.append(Join(held, same, None, required))
-        out.append(Join(scan, condition, version, required))
+        out += _path_join_at(q, scan, check_fragment(on, visible), required, scope)
     return out
 
 
@@ -565,14 +598,16 @@ def _lower_band(q: "DGMQuery") -> BandQuery:
     scope = _Scope()
     scope.add(anchor_alias, table)
     anchor = Scan(table, anchor_alias, ReadRole.ANCHOR)
-    ids = _CTX.get().ids
-    model = None if ids is None else ids.model
-    read = anchor_version(model, table, anchor_alias, q._as_of)
-    with _context(anchor=read):
+    ids, now = _CTX.get().ids, None
+    if ids is not None and q._as_of:
+        now = Instant(ids.model, q._as_of).reading(table, anchor_alias)
+    with _context(instant=now):
         joins = _path_joins(q, scope) + _dim_joins(q, anchor_alias, scope)
         with _context(relations=dict(scope.relations)):
             band = _band(q, anchor, joins, scope.frozen())
-    return band if read is None else replace(band, where=read.where(band.where))
+    if now is None:
+        return band
+    return replace(band, where=now.anchor(table, anchor_alias, band.where))
 
 
 def _band(q: "DGMQuery", anchor: Scan, joins: list, s: frozenset[str]) -> BandQuery:

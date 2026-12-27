@@ -273,6 +273,11 @@ class TestWithinSupport:
         assert sorted(run(as_was)) == [("North", 400, 1), ("South", 600, 2)]
         assert run(split_lines(mode="AS_IS")) == [("North", 1000, 3)]
 
+    def test_a_table_with_no_window_is_valid_at_every_instant(self) -> None:
+        # the model declares no window for Parcel, so only the customer depends on τ
+        at = split_lines(mode="AS_IS").as_of("2024-06-30")
+        assert run(at) == [("North", 1000, 3)]
+
     def test_revenue_rolls_up_a_ragged_hierarchy(self) -> None:
         own = VerbHopInverse(
             "l", "classifies", "k", table="category", on="k.id = l.category_id"
@@ -387,12 +392,6 @@ class TestOutsideSupport:
         with pytest.raises(duckdb.BinderException):
             run(q.window(place="ROW_NUMBER() OVER (ORDER BY s.revenue)"))
 
-    def test_an_instant_needs_a_validity_window_on_every_hop(self) -> None:
-        # as_of filters each joined table by valid_from and valid_to, although
-        # the model declares no window for Parcel
-        with pytest.raises(duckdb.BinderException, match="valid_from"):
-            run(split_lines(mode="AS_IS").as_of("2024-06-30"))
-
     def test_a_delta_query_renders_only_a_comment(self) -> None:
         sql = DeltaQuery("2024-01-01", "2024-02-01", ADDED_NODES("Sale")).to_sql()
         assert sql.startswith("-- Q_delta") and "\n" not in sql
@@ -404,7 +403,7 @@ class TestOutsideSupport:
 
     # -- no construct ----------------------------------------------------------
 
-    @pytest.mark.parametrize("name", ["LATEST", "EARLIEST", "Monitor"])
+    @pytest.mark.parametrize("name", ["LATEST", "EARLIEST", "Monitor", "TemporalJoin"])
     def test_the_construct_does_not_exist(self, name: str) -> None:
         assert not hasattr(dgm, name)
 

@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR 0026).
 
 ### Changed
+- **Behaviour change:** with `DGMPlanner(model=…)`, `as_of(τ)` applies to every hop, by
+  the validity window that the model declares for its table. It was ignored inside a
+  `PathPred`, so an edge that had ended still satisfied the condition. A path join to
+  a table with no window failed in DuckDB, and now has no condition. A version that a
+  fact stores is read as it is. An `OR` in the `on` of a join no longer escapes the
+  condition, also without a model (#300).
 - **Behaviour change:** `COUNT(x)` of an alias counts the instances of `x`, as
   `COUNT(x.key)` does. Over a path join it counted the joined rows. In an outer join, a
   row where `x` is bound to nothing counted as one, and now counts as zero, also with

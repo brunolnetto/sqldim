@@ -22,6 +22,7 @@ from sqldim.core.query.dgm._dim_joins import (
     quote,
     valid_at,
     version_sql,
+    with_condition,
 )
 from sqldim.core.query.dgm.refs import AggRef, PropRef, SignatureRef, WinRef
 from sqldim.core.query.dgm.preds import (
@@ -308,7 +309,7 @@ def _build_select_list(q: "DGMQuery") -> list[str]:
 
 def _augment_on_with_scd2(on: str, alias: str, as_of: str) -> str:
     """Validity of a path-join edge at τ: half-open, NULL bounds open (§2.6)."""
-    return f"{on} AND {valid_at(alias, quote(as_of))}"
+    return with_condition(on, valid_at(alias, quote(as_of)))
 
 
 def _semi_additive_expr(
