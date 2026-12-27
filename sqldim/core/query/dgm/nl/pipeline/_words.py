@@ -67,7 +67,7 @@ def _words(text: str) -> list[str]:
 
 
 def _is_vague(
-    relation: RelationMention, terms: Mapping[str, str], records: Collection[str]
+    relation: RelationMention, terms: Mapping[str, str], records: Collection[str] = ()
 ) -> bool:
     """Whether only the language model says what the words of *relation* mean.
 
