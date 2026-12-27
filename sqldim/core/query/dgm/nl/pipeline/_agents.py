@@ -29,6 +29,7 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     TemporalClassificationResult,
     ValueMention,
 )
+from sqldim.core.query.dgm.nl.pipeline._words import says_something
 from sqldim.core.query.dgm.runtime._compositions import join_questions
 from sqldim.core.query.dgm.runtime._periods import period_words
 from sqldim.core.query.dgm.runtime import (
@@ -177,7 +178,8 @@ def _echoes(given: dict[str, str], known: set[str]) -> dict[str, str]:
 def _without_empty_entries(
     reg: GroundedEntityRegistry, out: EntityResolutionResult
 ) -> EntityResolutionResult:
-    """*out* without the entries that say only what ``unresolved`` says already."""
+    """*out* without the entries that say only what ``unresolved`` says already,
+    and without the relations that no word states ("by")."""
     asked = set(map(squash, out.unresolved))
     known = _declared_refs(reg) | set(reg.alias_types)
 
@@ -185,11 +187,12 @@ def _without_empty_entries(
         empty = {w for w in _echoes(given, known) if squash(w) in asked}
         return {w: r for w, r in given.items() if w not in empty}
 
-    maps = {
+    parts = {
         "prop_terms": kept(out.prop_terms),
         "node_aliases": kept(out.node_aliases),
+        "relations": [r for r in out.relations if says_something(r, reg.verb_terms)],
     }
-    return out.model_copy(update=maps)
+    return out.model_copy(update=parts)
 
 
 def _unknown_refs(

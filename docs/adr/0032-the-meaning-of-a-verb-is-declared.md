@@ -18,7 +18,7 @@ ADR 0029 foresaw this and left its frequency to be measured. The model was wrong
 - **An edge type can declare `words`**, the user's words that state it besides its label. They fill `verb_terms` of §11.3. A word is declared for one relation only: one that could mean two is left out, and is asked back.
 - **For any other word, every route is compared**, as when a word is left unexplained. The question is asked back if the answers differ.
 - **A declared word is checked**: an agent that gives it another relation is asked again.
-- **Words of the grammar alone**, such as "of", are not a relation with a hidden second meaning. They change nothing here.
+- **Words of the grammar alone**, such as "of", are not a relation with a hidden second meaning. They change nothing here. At first they still set aside the routes that did not use the relation that the model read into them. Since #353 code leaves such a relation out, unless the schema declares the words or they are the whole name of the relation.
 - **Declared words are no part of `schema_version`.** They change how a question is read, never what a query means.
 
 ## Alternatives rejected
