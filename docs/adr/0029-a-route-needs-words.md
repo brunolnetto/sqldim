@@ -1,6 +1,6 @@
 # ADR 0029 — A route is a reading only if the words support it
 
-- **Status:** Accepted
+- **Status:** Accepted; the fourth rule is narrowed by [ADR 0030](0030-a-stated-relation-holds.md)
 - **Date:** 2026-12-27
 - **Issue:** #316
 - **Spec sections:** §11.3, §11.6, §11.10, §12.2, §10.4 (D65)

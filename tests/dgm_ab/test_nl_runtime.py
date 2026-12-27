@@ -42,7 +42,6 @@ def misread(message: str, *grounding: Any, **parts: Any) -> dict[str, Any]:
 #: A gap that the runtime does not call one: it says something else.
 MISREPORTED = {
     "AB-NL-012": "uninterpretable",  # no measure is named, and none is offered
-    "AB-NL-013": "ambiguous",  # two more dates are offered than the words admit
     "AB-NL-014": "uninterpretable",  # a word is of one measure or of none
     "AB-NL-016": "uninterpretable",  # it cannot ask for a period
 }
@@ -63,7 +62,7 @@ def _first_trial(seen: tuple[Any, Any]) -> tuple[Any, int, Any]:
 
 def test_every_supported_case_can_be_answered(ideal_run: dict[str, CaseResult]) -> None:
     ends = {i: ideal_run[i].verdict for i in SUPPORTED}
-    assert len(ends) == 16 and set(ends.values()) == {"correct"}, ends
+    assert len(ends) == 17 and set(ends.values()) == {"correct"}, ends
 
 
 def test_every_gap_ends_as_it_is_known_to(ideal_run: dict[str, CaseResult]) -> None:

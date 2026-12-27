@@ -110,12 +110,18 @@ are readings (D65, [ADR 0029](../adr/0029-a-route-needs-words.md)):
 | goes through a third type that no word is about | no. It is not compared, and the answer names it |
 | does not use a relation that the words state | no. The same |
 
-If the readings do not account for every word, the word left over may state the
-relation. Then every route is compared. The same holds if no route is supported.
+If the readings do not account for every word, the word left over may name the third
+type. Then the routes of the third row are compared too, and so they are if no route
+is supported. Those of the last row are not: a word that is left over does not take
+back a relation that the words state (D66,
+[ADR 0030](../adr/0030-a-stated-relation-holds.md)). The answer lists the word left
+over.
 
 “Revenue of each brand” is therefore answered from the orders, although a brand
 also leads to an order through its returns. “Units that each carrier handled” is
-asked back: “handled” can mean carried or scanned.
+asked back: “handled” can mean carried or scanned. “Revenue by month, going by the
+date on the order” is asked back with two dates, ordered and promised. The dates of
+its shipments and returns are not on the order, although “going” explains nothing.
 
 With a user, the routes that the words support come first, and all are listed.
 

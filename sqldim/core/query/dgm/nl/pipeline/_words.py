@@ -51,6 +51,12 @@ def _route(description: str) -> str:
     return description.rpartition("; through ")[2]
 
 
+def _uses(e: EntityResolutionResult, reading: QueryCandidate) -> bool:
+    """Whether the route of *reading* uses every relation that the words state."""
+    used = {*_route(reading.description).split()}
+    return all(used & {*r.labels} for r in e.relations)
+
+
 def _stated_relations(
     e: EntityResolutionResult, descriptions: Collection[str]
 ) -> Iterator[str]:
@@ -108,16 +114,25 @@ def unused_words(
     return [w for w in dict.fromkeys(rest) if w not in PLAIN and _stem(w) not in used]
 
 
+def _accounting(
+    utterance: str, e: EntityResolutionResult, readings: list[QueryCandidate]
+) -> list[QueryCandidate]:
+    """Those with a route that the words name, if they account for every word."""
+    said = [r for r in readings if not r.unsaid]
+    unused = unused_words(utterance, e, [r.description for r in said])
+    return said if said and not unused else readings
+
+
 def supported(
     utterance: str, e: EntityResolutionResult, readings: Sequence[QueryCandidate]
 ) -> tuple[list[QueryCandidate], list[QueryCandidate]]:
     """The *readings* that the words support, and those that they do not (D65).
 
-    A reading is set aside only if another one accounts for every word.  A word
-    that is left over may be the one that states the longer route, so then all
-    of them are kept.
+    A route that does not use a relation that the words state contradicts them,
+    and is set aside (D66).  A route through a type that no word names is set
+    aside only if another reading accounts for every word: a word that is left
+    over may be the one that names it.
     """
-    said = [r for r in readings if not r.unsaid]
-    if not said or unused_words(utterance, e, [r.description for r in said]):
-        return list(readings), []
-    return said, [r for r in readings if r.unsaid]
+    kept = _accounting(utterance, e, [r for r in readings if _uses(e, r)])
+    kept = kept or list(readings)
+    return kept, [r for r in readings if r not in kept]
