@@ -307,6 +307,12 @@ class TestRejectedByTheModel:
             plan(q)
         assert rule in caught.value.rule
 
+    def test_a_consumed_alias_in_band_3(self) -> None:
+        q = sales().group_by("c.id").agg(v="SUM(s.revenue)")
+        q.window(place="ROW_NUMBER() OVER (ORDER BY s.revenue)")
+        with pytest.raises(InvalidQuery, match="consumed 's'"):
+            run(q)
+
     def test_a_missing_version_without_a_policy(self) -> None:
         """No customer has a version in 2022, and neither policy is a default."""
         q = DGMQuery().anchor("fact_order_line", "o").as_of("2022-12-31")
@@ -387,10 +393,9 @@ class TestOutsideSupport:
         with pytest.raises(duckdb.ConversionException):
             run(customers().where(ScalarPred(PropRef("c.age"), ">", "abc")))
 
-    def test_a_consumed_alias_in_band_3_fails_in_the_backend(self) -> None:
+    def test_a_rank_without_an_order_is_answered(self) -> None:
         q = sales().group_by("c.id").agg(v="SUM(s.revenue)")
-        with pytest.raises(duckdb.BinderException):
-            run(q.window(place="ROW_NUMBER() OVER (ORDER BY s.revenue)"))
+        assert {r[-1] for r in run(q.window(place="RANK() OVER ()"))} == {1}
 
     def test_a_delta_query_renders_only_a_comment(self) -> None:
         sql = DeltaQuery("2024-01-01", "2024-02-01", ADDED_NODES("Sale")).to_sql()

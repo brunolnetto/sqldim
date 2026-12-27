@@ -27,7 +27,7 @@ from tests.dgm_ab.schema import Case, Column
 from tests.dgm_ab.sem_cases import CASES, Definition
 
 CORPORA = Path(__file__).parent / "corpora"
-CORPUS_VERSION = "2"
+CORPUS_VERSION = "3"
 """Rises when a case is added, withdrawn or gets a new revision."""
 
 REVISIONS: dict[str, int] = {}

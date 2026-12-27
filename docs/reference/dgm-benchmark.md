@@ -505,8 +505,8 @@ Cases by family:
 | SEM · time | 13 | 4 | 8 | 0 | 25 |
 | SEM · drill-across | 9 | 4 | 1 | 0 | 14 |
 | SEM · paths | 32 | 8 | 12 | 0 | 52 |
-| SEM · query structure | 10 | 7 | 0 | 1 | 18 |
-| **SEM** | 80 | 28 | 24 | 3 | 135 |
+| SEM · query structure | 10 | 8 | 0 | 1 | 19 |
+| **SEM** | 80 | 29 | 24 | 3 | 136 |
 | DIS · question space | 14 | 5 | 5 | 0 | 24 |
 | DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
 | **DIS** | 21 | 6 | 9 | 0 | 36 |
@@ -514,9 +514,9 @@ Cases by family:
 | NL · dialogue | 4 | 0 | 5 | 0 | 9 |
 | NL · agentic | 5 | 1 | 3 | 0 | 9 |
 | **NL** | 14 | 2 | 13 | 0 | 29 |
-| **All** | 115 | 36 | 46 | 3 | 200 |
+| **All** | 115 | 37 | 46 | 3 | 201 |
 
-Cases by difficulty: 176 of level 1, 21 of level 2, 3 of level 3.
+Cases by difficulty: 177 of level 1, 21 of level 2, 3 of level 3.
 
 <!-- END GENERATED -->
 
@@ -558,7 +558,7 @@ expect a question back.
 | `SEM-SIGNATURE` | paths | A condition on the sequence of labels of a path | §4.1 | **unsupported** | no: listed as a gap | `SignaturePred` is refused | outside: `test_dgm_plan_ir.py::TestUnsupportedConstructsFailClosed::test_signature_pred` |
 | `SEM-GRAPH-ALGORITHM` | paths | Graph algorithms and measures of the trail space | §4.2, §3.4 | **unsupported** | no: listed as a gap | the expression renders a name that is not SQL, and the planner refuses it | outside: `test_runtime_probes.py::TestOutsideSupport::test_a_graph_algorithm_is_refused` |
 | `SEM-BANDS` | query structure | Each filter reads only the values of its band | §4.1, §5.2 | **supported** | yes | — | cases `CON-B-*` on `duckdb-plan-ir`: 10 pass |
-| `SEM-RANKING` | query structure | Ranking and window functions over the result | §5.2.3 | **partial** | within its limit | a reference to an alias that the aggregation consumed is caught by DuckDB, not rejected; the statistical functions have no evidence | cases `WIN-*` on `duckdb-plan-ir`: 3 pass<br>`test_runtime_probes.py::TestWithinSupport::test_rank_over_the_aggregated_rows`<br>`test_runtime_probes.py::TestWithinSupport::test_lag_is_null_at_the_start_of_its_partition`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_a_consumed_alias_in_band_3_fails_in_the_backend` |
+| `SEM-RANKING` | query structure | Ranking and window functions over the result | §5.2.3 | **partial** | within its limit | a rank with no order is not rejected, and gives 1 to every row; an `NTILE(0)` and a percentile outside [0, 1] are caught by DuckDB; the statistical functions have no evidence | cases `WIN-*` on `duckdb-plan-ir`: 3 pass<br>`test_runtime_probes.py::TestWithinSupport::test_rank_over_the_aggregated_rows`<br>`test_runtime_probes.py::TestWithinSupport::test_lag_is_null_at_the_start_of_its_partition`<br>`test_runtime_probes.py::TestRejectedByTheModel::test_a_consumed_alias_in_band_3`<br>outside: `test_runtime_probes.py::TestOutsideSupport::test_a_rank_without_an_order_is_answered` |
 | `SEM-ALGEBRA` | query structure | Questions combined: union, intersection, difference, join | §8.13 | **supported** | yes | — | cases `ALG-*` on `duckdb-question-algebra`: 8 pass |
 | `SEM-IDENTITY` | outside | Canonical predicates, plan identity and shared sub-queries | §6.1, §8.14 | **out of scope** | no | internal: no answer depends on it. The conformance suite covers it (`BDD-*`, `THM-*`) | — |
 | `SEM-GATE` | outside | Cost budget, rewrites and sampling | §6.3 | **out of scope** | no | cost, not meaning. Runs use a budget that allows no substitution and is wide enough never to decide a case | — |
@@ -744,7 +744,8 @@ the runtime does today with a declared gap.
 | `SEM-RANKING` | `running-total` | a total over a partition | `successful` | — | — |
 | `SEM-RANKING` | `previous-value` | the previous period, NULL for the first | `successful` | — | — |
 | `SEM-RANKING` | `rank-of-aggregate` | regions ranked by revenue | `successful` | — | `SEM-AGGREGATE` |
-| `SEM-RANKING` | `consumed-alias` | an order key the aggregation consumed | `rejected` | fails in the backend | — |
+| `SEM-RANKING` | `consumed-alias` | an order key the aggregation consumed | `rejected` | — | — |
+| `SEM-RANKING` | `rank-without-order` | a rank that states no order | `rejected` | answered wrongly, without a warning | — |
 | `SEM-ALGEBRA` | `union` | customers who bought or returned, each once | `successful` | — | — |
 | `SEM-ALGEBRA` | `intersect` | customers who bought and returned | `successful` | — | — |
 | `SEM-ALGEBRA` | `except` | customers who bought and never returned | `successful` | — | — |

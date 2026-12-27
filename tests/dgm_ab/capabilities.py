@@ -847,10 +847,12 @@ SEMANTIC: tuple[Capability, ...] = (
             f"cases:WIN-*@{_IR}",
             _IN + "rank_over_the_aggregated_rows",
             _IN + "lag_is_null_at_the_start_of_its_partition",
+            _REJ + "a_consumed_alias_in_band_3",
         ),
-        (_OUT + "a_consumed_alias_in_band_3_fails_in_the_backend",),
-        "a reference to an alias that the aggregation consumed is caught by DuckDB, "
-        "not rejected; the statistical functions have no evidence",
+        (_OUT + "a_rank_without_an_order_is_answered",),
+        "a rank with no order is not rejected, and gives 1 to every row; an "
+        "`NTILE(0)` and a percentile outside [0, 1] are caught by DuckDB; the "
+        "statistical functions have no evidence",
         (
             _ok("top-per-group", "the largest order of each customer"),
             _ok("rank-ties", "RANK leaves a gap after a tie"),
@@ -861,7 +863,12 @@ SEMANTIC: tuple[Capability, ...] = (
                 "consumed-alias",
                 "an order key the aggregation consumed",
                 "a PropRef through it is rejected at construction",
-                _FAILS,
+            ),
+            _no(
+                "rank-without-order",
+                "a rank that states no order",
+                "order is non-empty; every order key has an ordered type",
+                Gap.SILENT,
             ),
         ),
     ),

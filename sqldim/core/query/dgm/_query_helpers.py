@@ -297,13 +297,15 @@ def rendered_aggregates(q: "DGMQuery") -> dict[str, str]:
     return out
 
 
-def _build_select_list(q: "DGMQuery") -> list[str]:
+def _build_select_list(
+    q: "DGMQuery", aggregates: dict[str, str], windows: dict[str, str]
+) -> list[str]:
     if q._group_by_cols or q._agg_exprs:
         parts: list[str] = list(q._group_by_cols)
-        parts += [f"{expr} AS {name}" for name, expr in rendered_aggregates(q).items()]
+        parts += [f"{expr} AS {name}" for name, expr in aggregates.items()]
     else:
         parts = ["*"]
-    parts += [f"{expr} AS {name}" for name, expr in q._window_exprs.items()]
+    parts += [f"{expr} AS {name}" for name, expr in windows.items()]
     return parts
 
 

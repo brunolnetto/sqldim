@@ -16,7 +16,7 @@ from typing import Any
 
 from sqldim.core.query.dgm.planner._ir import UnsupportedConstruct
 
-__all__ = ["Node", "children", "column", "parse", "walk"]
+__all__ = ["Node", "aggregate_functions", "children", "column", "parse", "walk"]
 
 Node = dict[str, Any]
 
@@ -30,6 +30,17 @@ def _parser() -> Any:
     import duckdb
 
     return duckdb.connect(config={"threads": 1})
+
+
+@lru_cache(maxsize=1)
+def aggregate_functions() -> frozenset[str]:
+    """The names of every aggregate function of the engine."""
+    with _parser().cursor() as cur:
+        rows = cur.execute(
+            "SELECT DISTINCT lower(function_name) FROM duckdb_functions() "
+            "WHERE function_type = 'aggregate'"
+        ).fetchall()
+    return frozenset(name for (name,) in rows)
 
 
 @lru_cache(maxsize=1024)

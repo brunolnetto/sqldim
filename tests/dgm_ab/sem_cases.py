@@ -68,6 +68,7 @@ RULES: dict[str, str] = {
     "Qualify reads WinRef only": "4.1",
     "Qualify takes no PathPred": "4.1",
     "Band 3 reads no consumed alias": "5.2.3",
+    "a rank function needs an order": "5.2.3",
 }  # fmt: skip
 """Every rule a case expects to be named, and the section that states it.  The
 rules that the specification names itself keep their name."""
@@ -2274,3 +2275,14 @@ GroupBy: [ p.product_id, f.supplier_id ]""",
 )  # fmt: skip
 def _(s: Shop, t: datetime) -> Any:
     return supplied(s, datetime(2024, 1, 31))
+
+
+reject(
+    136, "RANKING/rank-without-order", REGION_PARTS,
+    f"""{LINE_CUSTOMER}
+GroupBy: [ c.region ]
+Agg: revenue := SUM(o.revenue)
+Window: place := RankFn(RANK, partition = [], order = [])""",
+    "a rank function needs an order",
+    "Nothing says which region comes first.",
+)  # fmt: skip

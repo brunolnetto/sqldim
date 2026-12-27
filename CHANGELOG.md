@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR 0026).
 
 ### Changed
+- **Behaviour change:** in Having, Window and Qualify, a bare name that the query
+  defines is its output, whatever columns the tables have. DuckDB preferred a column of
+  the same name: `RANK() OVER (ORDER BY revenue)` over `revenue = SUM(o.revenue)`
+  failed, and read a GroupBy key called `revenue` with no error. The SQL now repeats
+  the expression in place of the name. Over a declared model, a property read after an
+  aggregation that consumed its alias is refused with `InvalidQuery` (§5.2.3, #296).
 - **Behaviour change:** with `DGMPlanner(model=…)`, `as_of(τ)` applies to every hop, by
   the validity window that the model declares for its table. It was ignored inside a
   `PathPred`, so an edge that had ended still satisfied the condition. A path join to
