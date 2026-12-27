@@ -4872,7 +4872,7 @@ supports(utterance, Join) iff
 
 "handled" states `carries` or `reports`. "revenue of each brand" states no relation, so it supports the direct edge and not the route through a return. If no Join uses a stated relation, the question is refused. A Join that fails the second line is never compared. One that fails only the first is compared if a word of the utterance is left unused (D66).
 
-Both hold only for a mention whose meaning does not come from the agent alone: its words are the name of the relation, or `verb_terms` declares them for it. For any other word every Join is compared, because the agent may have left out a second meaning (D68). A declared word with another label goes back to the agent.
+Both hold only for a mention whose meaning does not come from the agent alone: its words are the name of the relation, or `verb_terms` declares them for it. For any other word every Join is compared, because the agent may have left out a second meaning (D68). A word that the agent gave to a node type in `node_terms` is the name of a record and not of a relation: in "the date on the order", "order" does not name `ordered_on`, and "ordered" would. A declared word with another label goes back to the agent.
 
 **Unused words.** Code computes the words of the utterance that no agent quoted, that the description of the question does not name, and that are not part of the grammar of a question. They are disclosed, not refused, because the list of grammar words is finite and English: a harmless word can be reported.
 
