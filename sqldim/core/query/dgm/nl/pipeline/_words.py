@@ -28,7 +28,7 @@ from sqldim.core.query.dgm.runtime._periods import (
 )
 from sqldim.core.query.dgm.runtime._relations import declared_labels, roots
 
-__all__ = ["explained", "supported", "unused_words"]
+__all__ = ["explained", "says_something", "supported", "unused_words"]
 
 PLAIN = frozenset(
     """a an the of by per for each every in on at to with and all is are was were
@@ -66,14 +66,28 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text.casefold())
 
 
+def says_something(relation: RelationMention, terms: Mapping[str, str]) -> bool:
+    """Whether the words of *relation* are more than grammar.
+
+    "By" and "of" stand between any two records, so a relation that the language
+    model reads into them is its own guess.  They count if the schema declares them
+    for a relation, or if they are the whole name of one.
+    """
+    said = roots(relation.words)
+    whole = any(roots(label) <= said for label in relation.labels)
+    return (
+        bool(said - _GRAMMAR) or whole or bool(declared_labels(relation.words, terms))
+    )
+
+
 def _is_vague(
     relation: RelationMention, terms: Mapping[str, str], records: Collection[str] = ()
 ) -> bool:
     """Whether only the language model says what the words of *relation* mean.
 
     They are not the name of the relation ("carry" for ``carries``), and the
-    schema does not declare them for it.  Words of the grammar alone, such as
-    "of", state nothing that could be another relation.
+    schema does not declare them for it.  Words of the grammar alone are no
+    relation, and are left out before (``says_something``).
 
     *records* are words that name a kind of record.  In "the date on the order"
     the order is one, and not the relation ``ordered_on``; "ordered" is.

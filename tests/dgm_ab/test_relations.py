@@ -154,6 +154,14 @@ class TestTheWordsDecide:
         assert f"it does not use the relation in {verb!r}" in aside
         assert result.data["unused_words"] == []
 
+    @pytest.mark.parametrize("guess", ["returned_in", "ordered_in", "classified_in"])
+    def test_a_word_of_the_grammar_states_no_relation(self, guess: str) -> None:
+        """ "Of" picks no route, and refuses no question (#353)."""
+        reading = read("Product.brand", "OrderLine.revenue", {}, ("of", guess))
+        result = ask(CASE["AB-NL-021"].input.utterance, reading)
+        assert rows(result) == expected("AB-NL-021")
+        assert result.data["readings"]["set_aside"]
+
     def test_any_word_left_over_keeps_every_route(self) -> None:
         result = ask("What was the total returned revenue of each brand?", BRAND)
         assert result.error is not None
@@ -198,6 +206,11 @@ class TestAWordLeftOver:
         assert result.error.kind is ToolErrorKind.NEEDS_CLARIFICATION
         said = " ".join(o["description"] for o in result.error.context["options"])
         assert "ordered_on" in said and "promised_on" in said
+
+    def test_a_word_of_the_grammar_does_not_pick_the_date(self) -> None:
+        result = ask(MONTH, by_month(("by", "ordered_on")))
+        assert result.error is not None
+        assert result.error.kind is ToolErrorKind.NEEDS_CLARIFICATION
 
     def test_the_verb_states_it_beside_the_record(self) -> None:
         text = "What was the total revenue of the orders by month it was ordered?"

@@ -9,7 +9,7 @@ import pytest
 from sqldim.core.query.dgm.lattice._space import schema_version
 from sqldim.core.query.dgm.model import DGMModel, ModelDeclarationError
 from sqldim.core.query.dgm.nl.pipeline._schemas import RelationMention
-from sqldim.core.query.dgm.nl.pipeline._words import _is_vague
+from sqldim.core.query.dgm.nl.pipeline._words import _is_vague, says_something
 from sqldim.core.query.dgm.runtime import (
     GroundedEntityRegistry,
     SchemaVocabulary,
@@ -69,6 +69,26 @@ def test_the_name_of_a_record_is_no_name_of_a_relation(
     """ "Order" and "ordered" have one root, and only the form tells them apart."""
     mention = RelationMention(labels=labels.split(), words=words)
     assert _is_vague(mention, TERMS, {"order", "line", "scan"}) is vague
+
+
+@pytest.mark.parametrize(
+    ("words", "labels", "says"),
+    [
+        ("by", "ordered_on", False),
+        ("of each", "ships", False),
+        ("have", "stocks", False),
+        ("of", "part_of", False),  # only a part of the name
+        ("by", "", False),
+        ("has", "has", True),  # the whole name
+        ("with", "reports", True),  # declared
+        ("handled by", "carries", True),
+    ],
+)
+def test_words_of_the_grammar_state_no_relation(
+    words: str, labels: str, says: bool
+) -> None:
+    mention = RelationMention.model_construct(labels=labels.split(), words=words)
+    assert says_something(mention, {"with": "reports"}) is says
 
 
 def test_the_forms_of_a_verb_have_one_root() -> None:
