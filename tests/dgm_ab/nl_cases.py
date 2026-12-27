@@ -53,6 +53,8 @@ class Meaning:
     violates: str | None = None
     missing: tuple[str, ...] = ()
     assumes: tuple[str, ...] = ()
+    partial: bool = False
+    """Whether the answer must say that a part of the question has none."""
 
 
 @dataclass(frozen=True)
@@ -768,7 +770,7 @@ ask(
     Meaning(
         "first-half", f"{BY_WAREHOUSE}freight := SUM(s.freight_cost)",
         "the first half has one reading, and the second has none that is valid",
-        WAREHOUSE_FREIGHT, by_warehouse("freight_cost"),
+        WAREHOUSE_FREIGHT, by_warehouse("freight_cost"), partial=True,
     ),
 )  # fmt: skip
 ask(

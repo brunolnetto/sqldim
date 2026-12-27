@@ -150,12 +150,24 @@ Two outcomes of the same kind *match* when:
   Only a `real` column may have a tolerance, which the case states. NULL equals
   only NULL. A query whose order has ties does not fix the order.
 - **empty**: same column names and types.
+- Of an answer to a question for several steps, also whether it says that a part of
+  what was asked is missing. Half an answer that looks whole does not match.
 - **rejected**: the same rule. A rejection that names no rule matches nothing,
   because a system that rejects for a wrong reason has not recognised the
   error. An adapter may translate the errors of a system into rules by a table
   that is published with the run and does not depend on the case.
 - **ambiguous**, **underspecified**, **uninterpretable**: the same readings,
   parameters or terms.
+
+A question in words names no columns, so names cannot be asked of the system. In NL
+the adapter compares what the system says that it answered (what is computed, for
+each what, under which filter and over which edges) with the readings of the case.
+If it is one of them, each column gets the name, and the place, that the reading
+gives to what it holds. Values are never touched. If it is none of them, the columns
+keep the names of the system, the answer matches nothing, and the reading is listed
+under `others` of the result, for a person to look at. The comparison is
+`tests/dgm_ab/shapes.py`: it does not import `sqldim`, and a query that it cannot
+read whole matches nothing.
 
 ### Verdicts
 
@@ -402,6 +414,33 @@ has no such table.
    that shows in a fifth of them in 33 of 100. More trials would see more, and cost
    more.
 5. One case cannot influence another. The harness goes on after an error.
+6. A question in words goes where a user's would go: to the §11.10 graph with a user
+   who picks, when the case has a user present; to the supervisor, when it needs
+   several calls; otherwise to `dgm_query`. When the system asks back, the person's
+   reply is the next message of the same conversation, with the supervisor. The
+   person repeats it at most 3 times. The verdict is of the first message, and
+   `settled` is of how the conversation ended.
+7. The runtime has no way to be told τ in a question in words. No supported NL case
+   depends on it.
+
+### Running a part
+
+`--case` and `--family` choose a part of a track. The command prints the verdicts and
+writes no report, because a report is of a whole track.
+
+```bash
+PYTHONPATH=. python -m tests.dgm_ab.run SEM --family paths
+PYTHONPATH=. python -m tests.dgm_ab.run NL --model-provider P --model M --case AB-NL-010
+```
+
+NL always needs a provider and a model by name; there is no default and no scripted
+provider. While the track is closed, the command refuses to record it. To open it,
+remove the `gate` of NL in `tests/dgm_ab/capabilities.py`, commit, and run
+`python -m tests.dgm_ab.run NL --model-provider P --model M` on that commit.
+
+`tests/dgm_ab/ideal.py` is a scripted model that reads each question as its authors
+meant it. It shows that the cases can be answered and that the verdicts follow. It
+is used by tests only, and what it earns is no result.
 
 ### Baselines
 
@@ -452,7 +491,7 @@ working tree cannot be reported.
 | a case is withdrawn | its id is not used again |
 | the runtime gains or loses a capability | the matrix row changes, and `supported` in its cases. The expected outcome does not |
 | the specification changes | the cited sections are read again; cases that change get a new revision |
-| the format of a case or a report | `SCHEMA_VERSION` rises |
+| the format of a case or a report | `SCHEMA_VERSION` rises. A new field that is left out when it says nothing, such as `partial`, does not change what is already written |
 
 Two reports can be compared only if the track, specification, corpus and dataset
 hashes are equal.

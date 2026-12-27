@@ -153,6 +153,9 @@ class Column(_Model):
 
 
 Columns = Annotated[tuple[Column, ...], Field(min_length=1)]
+Partial = Annotated[bool, Field(exclude_if=lambda partial: not partial)]
+"""Whether the system says that a part of what was asked is missing (§12.11).  It is
+written only when it is true: only a question for several steps has it."""
 
 
 class Successful(_Model):
@@ -167,6 +170,7 @@ class Successful(_Model):
     """The columns that tell the rows of an expected answer apart.  They pair its
     rows with those of a wrong answer, to say how wrong it is; they never decide
     whether an answer is right."""
+    partial: Partial = False
 
     @property
     def values(self) -> list[tuple[Any, ...]]:
@@ -202,6 +206,7 @@ class Empty(_Model):
 
     kind: Literal["empty"] = "empty"
     columns: Columns
+    partial: Partial = False
 
 
 class Rejected(_Model):
@@ -367,7 +372,7 @@ def _canonical(result: Successful | Empty | None) -> Hashable:
         return result
     rows = result.values
     held = tuple(rows) if result.ordered else frozenset(Counter(rows).items())
-    return result.columns, result.ordered, held
+    return result.columns, result.ordered, result.partial, held
 
 
 def _admissible(readings: Sequence[Reading]) -> list[Reading]:

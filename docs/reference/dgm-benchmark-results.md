@@ -6,7 +6,8 @@ rates mean, and what counts as evidence, is in the [protocol](dgm-benchmark.md).
 **Read these limits first.**
 
 - **Two tracks.** SEM has 137 cases and DIS has 37, one for each need of the
-  matrix. They are never added up. NL is closed: its 30 cases are written and have not been run. Nothing here says how well a
+  matrix. They are never added up. NL is closed: its 30 cases can be run, and no run with
+  a real language model is recorded. Nothing here says how well a
   question in words is understood: where a tool of DIS starts from a result of
   `dgm_query`, the language model is scripted.
 - **A small dataset.** The queries run on the
@@ -40,6 +41,8 @@ A case that ends badly stays as it was written, and so does its row of the matri
 PYTHONPATH=. python -m tests.dgm_ab.corpus --write  # corpora/sem.jsonl, dis.jsonl
 PYTHONPATH=. python -m tests.dgm_ab.run SEM DIS     # reports/*.json and this page
 ```
+
+`--case ID` and `--family NAME` run a part of a track and record nothing.
 
 A run is of a commit, so it is refused while a tracked file is modified. A test
 runs the corpus again and fails when a verdict is no longer the recorded one.
