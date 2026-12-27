@@ -579,6 +579,53 @@ async def test_an_invented_alias_is_refused_with_the_declared_ones() -> None:
     assert f"['client'] are not declared: the aliases are {aliases}" in retry
 
 
+EACH = "total turnover of each customer"
+TOTAL = GOOD | {"relations": []}
+
+
+async def test_a_grouping_without_its_key_is_sent_back_once() -> None:
+    keyed = TOTAL | {"resolved": [{"alias": "c", "prop": "id"}]}
+    out, told = await _entity_run(EACH, TOTAL, keyed)
+    assert "grouped by ['customers']" in str(told[1][0])
+    assert [str(r) for r in out.resolved] == ["c.id"] and out.unresolved == []
+    insists, told = await _entity_run(EACH, TOTAL, TOTAL)
+    assert len(told) == 2 and insists.unresolved == ["customers"]
+
+
+async def test_a_property_that_groups_needs_its_key_too() -> None:
+    terms = TOTAL["prop_terms"] | {"region": "c.region"}  # type: ignore[operator]
+    wrong = TOTAL | {"prop_terms": terms}
+    out, _ = await _entity_run("total turnover by region", wrong, wrong)
+    assert out.unresolved == ["region"]
+
+
+@pytest.mark.parametrize(
+    ("text", "change"),
+    [
+        ("total turnover of the customers", {}),
+        (
+            "total turnover by customer North",
+            {
+                "values": [
+                    {
+                        "ref": {"alias": "c", "prop": "region"},
+                        "op": "=",
+                        "words": "North",
+                        "value": "North",
+                    }
+                ]
+            },
+        ),
+        ("total turnover per sale", {"node_aliases": {"sales": "s"}}),
+    ],
+)
+async def test_what_is_no_grouping_needs_no_key(
+    text: str, change: dict[str, Any]
+) -> None:
+    out, told = await _entity_run(text, TOTAL | change)
+    assert len(told) == 1 and out.unresolved == []
+
+
 def test_the_registry_and_the_schema_are_the_same_grounding() -> None:
     with pytest.raises(InvalidRuntimeArgument, match="another schema"):
         replace(world().runtime, schema=SchemaVocabulary(schema()))
