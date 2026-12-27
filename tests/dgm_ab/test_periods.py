@@ -66,7 +66,7 @@ class TestAKeyIsNoPeriod:
 
     def test_the_question_goes_on_to_which_date_is_meant(self) -> None:
         error = self.ask("by month").error
-        assert error is not None and error.context["cause"] == "AMBIGUOUS"
+        assert error is not None and error.kind is ToolErrorKind.NEEDS_CLARIFICATION
 
     def test_a_period_beside_the_key_is_still_missing(self) -> None:
         for words in ("by month in the period", "in the period"):
@@ -76,7 +76,7 @@ class TestAKeyIsNoPeriod:
     def test_words_that_are_no_key_of_the_result_stay_a_period(self) -> None:
         text = f"{OF_BRAND} by month?"
         error = ask(text, period("by month"), unresolved=("month",)).error
-        assert error is not None and error.context["cause"] != "AMBIGUOUS"
+        assert error is not None and error.kind is ToolErrorKind.INVALID_ARGUMENTS
 
 
 @pytest.mark.parametrize(
