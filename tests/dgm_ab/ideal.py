@@ -10,6 +10,7 @@ planner makes for it.  A message is found by the whole text.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
@@ -273,7 +274,7 @@ def model(
         if "steps" not in tool.parameters_json_schema["properties"]:
             return await agents._reply(messages, info)
         prompt = str(messages[0].parts[-1].content)  # type: ignore[union-attr]
-        goal = prompt.rpartition("\nQuestion: ")[2]
+        goal = re.split(r"\n(?:Question|Message): ", prompt)[-1]
         steps = planned.get(goal, [query("q", goal)])
         plan = {"steps": steps, "confidence": 0.9, "reasoning": "as scripted"}
         return ModelResponse(parts=[ToolCallPart(tool.name, plan)])

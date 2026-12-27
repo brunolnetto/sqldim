@@ -83,6 +83,13 @@ Rules:
 - If the question cannot be answered with the listed tools and datasets,
   return no steps and say why in reasoning.  Never substitute another tool
   or dataset for the one the question needs.
+- With an earlier question, first decide what the message is.  If it only says
+  what the earlier question meant, plan the earlier question again, in full,
+  with that meaning put into it: earlier question "average price by region",
+  message "I mean the region of the store", ask "average price by region of the
+  store".  What was measured, grouped and filtered stays.  Add nothing that the
+  user did not say.  If the message can stand alone and asks for something else,
+  plan the message.
 - When replanning, keep every SUCCEEDED step unchanged with its call_id and
   do not repeat a rejected call unchanged.
 """
@@ -128,6 +135,14 @@ def _render_previous(view: PlannerView) -> list[str]:
     return lines
 
 
+def _render_question(view: PlannerView) -> list[str]:
+    """The message, after the one before it: it can say what that one meant."""
+    said = [m.get("content") for m in view.history if m.get("role") == "user"]
+    if not said:
+        return [f"Question: {view.goal}"]
+    return [f"Earlier question: {said[-1]}", f"Message: {view.goal}"]
+
+
 def _render_view(view: PlannerView) -> str:
     lines = [f"Datasets: {', '.join(view.datasets) or 'none'}", "Tools:"]
     lines += _render_tools(view)
@@ -138,7 +153,7 @@ def _render_view(view: PlannerView) -> str:
     if view.violations:
         lines.append("The previous proposal was invalid:")
         lines += [f"  {v.context.get('rule')}: {v.message}" for v in view.violations]
-    lines.append(f"Question: {view.goal}")
+    lines += _render_question(view)
     return "\n".join(lines)
 
 
