@@ -28,8 +28,9 @@ from tests.dgm_ab.sem_cases import Definition
 
 CORPORA = Path(__file__).parent / "corpora"
 CASES = {"SEM": sem_cases.CASES, "DIS": dis_cases.CASES}
-VERSION = {"SEM": "4", "DIS": "1"}
-"""Rises when a case is added, withdrawn or gets a new revision."""
+VERSION = {"SEM": "4", "DIS": "2"}
+"""Rises when a case is added, withdrawn or gets a new revision, and when what the
+specification promises about one changes."""
 
 REVISIONS: dict[str, int] = {}
 """The revision of every case that is no longer at its first."""

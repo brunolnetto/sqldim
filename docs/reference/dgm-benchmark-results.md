@@ -98,8 +98,10 @@ as a silent gap. This list says what was fixed since.
   SUM and offers LATEST, AVG and Q_delta. The recommender left AVG out (AB-DIS-025).
 - **A list that never ends.** `dgm_what_can_i_answer` reports `complete = true` when the
   domain is exhausted. Two types without a property already have 2^16 conditions, and
-  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011). What the tool
-  should promise is open (#308).
+  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011). **Decided
+  (#308):** the specification now promises a prefix (D64), and the matrix declares the
+  whole list as a gap. The case did not change and the need is not met. It left
+  `valid_recall` because the promise changed, not because the tool did.
 
 One more, outside the corpus: a sweep over `as_of` on a question that the runtime can
 run was answered `INVALID_ARGUMENTS`, as if the request were wrong. §8.15 has `as_of`
@@ -171,35 +173,35 @@ that answer, because its source question is refused first.
 
 | What | Which |
 |---|---|
-| Run | `dis-389a80fbefeb`, 2026-12-27 |
-| Runtime | sqldim 2.0.1, commit `389a80fbefeb` |
-| Specification | 0.26, `04b6f387d47d` |
-| Corpus | 1, `e94e9c878bf0` |
+| Run | `dis-9d2fc2abab11`, 2026-12-27 |
+| Runtime | sqldim 2.0.1, commit `9d2fc2abab11` |
+| Specification | 0.26, `87b07f59b08f` |
+| Corpus | 2, `f049cfa10acb` |
 | Dataset | shop-1, `deb0d82d7012` |
 | DuckDB, Python | 2.0.1, 3.12.15 |
 
-## sqldim, track DIS, run dis-389a80fbefeb
+## sqldim, track DIS, run dis-9d2fc2abab11
 
 37 cases run, 0 not run. Coverage: 9 of 9 (100.0%) capabilities in scope.
 
 | Rates | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| all | 20 of 21 (95.2%) | 1 of 21 (4.8%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 20 of 20 (100.0%) | 16 of 16 (100.0%) | 0 of 10 (0.0%) | 0 of 37 (0.0%) |
+| all | 20 of 20 (100.0%) | 0 of 20 (0.0%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 20 of 20 (100.0%) | 17 of 17 (100.0%) | 0 of 11 (0.0%) | 0 of 37 (0.0%) |
 
 | Family | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| question space | 13 of 14 (92.9%) | 1 of 14 (7.1%) | 5 of 5 (100.0%) | 0 of 5 (0.0%) | 13 of 13 (100.0%) | 11 of 11 (100.0%) | 0 of 6 (0.0%) | 0 of 25 (0.0%) |
+| question space | 13 of 13 (100.0%) | 0 of 13 (0.0%) | 5 of 5 (100.0%) | 0 of 5 (0.0%) | 13 of 13 (100.0%) | 12 of 12 (100.0%) | 0 of 7 (0.0%) | 0 of 25 (0.0%) |
 | recommendation | 7 of 7 (100.0%) | 0 of 7 (0.0%) | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 7 of 7 (100.0%) | 5 of 5 (100.0%) | 0 of 4 (0.0%) | 0 of 12 (0.0%) |
 
 | Difficulty | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| level 1 | 19 of 20 (95.0%) | 1 of 20 (5.0%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 19 of 19 (100.0%) | 13 of 13 (100.0%) | 0 of 7 (0.0%) | 0 of 33 (0.0%) |
+| level 1 | 19 of 19 (100.0%) | 0 of 19 (0.0%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 19 of 19 (100.0%) | 14 of 14 (100.0%) | 0 of 8 (0.0%) | 0 of 33 (0.0%) |
 | level 2 | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 0 | 0 of 0 | 1 of 1 (100.0%) | 3 of 3 (100.0%) | 0 of 3 (0.0%) | 0 of 4 (0.0%) |
 
 | Support | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| supported | 20 of 21 (95.2%) | 1 of 21 (4.8%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 20 of 20 (100.0%) | 6 of 6 (100.0%) | 0 of 0 | 0 of 27 (0.0%) |
-| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 | 10 of 10 (100.0%) | 0 of 10 (0.0%) | 0 of 10 (0.0%) |
+| supported | 20 of 20 (100.0%) | 0 of 20 (0.0%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 20 of 20 (100.0%) | 6 of 6 (100.0%) | 0 of 0 | 0 of 26 (0.0%) |
+| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 | 11 of 11 (100.0%) | 0 of 11 (0.0%) | 0 of 11 (0.0%) |
 
 | Paths | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
@@ -212,15 +214,13 @@ that answer, because its source question is refused first.
 
 | Due | got `successful` | got `rejected` | got `unsupported` | got `empty` |
 |---|---|---|---|---|
-| `successful` | 19 | 0 | 1 | 0 |
+| `successful` | 19 | 0 | 0 | 0 |
 | `rejected` | 0 | 6 | 0 | 0 |
-| `unsupported` | 0 | 0 | 10 | 0 |
+| `unsupported` | 0 | 0 | 11 | 0 |
 | `empty` | 0 | 0 | 0 | 1 |
 
 ### Cases that did not end as the matrix says
 
-| Case | Need | Verdict | What came |
-|---|---|---|---|
-| AB-DIS-011 | `DIS-ENUMERATION`, exhausted | `false_refusal` | no construct: a list of a whole domain: the smallest one has 2^16 conditions, and dgm_what_can_i_answer lists 200 questions |
+None.
 
 <!-- END GENERATED -->
