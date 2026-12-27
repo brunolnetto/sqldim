@@ -137,7 +137,8 @@ reads("Which parcels have always been on time when they were scanned?",
       read("DeliveryEvent.on_time"),
       {"mode": "GLOBALLY", "confidence": 1.0})  # fmt: skip
 reads("Which products were sold and also returned?", read(PRODUCT, counted=("OrderLine",)),
-      composed={"operation": "INTERSECT", "confidence": 1.0})  # fmt: skip
+      composed={"operation": "INTERSECT", "words": "and also",
+                "confidence": 1.0})  # fmt: skip
 reads("What was the total revenue of each brand?",
       read(BRAND, ("SUM", "total", REVENUE)))  # fmt: skip
 reads("How many customers are there?",

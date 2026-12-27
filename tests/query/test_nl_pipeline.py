@@ -31,6 +31,7 @@ from sqldim.core.query.dgm.runtime import (
     InMemoryQuestionStore,
     NotConfigured,
 )
+from sqldim.core.query.dgm.nl._types import CompositionOp
 from sqldim.core.query.dgm.nl.pipeline._words import explained
 from tests.query._nl_pipeline_fixtures import (
     QUESTIONS,
@@ -244,6 +245,38 @@ class TestPeriods:
         await c.answer(action="more")
         s = await c.answer(action="more")
         assert s.outcome is TurnOutcome.ABANDONED and s.options is None
+
+
+class TestComposition:
+    """The words that join two questions are quoted and checked (D71)."""
+
+    @staticmethod
+    async def _read(*replies: dict[str, Any]) -> tuple[Any, int]:
+        """What is kept of the agent's *replies*, and how many it was asked for."""
+        left = [{"confidence": 1.0, **r} for r in replies]
+        script = Script(compositional=lambda _: left.pop(0) if left[1:] else left[0])
+        c = Conversation(world(), script)
+        await c.ask("customers that left the EU and also came back")
+        s = await c.state()
+        kept = s.compositional and s.compositional.operation
+        return kept or s.outcome, len(script.prompts("compositional"))
+
+    async def test_words_that_join_are_accepted(self) -> None:
+        said = {"operation": "INTERSECT", "words": "And also"}
+        assert await self._read(said) == (CompositionOp.INTERSECT, 1)
+
+    @pytest.mark.parametrize("words", ["", "together with", "that left"])
+    async def test_an_impression_is_sent_back(self, words: str) -> None:
+        said = {"operation": "INTERSECT", "words": words}
+        assert await self._read(said, {}) == (TurnOutcome.PENDING, 2)
+
+    async def test_words_that_code_does_not_know_are_questioned_once(self) -> None:
+        said = {"operation": "CHAIN", "words": "that left"}
+        assert await self._read(said) == (CompositionOp.CHAIN, 2)
+
+    async def test_words_that_are_not_in_the_question_never_count(self) -> None:
+        said = {"operation": "UNION", "words": "or"}
+        assert await self._read(said) == (TurnOutcome.FAILED, 3)
 
 
 class TestTerms:

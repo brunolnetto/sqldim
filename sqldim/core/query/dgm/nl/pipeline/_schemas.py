@@ -223,10 +223,18 @@ class TemporalClassificationResult(_Contract):
 
 
 class CompositionalDetectionResult(_Contract):
-    """Agent 3.  ``JOIN`` names its shared key."""
+    """Agent 3.  ``JOIN`` names its shared key.
+
+    ``words`` are the user's own words that join the questions, such as "and also".
+    """
 
     utterance_version: Stamp = UNSTAMPED
     operation: CompositionOp | None = None
+    words: str = Field(
+        default="",
+        description="the user's exact words that join two questions, such as 'and "
+        "also'; empty if there is one question",
+    )
     join_key: PropRefModel | None = None
     confidence: Confidence
 
