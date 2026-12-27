@@ -73,7 +73,10 @@ The recommender takes its questions from a `QuestionSpace`:
 A filter value comes from the user's words
 ([ADR 0015](../adr/0015-values-come-from-the-user.md)). The entity agent quotes
 the words; code checks that they are in the question and reads the value by the
-property's declared type. Both spaces leave out a question that would not apply
+property's declared type. The comparison comes from the words too
+([ADR 0033](../adr/0033-the-words-state-the-comparison.md)): code reads those
+beside the value, such as “more than”, and an operator that they do not state is
+refused. “To 2024-07-01” is never read as before that day. Both spaces leave out a question that would not apply
 a stated value, and each lattice option names its filter:
 
 > Total Order revenue for each Customer region; only where Store city =

@@ -81,6 +81,17 @@ class TestWithoutDates:
         error = ask(f"{OF_BRAND} in the period?", period(words)).error
         assert error is not None and error.context["code"] == "AGENT_OUTPUT"
 
+    def test_an_end_that_is_not_exact_is_asked_and_not_moved(self) -> None:
+        """ "To" a day, for an instant, is not "before" it (#328, D69)."""
+        dates = "from 2024-04-01 to 2024-07-01"
+        until = (AT, "<=", "2024-07-01", "2024-07-01")
+        error = ask(f"{OF_BRAND} {dates}?", period(dates), values=(FROM, until)).error
+        assert error is not None and error.context["missing"] == ["period"]
+        assert "from 2024-04-01 and before 2024-07-01" in error.message
+        # an agent that says "before" where the user said "to" never gets an answer
+        error = ask(f"{OF_BRAND} {dates}?", period(dates), values=(FROM, BEFORE)).error
+        assert error is not None and error.context["code"] == "AGENT_OUTPUT"
+
     def test_a_window_relative_to_now_is_still_unsupported(self) -> None:
         now = {"window_type": "YTD", "words": "this year", "confidence": 1.0}
         error = ask(f"{OF_BRAND} this year?", now).error

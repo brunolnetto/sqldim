@@ -109,7 +109,8 @@ class ValueMention(_Contract):
     """A value the user stated: ``ref op value`` (§11.3, ADR 0015).
 
     ``words`` are the user's own words for the value; code reads the value
-    from them (:func:`~sqldim.core.query.dgm.runtime.read_value`).
+    from them (:func:`~sqldim.core.query.dgm.runtime.read_value`), and checks
+    ``op`` against the words beside them or in ``comparison`` (D69).
     """
 
     ref: PropRefModel
@@ -118,6 +119,11 @@ class ValueMention(_Contract):
         min_length=1,
         pattern=r"\S",
         description="the user's exact words for the value alone, such as 'Lyon'",
+    )
+    comparison: str = Field(
+        default="",
+        description="the user's exact words that state op for the value, such as "
+        "'more than'; empty if there are none, as in 'customers in Lyon'",
     )
     value: bool | int | float | str
 

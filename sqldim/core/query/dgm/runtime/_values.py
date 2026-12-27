@@ -45,6 +45,10 @@ class InvalidValue(InvalidRuntimeArgument):
     """A value is not in the utterance or does not fit the property."""
 
 
+class InexactValue(InvalidValue):
+    """The words are read, and do not say exactly which value is meant."""
+
+
 @dataclass(frozen=True)
 class GroundedValue:
     """``alias.prop op value``, with the words of the utterance it came from."""
@@ -69,17 +73,25 @@ def _squash(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def occurs(words: str, utterance: str) -> bool:
-    """*words* stand on their own in *utterance*, ignoring case and spacing."""
+def around(words: str, utterance: str) -> list[tuple[str, str]]:
+    """What stands before and after each place where *words* stand on their own
+    in *utterance*, ignoring case and spacing."""
     w = _squash(words)
     if not w:
-        return False
+        return []
     before, after = r"(?<!\w)", r"(?!\w)"
     if w[0].isdigit():  # not the tail of -3, 1.3 or 2024-03
         before += r"(?<![-−])(?<!\d[.,/:])"
     if w[-1].isdigit():  # not the head of 3.5, 3,000 or 2024-03
         after += r"(?![.,/:-]\d)"
-    return re.search(before + re.escape(w) + after, _squash(utterance)) is not None
+    text = _squash(utterance)
+    places = re.finditer(before + re.escape(w) + after, text)
+    return [(text[: m.start()], text[m.end() :]) for m in places]
+
+
+def occurs(words: str, utterance: str) -> bool:
+    """*words* stand on their own in *utterance*, ignoring case and spacing."""
+    return bool(around(words, utterance))
 
 
 # ---------------------------------------------------------------------------
@@ -163,7 +175,7 @@ def _instant(text: object) -> datetime | None:
 def _timestamp(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
     day = _day(words)
     if day is not None and op not in (">=", "<"):
-        raise InvalidValue(
+        raise InexactValue(
             f"{words!r} is a whole day and the property is an instant: {op} needs "
             "a date and a time"
         )

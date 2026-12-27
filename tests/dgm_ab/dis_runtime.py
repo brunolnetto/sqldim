@@ -523,7 +523,7 @@ def result_of(
         "node_aliases": {},
         "functions": [{"fn": "SUM", **_ref(measure), "words": "total"}],
     }
-    words = " ".join(["total", key, measure, *(str(v["value"]) for v in values)])
+    words = " ".join(["total", key, measure, *(f"over {v['value']}" for v in values)])
     tool = ContractQueryTool(script(entity=lambda _prompt: grounded).model)
     asked = step(
         "q", "dgm_query", {"dataset": "shop", "utterance": words}, fraction=1.0
