@@ -534,7 +534,8 @@ _TEMPORAL = (
     "Classify temporal intent. Map to exactly one of: mode, property_ or "
     "window_type. PERIOD is a stretch of time that the user names, with dates "
     "('from March to May') or without ('in the period'). Give the user's exact "
-    "words for it in words. If there is no temporal intent, leave all of them "
+    "words for it in words. Words that only group the result, such as 'by month' or "
+    "'per year', are no temporal intent. If there is none, leave all of them "
     "null with confidence 0."
 )
 _COMPOSITIONAL = (

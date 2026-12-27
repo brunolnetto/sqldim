@@ -11,12 +11,13 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import NamedTuple, Protocol
 
-from sqldim.core.query.dgm.runtime._values import occurs
+from sqldim.core.query.dgm.runtime._values import occurs, squash
 
 __all__ = [
     "HOW_TO_STATE",
     "Filter",
     "is_dated",
+    "is_grouping",
     "period_words",
     "stated_filters",
     "undated_period",
@@ -28,6 +29,7 @@ HOW_TO_STATE = (
 )
 """The form that is exact for a date and for an instant."""
 
+_GROUPS_BY = re.compile(r"(?:for )?(?:by|per|each|every) (.+)")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}(?!\d)")
 
 
@@ -81,6 +83,16 @@ def is_dated(period: str, filters: Iterable[Filter]) -> bool:
         if day and occurs(words, period):
             ops.setdefault(ref, set()).add(op)
     return any("=" in o or (o & {">", ">="} and o & {"<", "<="}) for o in ops.values())
+
+
+def is_grouping(words: str, keys: Iterable[str]) -> bool:
+    """Whether *words* only say that the result is grouped by one of *keys*.
+
+    "By month" limits nothing.  "By month in the period" says more, and "the month"
+    may be one month, so they stay the words of a period.
+    """
+    said = _GROUPS_BY.fullmatch(squash(words))
+    return said is not None and said[1] in {squash(k) for k in keys}
 
 
 def undated_period(temporal: object, filters: Iterable[Filter]) -> str | None:

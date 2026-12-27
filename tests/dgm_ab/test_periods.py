@@ -11,7 +11,12 @@ from typing import Any
 import pytest
 
 from sqldim.core.query.dgm.nl.supervisor._types import ToolCallResult, ToolErrorKind
-from sqldim.core.query.dgm.runtime._periods import Filter, is_dated, undated_period
+from sqldim.core.query.dgm.runtime._periods import (
+    Filter,
+    is_dated,
+    is_grouping,
+    undated_period,
+)
 from tests.dgm_ab import fixtures, ideal, sem_runtime
 from tests.dgm_ab.test_nl_audit import session
 from tests.dgm_ab.test_relations import request_of
@@ -47,6 +52,49 @@ def test_the_answer_of_the_period_is_that_of_plain_sql() -> None:
             "AND o.ordered_at < '2024-07-01' GROUP BY 1"
         ).fetchall()
     assert {tuple(map(str, r)) for r in found} == ORDERED
+
+
+class TestAKeyIsNoPeriod:
+    """ "By month" groups the result and limits nothing (#341)."""
+
+    TEXT = "What was the total revenue by month"
+
+    def ask(self, words: str, text: str = "", **parts: Any) -> ToolCallResult:
+        said = f"{self.TEXT}{text}, going by the date on the order?"
+        reading = ideal.read("Date.month", SUM, **parts)
+        return request_of(said, Script(entity=reading, temporal=period(words)))
+
+    def test_the_question_goes_on_to_which_date_is_meant(self) -> None:
+        error = self.ask("by month").error
+        assert error is not None and error.kind is ToolErrorKind.NEEDS_CLARIFICATION
+
+    def test_a_period_beside_the_key_is_still_missing(self) -> None:
+        for words in ("by month in the period", "in the period"):
+            error = self.ask(words, " in the period").error
+            assert error is not None and error.context["missing"] == ["period"]
+
+    def test_words_that_are_no_key_of_the_result_stay_a_period(self) -> None:
+        text = f"{OF_BRAND} by month?"
+        error = ask(text, period("by month"), unresolved=("month",)).error
+        assert error is not None and error.kind is ToolErrorKind.INVALID_ARGUMENTS
+
+
+@pytest.mark.parametrize(
+    ("words", "groups"),
+    [
+        ("by month", True),
+        ("Per  Month", True),
+        ("for each month", True),
+        ("every order day", True),
+        ("by year", False),
+        ("in the month", False),
+        ("the month", False),
+        ("by month in 2024", False),
+        ("by", False),
+    ],
+)
+def test_which_words_only_group(words: str, groups: bool) -> None:
+    assert is_grouping(words, ["month", "Order day"]) is groups
 
 
 class TestWithoutDates:

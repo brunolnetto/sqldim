@@ -20,12 +20,14 @@ from sqldim.core.query.dgm.nl.pipeline._execution import run_plan
 from sqldim.core.query.dgm.nl.pipeline._runtime import DGMRuntime
 from sqldim.core.query.dgm.nl.pipeline._schemas import (
     BudgetDecisionModel,
+    EntityResolutionResult,
     JobTicketModel,
     NLInterfaceState,
     OptionSet,
     PlanRefModel,
     QueryCandidate,
     Selection,
+    TemporalClassificationResult,
 )
 from sqldim.core.query.dgm.nl.pipeline._words import explained, unused_words
 from sqldim.core.query.dgm.planner._canon import canonical_hash
@@ -45,6 +47,8 @@ from sqldim.core.query.dgm.runtime import (
 )
 from sqldim.core.query.dgm.runtime._periods import (
     HOW_TO_STATE,
+    is_grouping,
+    period_words,
     stated_filters,
     undated_period,
 )
@@ -114,8 +118,20 @@ async def entity_resolution(s: NLInterfaceState, c: NodeContext) -> Update:
     return {**update, "entity_result": stamped}
 
 
+def _key_names(e: EntityResolutionResult) -> list[str]:
+    """What the user or the schema calls the properties that the result is grouped by."""
+    measured = {f"{f.alias}.{f.prop}" for f in e.functions}
+    keys = {str(r): r.prop for r in e.resolved if str(r) not in measured}
+    terms = [term for term, ref in e.prop_terms.items() if ref in keys]
+    return [*terms, *(prop.replace("_", " ") for prop in keys.values())]
+
+
 async def temporal_classification(s: NLInterfaceState, c: NodeContext) -> Update:
+    """Agent 2.  A period that is only a key of the result, "by month", is none."""
     out = await run_agent(c.agents.temporal, s.utterance, c.runtime, c.agent_timeout_s)
+    period = period_words(out)
+    if period and s.entity_result and is_grouping(period, _key_names(s.entity_result)):
+        out = TemporalClassificationResult(confidence=out.confidence)
     stamp = {"utterance_version": s.utterance_version}
     return {"temporal_result": out.model_copy(update=stamp)}
 
