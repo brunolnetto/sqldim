@@ -33,3 +33,7 @@ The contract also left open what a `parameter` is and how a plan names one. `Π(
 - A sweep varies only a condition the source question already has. It does not add one.
 - A sweep that stops early reports the completed points in the error's `context`. It is never a success.
 - `dgm_explore_from` (#133) can start from the same `question` field.
+
+## Amendment (2026-12-27, issue #309)
+
+`as_of`, `node_resolution` and `edge_resolution` belong to `Π(q)` of every question (§8.15), but no lattice question has a slot for them. Naming one was answered `INVALID_ARGUMENTS`, as if the request were wrong. It is now `UNSUPPORTED`, with the parameters that can vary. Any other name that is no slot of the question stays `INVALID_ARGUMENTS`.

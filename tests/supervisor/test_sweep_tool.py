@@ -229,6 +229,17 @@ class TestArguments:
         assert result.error.context["parameters"] == [COUNTRY, QUANTITY]
         assert commerce.setups == 0
 
+    @pytest.mark.parametrize("name", ["as_of", "node_resolution", "edge_resolution"])
+    def test_a_parameter_of_time_is_unsupported_and_not_invalid(
+        self, commerce: Shared, answered: ToolCallResult, name: str
+    ) -> None:
+        """#309: §8.15 lists it, so the request is not wrong."""
+        result = sweep(context(commerce), answered, ["2024-06-30"], name)
+        assert error(result)[0] is ToolErrorKind.UNSUPPORTED
+        assert result.error is not None
+        assert result.error.context["parameters"] == [COUNTRY, QUANTITY]
+        assert commerce.setups == 0
+
     def test_every_value_outside_the_domain_is_named(
         self, commerce: Shared, answered: ToolCallResult, ran: list[str]
     ) -> None:
