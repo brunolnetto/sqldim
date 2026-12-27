@@ -70,6 +70,7 @@ RULES: dict[str, str] = {
     "Qualify takes no PathPred": "4.1",
     "Band 3 reads no consumed alias": "5.2.3",
     "a rank function needs an order": "5.2.3",
+    "NTILE n ≥ 1": "5.2.3",
 }  # fmt: skip
 """Every rule a case expects to be named, and the section that states it.  The
 rules that the specification names itself keep their name."""
@@ -2286,4 +2287,15 @@ Agg: revenue := SUM(o.revenue)
 Window: place := RankFn(RANK, partition = [], order = [])""",
     "a rank function needs an order",
     "Nothing says which region comes first.",
+)  # fmt: skip
+
+
+reject(
+    137, "RANKING/no-groups", REGION_PARTS,
+    f"""{LINE_CUSTOMER}
+GroupBy: [ c.region ]
+Agg: revenue := SUM(o.revenue)
+Window: part := RankFn(NTILE(0), partition = [], order = [revenue DESC])""",
+    "NTILE n ≥ 1",
+    "The regions cannot be cut into zero groups.",
 )  # fmt: skip

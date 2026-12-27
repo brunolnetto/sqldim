@@ -76,8 +76,9 @@ The corpus itself missed one: `as_of(τ)` was ignored inside a `PathPred`, so an
 that had ended still satisfied a condition. **Fixed (#300)**, and AB-SEM-134 was added
 for it. AB-SEM-135 was added with it, as a declared gap: a join read at an instant of
 its own. AB-SEM-136 came with #296, also as a declared gap: `RANK() OVER ()` states no
-order, and gives 1 to every row instead of being rejected. The first run had 133
-cases.
+order, and gave 1 to every row instead of being rejected. **Fixed (#306)**. AB-SEM-137
+keeps the gap that is left there: only DuckDB refuses an `NTILE(0)`. The first run had
+133 cases.
 
 ## What the first run of DIS found
 

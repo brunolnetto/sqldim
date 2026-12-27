@@ -313,6 +313,11 @@ class TestRejectedByTheModel:
         with pytest.raises(InvalidQuery, match="consumed 's'"):
             run(q)
 
+    def test_a_rank_without_an_order(self) -> None:
+        q = sales().group_by("c.id").agg(v="SUM(s.revenue)")
+        with pytest.raises(InvalidQuery, match="RANK needs an ORDER BY"):
+            run(q.window(place="RANK() OVER ()"))
+
     def test_a_missing_version_without_a_policy(self) -> None:
         """No customer has a version in 2022, and neither policy is a default."""
         q = DGMQuery().anchor("fact_order_line", "o").as_of("2022-12-31")
@@ -393,9 +398,10 @@ class TestOutsideSupport:
         with pytest.raises(duckdb.ConversionException):
             run(customers().where(ScalarPred(PropRef("c.age"), ">", "abc")))
 
-    def test_a_rank_without_an_order_is_answered(self) -> None:
+    def test_no_groups_fail_in_the_backend(self) -> None:
         q = sales().group_by("c.id").agg(v="SUM(s.revenue)")
-        assert {r[-1] for r in run(q.window(place="RANK() OVER ()"))} == {1}
+        with pytest.raises(duckdb.InvalidInputException):
+            run(q.window(part="NTILE(0) OVER (ORDER BY v)"))
 
     def test_a_delta_query_renders_only_a_comment(self) -> None:
         sql = DeltaQuery("2024-01-01", "2024-02-01", ADDED_NODES("Sale")).to_sql()
