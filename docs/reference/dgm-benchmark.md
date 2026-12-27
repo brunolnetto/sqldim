@@ -550,10 +550,10 @@ Cases by family:
 | DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
 | **DIS** | 20 | 6 | 11 | 0 | 37 |
 | NL · reading | 5 | 1 | 6 | 0 | 12 |
-| NL · dialogue | 4 | 0 | 5 | 0 | 9 |
+| NL · dialogue | 5 | 0 | 4 | 0 | 9 |
 | NL · agentic | 5 | 1 | 3 | 0 | 9 |
-| **NL** | 14 | 2 | 14 | 0 | 30 |
-| **All** | 114 | 38 | 49 | 3 | 204 |
+| **NL** | 15 | 2 | 13 | 0 | 30 |
+| **All** | 115 | 38 | 48 | 3 | 204 |
 
 Cases by difficulty: 180 of level 1, 21 of level 2, 3 of level 3.
 
@@ -841,7 +841,7 @@ the runtime does today with a declared gap.
 | `NL-AMBIGUITY` | `route` | “units each carrier handled”: of who carried, or of who scanned | `ambiguous` | — | — |
 | `NL-AMBIGUITY` | `same-answer` | two readings with the same answer | `successful` | — | — |
 | `NL-AMBIGUITY` | `measure` | “how are customers doing”: several measures | `ambiguous` | no construct | — |
-| `NL-AMBIGUITY` | `role` | “the date on the order”: ordered or promised | `ambiguous` | no construct | — |
+| `NL-AMBIGUITY` | `role` | “the date on the order”: ordered or promised | `ambiguous` | — | — |
 | `NL-AMBIGUITY` | `fact` | a question that two facts answer | `ambiguous` | no construct | — |
 | `NL-UNDERSPECIFIED` | `authorised-default` | “the freight cost of each warehouse”: the total, by a default that is disclosed | `successful` | — | — |
 | `NL-UNDERSPECIFIED` | `missing-period` | “sales in the period” without a user, no period given | `underspecified` | refused with a typed error | — |

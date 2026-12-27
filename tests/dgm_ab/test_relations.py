@@ -1,4 +1,4 @@
-"""The words behind a relation decide which routes are compared (#316, D65).
+"""The words behind a relation decide which routes are compared (D65, D66).
 
 The questions are those of the NL corpus, over the hand-written shop.  The
 language model is scripted: a test says what it read, and the rest is what
@@ -28,6 +28,7 @@ from tests.supervisor.test_query_tool import context, script
 
 CASE = {c.id: c for c in corpus.load("NL")}
 ALIAS = {
+    "Date": "t_date",
     "Product": "t_product",
     "Carrier": "t_carrier",
     "OrderLine": "t_order_line",
@@ -146,6 +147,42 @@ class TestTheWordsDecide:
         result = ask("What was the total returned revenue of each brand?", BRAND)
         assert result.error is not None
         assert result.error.context["reason"] == "ANSWERS_DIFFER"
+
+
+MONTH = "What was the total revenue by month, going by the date on the order?"
+
+
+def by_month(*relations: tuple[str, str]) -> dict[str, Any]:
+    return read("Date.month", "OrderLine.revenue", {}, *relations)
+
+
+class TestAWordLeftOver:
+    """It does not take back a relation that the words state (#319, D66)."""
+
+    @pytest.mark.parametrize("before", ["", "going by "])
+    def test_only_the_dates_of_the_order_are_compared(self, before: str) -> None:
+        """AB-NL-013, whether or not the agent quotes the whole phrase."""
+        stated = (f"{before}the date on the order", "ordered_on promised_on")
+        result = ask(MONTH, by_month(stated))
+        assert result.error is not None
+        said = result.error.context
+        assert (said["reason"], said["about"]) == ("ANSWERS_DIFFER", "relation")
+        routes = {o["description"].rpartition(" through ")[2] for o in said["options"]}
+        assert routes == {"Date ordered_on OrderLine", "Date promised_on OrderLine"}
+
+    def test_it_is_told_with_the_routes_set_aside(self) -> None:
+        result = ask(MONTH, by_month(("the date on the order", "ordered_on")))
+        assert rows(result) == expected("AB-NL-013", "ordered")
+        assert result.data["unused_words"] == ["going"]
+        aside = result.data["readings"]["set_aside"]
+        assert len(aside) == 3
+        assert all("does not use the relation in 'the date" in a for a in aside)
+
+    def test_it_brings_back_a_type_that_no_word_names(self) -> None:
+        """No relation is stated: "going" could be about a shipment."""
+        result = ask(MONTH, by_month())
+        assert result.error is not None
+        assert len(result.error.context["options"]) == 4
 
 
 class TestRefusal:

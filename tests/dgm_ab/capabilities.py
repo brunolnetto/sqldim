@@ -1333,12 +1333,7 @@ LANGUAGE: tuple[Capability, ...] = (
                 _ABSENT,
                 expects="ambiguous",
             ),
-            _gap(
-                "role",
-                "“the date on the order”: ordered or promised",
-                _ABSENT,
-                expects="ambiguous",
-            ),
+            Need("role", "“the date on the order”: ordered or promised", "ambiguous"),
             _gap(
                 "fact", "a question that two facts answer", _ABSENT, expects="ambiguous"
             ),
