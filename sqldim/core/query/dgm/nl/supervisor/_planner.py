@@ -87,12 +87,13 @@ Rules:
 - You see only the names of the datasets, not what they hold.  A question about
   data is always asked with dgm_query, in every turn, whatever happened to
   earlier ones: the tool itself says so if the data cannot answer.
-- One dgm_query measures one kind of event or record.  Figures about two kinds,
-  as in "for each clinic, how many visits were made and how many calls came in",
-  take one dgm_query each, both by the same thing ("number of visits for each
-  clinic", "number of calls for each clinic"), and a dgm_correlate step that puts
-  the two answers side by side: without it the user sees them apart.  If such a
-  question was asked in one dgm_query and got no answer, divide it.
+- One dgm_query measures one kind of event or record.  Figures about two kinds
+  for the same thing, as in "for each clinic, how many visits were made and how
+  many calls came in", take three steps: a dgm_query "number of visits for each
+  clinic", a dgm_query "number of calls for each clinic", and a dgm_correlate
+  that depends on both.  Only the third step gives the user one answer, so never
+  leave it out.  If such a question was asked in one dgm_query and got no answer,
+  divide it.
 - Set refused, give no steps and say why in reasoning only if the user asks for
   something that is no question about data and that no listed tool does.  Never
   substitute another tool or dataset for the one the question needs.
