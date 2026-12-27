@@ -34,11 +34,11 @@ CASES: dict[str, Sequence[Definition | Asked]] = {
     "DIS": dis_cases.CASES,
     "NL": nl_cases.CASES,
 }
-VERSION = {"SEM": "4", "DIS": "2", "NL": "1"}
+VERSION = {"SEM": "4", "DIS": "2", "NL": "2"}
 """Rises when a case is added, withdrawn or gets a new revision, and when what the
 specification promises about one changes."""
 
-REVISIONS: dict[str, int] = {}
+REVISIONS: dict[str, int] = {"AB-NL-027": 2}
 """The revision of every case that is no longer at its first."""
 
 _NEEDS: dict[tuple[str, str], Need] = {
@@ -108,7 +108,8 @@ def _table_of(d: Asked, of: Meaning | Meant) -> dict[str, Any] | None:
         return None
     names = [c.partition(":")[0] for c in of.columns.split()]
     # one number has no key; in a table the first column tells the rows apart
-    return _answered(d, of.answer, of.columns, names[:1] if len(names) > 1 else [])
+    found = _answered(d, of.answer, of.columns, names[:1] if len(names) > 1 else [])
+    return found | {"partial": isinstance(of, Meaning) and of.partial}
 
 
 def _reading(d: Asked, m: Meaning) -> Reading:

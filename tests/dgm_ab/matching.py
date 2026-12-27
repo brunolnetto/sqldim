@@ -83,6 +83,8 @@ def matches(expected: Any, observed: Any) -> bool | None:
     """Whether two outcomes of one kind are equal; ``None`` if the kinds differ."""
     if expected.kind != observed.kind:
         return None
+    if getattr(expected, "partial", False) != getattr(observed, "partial", False):
+        return False
     match expected:
         case Successful():
             return _same_columns(expected, observed) and _same_rows(expected, observed)

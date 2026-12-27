@@ -275,7 +275,8 @@ def _confirm(case: Case, sql: str, expected: Any = None) -> None:
         [corpus.cell(c.type, v) for c, v in zip(columns, r, strict=True)] for r in rows
     ]
     given = Successful if cells else Empty
-    found = given(columns=columns, **({"rows": cells} if cells else {}))
+    said = {"partial": expected.partial} | ({"rows": cells} if cells else {})
+    found = given(columns=columns, **said)
     assert matches(expected, found)
 
 
