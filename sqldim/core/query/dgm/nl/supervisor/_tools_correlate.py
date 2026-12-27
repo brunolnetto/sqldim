@@ -102,9 +102,11 @@ def _check_grain(left: Answered, right: Answered, keys: Sequence[str]) -> None:
     """``keys`` are the GroupBy keys of both: neither side is finer."""
     has = {s.call_id: sorted(_key_columns(s)) for s in (left, right)}
     if any(found != sorted(keys) for found in has.values()):
+        groups = (f"{c} groups by {', '.join(k) or 'nothing'}" for c, k in has.items())
         raise _broken(
             "DA2",
-            "the keys must be exactly the GroupBy keys of both questions",
+            "the keys must be exactly the GroupBy keys of both questions, and "
+            f"{' and '.join(groups)}",
             keys=list(keys),
             group_by=has,
         )

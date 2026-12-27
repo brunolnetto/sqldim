@@ -297,6 +297,17 @@ class TestRefused:
             found = refused(correlate(sold, by_region, keys), "DA2")
             assert found["group_by"] == {"s": ["Customer.id"], "r": ["Customer.region"]}
 
+    def test_the_message_names_the_keys_of_both(self) -> None:
+        """A planner sees no question, so it cannot know them (#342)."""
+        a, b = ask(*self.SOLD), ask("r", "Customer.id", "Refund.amount")
+        result = correlate(a, b, ["id"])
+        refused(result, "DA2")
+        assert result.error is not None
+        assert "s groups by Customer.id and r groups by Customer.id" in (
+            result.error.message
+        )
+        assert rows(correlate(a, b, ["Customer.id"]))
+
     def test_a_coarser_key_than_one_side(self) -> None:
         fine = ask("r", "Customer.id", "Customer.region", "Refund")
         refused(correlate(ask(*self.SOLD), fine, ["Customer.id"]), "DA2")
