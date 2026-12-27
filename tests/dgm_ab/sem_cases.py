@@ -2260,3 +2260,17 @@ GroupBy: [ p.product_id ]""",
 )  # fmt: skip
 def _(s: Shop, t: datetime) -> Any:
     return [(p,) for p, f in supplied(s, t) if f == "F1"]
+
+
+@case(
+    135, "VALIDITY/join-at-another-instant", "2.6 5.1", "Product Supplier supplied_by",
+    "product_id:text supplier_id:text", keys="product_id supplier_id",
+    query="""Anchor(Product, p)
+PathJoin(p, TemporalJoin(BridgeHop(Product, 'supplied_by', Supplier),
+                         as_of = '2024-01-31'), f)
+GroupBy: [ p.product_id, f.supplier_id ]""",
+    why="The contracts of January, asked in June. The instant of a TemporalJoin replaces "
+    "τ for its join only: F1 still supplied P1.",
+)  # fmt: skip
+def _(s: Shop, t: datetime) -> Any:
+    return supplied(s, datetime(2024, 1, 31))

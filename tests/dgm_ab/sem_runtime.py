@@ -543,6 +543,11 @@ def _(f: Fixture, at: str) -> Any:
     return of("dim_product", "p").as_of(at).where(by_f1).group_by("p.product_id")
 
 
+@asks("VALIDITY/join-at-another-instant")
+def _(f: Fixture, at: str) -> Any:
+    return absent("TemporalJoin: as_of states one instant for the whole query")
+
+
 @asks("VALIDITY/undated-hop")
 def _(f: Fixture, at: str) -> Any:
     q = customer_of_line(line_parcels(), mode="AS_IS", node_resolution="LAX").as_of(at)

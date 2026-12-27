@@ -403,7 +403,7 @@ class TestOutsideSupport:
 
     # -- no construct ----------------------------------------------------------
 
-    @pytest.mark.parametrize("name", ["LATEST", "EARLIEST", "Monitor"])
+    @pytest.mark.parametrize("name", ["LATEST", "EARLIEST", "Monitor", "TemporalJoin"])
     def test_the_construct_does_not_exist(self, name: str) -> None:
         assert not hasattr(dgm, name)
 

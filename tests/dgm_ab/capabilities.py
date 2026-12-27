@@ -374,9 +374,11 @@ SEMANTIC: tuple[Capability, ...] = (
         (
             f"cases:SCD-TAU-01@{_IR}",
             _PLAN + "temporal_context",
+            _OUT + "the_construct_does_not_exist",
         ),
         "STRICT and LAX are stated for each dimension join. `TemporalContext`, which "
-        "states them for the whole query and for edges, is refused",
+        "states them for the whole query and for edges, is refused. `TemporalJoin`, "
+        "which reads one join at its own instant, does not exist",
         (
             _ok("inside", "τ inside one version"),
             _ok("start-inclusive", "τ at the start of a version reads the new one"),
@@ -403,6 +405,11 @@ SEMANTIC: tuple[Capability, ...] = (
                 "path-condition",
                 "a condition on a path follows only the edges valid at τ",
                 "SEM-PATHPRED",
+            ),
+            _gap(
+                "join-at-another-instant",
+                "one join is read at an instant that is not τ",
+                _ABSENT,
             ),
         ),
     ),

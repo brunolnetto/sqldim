@@ -5,7 +5,7 @@ rates mean, and what counts as evidence, is in the [protocol](dgm-benchmark.md).
 
 **Read these limits first.**
 
-- **One track.** Only SEM has a corpus: 134 formal queries, one for each need of
+- **One track.** Only SEM has a corpus: 135 formal queries, one for each need of
   the matrix. DIS has none yet, and NL is closed. Nothing here says how well a
   question in words is understood.
 - **A small dataset.** The queries run on the
@@ -67,50 +67,51 @@ literal form.
 
 The corpus itself missed one: `as_of(τ)` was ignored inside a `PathPred`, so an edge
 that had ended still satisfied a condition. **Fixed (#300)**, and AB-SEM-134 was added
-for it. The first run had 133 cases.
+for it. AB-SEM-135 was added with it, as a declared gap: a join read at an instant of
+its own. The first run had 133 cases.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->
 
 | What | Which |
 |---|---|
-| Run | `sem-0e38d6e250c0`, 2026-12-26 |
-| Runtime | sqldim 2.0.1, commit `0e38d6e250c0` |
+| Run | `sem-f6d8dc37d7e7`, 2026-12-27 |
+| Runtime | sqldim 2.0.1, commit `f6d8dc37d7e7` |
 | Specification | 0.26, `e0b449b728ca` |
-| Corpus | 1, `524e38bfbffb` |
+| Corpus | 2, `2d4ed00d36f1` |
 | Dataset | shop-1, `deb0d82d7012` |
 | DuckDB, Python | 2.0.1, 3.12.15 |
 
-## sqldim, track SEM, run sem-0e38d6e250c0
+## sqldim, track SEM, run sem-f6d8dc37d7e7
 
-133 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
+134 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
 
 | Rates | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| all | 72 of 77 (93.5%) | 0 of 77 (0.0%) | 27 of 28 (96.4%) | 0 of 31 (0.0%) | 72 of 72 (100.0%) | 51 of 52 (98.1%) | 0 of 28 (0.0%) | 9 of 133 (6.8%) |
+| all | 75 of 80 (93.8%) | 0 of 80 (0.0%) | 27 of 28 (96.4%) | 0 of 31 (0.0%) | 75 of 75 (100.0%) | 51 of 52 (98.1%) | 0 of 26 (0.0%) | 7 of 134 (5.2%) |
 
 | Family | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
 | model | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 1 of 1 (100.0%) | 0 of 3 (0.0%) | 4 of 4 (100.0%) | 2 of 2 (100.0%) | 0 of 2 (0.0%) | 1 of 7 (14.3%) |
 | aggregation | 12 of 12 (100.0%) | 0 of 12 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 12 of 12 (100.0%) | 7 of 7 (100.0%) | 0 of 3 (0.0%) | 0 of 19 (0.0%) |
-| time | 11 of 11 (100.0%) | 0 of 11 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 11 of 11 (100.0%) | 11 of 11 (100.0%) | 0 of 8 (0.0%) | 1 of 23 (4.3%) |
-| drill-across | 8 of 8 (100.0%) | 0 of 8 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 8 of 8 (100.0%) | 5 of 5 (100.0%) | 0 of 2 (0.0%) | 1 of 14 (7.1%) |
+| time | 13 of 13 (100.0%) | 0 of 13 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 13 of 13 (100.0%) | 11 of 11 (100.0%) | 0 of 7 (0.0%) | 0 of 24 (0.0%) |
+| drill-across | 9 of 9 (100.0%) | 0 of 9 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 9 of 9 (100.0%) | 5 of 5 (100.0%) | 0 of 1 (0.0%) | 0 of 14 (0.0%) |
 | paths | 32 of 32 (100.0%) | 0 of 32 (0.0%) | 7 of 8 (87.5%) | 0 of 8 (0.0%) | 32 of 32 (100.0%) | 19 of 20 (95.0%) | 0 of 12 (0.0%) | 0 of 52 (0.0%) |
 | query structure | 5 of 10 (50.0%) | 0 of 10 (0.0%) | 7 of 7 (100.0%) | 0 of 8 (0.0%) | 5 of 5 (100.0%) | 7 of 7 (100.0%) | 0 of 1 (0.0%) | 6 of 18 (33.3%) |
 
 | Difficulty | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
 | level 1 | 64 of 68 (94.1%) | 0 of 68 (0.0%) | 27 of 28 (96.4%) | 0 of 31 (0.0%) | 64 of 64 (100.0%) | 45 of 46 (97.8%) | 0 of 20 (0.0%) | 6 of 116 (5.2%) |
-| level 2 | 7 of 8 (87.5%) | 0 of 8 (0.0%) | 0 of 0 | 0 of 0 | 7 of 7 (100.0%) | 5 of 5 (100.0%) | 0 of 7 (0.0%) | 3 of 15 (20.0%) |
+| level 2 | 10 of 11 (90.9%) | 0 of 11 (0.0%) | 0 of 0 | 0 of 0 | 10 of 10 (100.0%) | 5 of 5 (100.0%) | 0 of 5 (0.0%) | 1 of 16 (6.2%) |
 | level 3 | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 0 | 0 of 0 | 1 of 1 (100.0%) | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 2 (0.0%) |
 
 | Support | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| supported | 72 of 77 (93.5%) | 0 of 77 (0.0%) | 27 of 28 (96.4%) | 0 of 28 (0.0%) | 72 of 72 (100.0%) | 27 of 28 (96.4%) | 0 of 0 | 5 of 105 (4.8%) |
-| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 3 (0.0%) | 0 of 0 | 24 of 24 (100.0%) | 0 of 28 (0.0%) | 4 of 28 (14.3%) |
+| supported | 75 of 80 (93.8%) | 0 of 80 (0.0%) | 27 of 28 (96.4%) | 0 of 28 (0.0%) | 75 of 75 (100.0%) | 27 of 28 (96.4%) | 0 of 0 | 5 of 108 (4.6%) |
+| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 3 (0.0%) | 0 of 0 | 24 of 24 (100.0%) | 0 of 26 (0.0%) | 2 of 26 (7.7%) |
 
 | Paths | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| exercises a path | 33 of 33 (100.0%) | 0 of 33 (0.0%) | 7 of 8 (87.5%) | 0 of 8 (0.0%) | 33 of 33 (100.0%) | 20 of 21 (95.2%) | 0 of 13 (0.0%) | 0 of 54 (0.0%) |
+| exercises a path | 34 of 34 (100.0%) | 0 of 34 (0.0%) | 7 of 8 (87.5%) | 0 of 8 (0.0%) | 34 of 34 (100.0%) | 20 of 21 (95.2%) | 0 of 13 (0.0%) | 0 of 55 (0.0%) |
 
 | NULL | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
@@ -120,8 +121,8 @@ for it. The first run had 133 cases.
 
 | Due | got `successful` | got `unsupported` | got `rejected` | got `error` | got `empty` |
 |---|---|---|---|---|---|
-| `successful` | 67 | 0 | 0 | 5 | 0 |
-| `unsupported` | 0 | 24 | 0 | 4 | 0 |
+| `successful` | 70 | 0 | 0 | 5 | 0 |
+| `unsupported` | 0 | 24 | 0 | 2 | 0 |
 | `rejected` | 0 | 1 | 27 | 0 | 0 |
 | `empty` | 0 | 0 | 0 | 0 | 5 |
 
@@ -130,8 +131,6 @@ for it. The first run had 133 cases.
 | Case | Need | Verdict | What came |
 |---|---|---|---|
 | AB-SEM-007 | `SEM-SCHEMA`, ill-typed | `error` | ConversionException: Conversion Error: Could not convert string "many" to DECIMAL(12,2) |
-| AB-SEM-041 | `SEM-VALIDITY`, undated-hop | `error` | BinderException: Binder Error: Table "s" does not have a column named "valid_from" |
-| AB-SEM-062 | `SEM-DRILL-ACROSS`, current-region | `error` | BinderException: Binder Error: Table "r" does not have a column named "valid_from" |
 | AB-SEM-110 | `SEM-STRATEGY`, k-zero | `misreported` | UnsupportedConstruct: K_SHORTEST needs k ≥ 1 (§3.3), got 0 |
 | AB-SEM-123 | `SEM-RANKING`, top-per-group | `error` | BinderException: Binder Error: column "revenue" must appear in the GROUP BY clause or must be part of an aggregate function. |
 | AB-SEM-124 | `SEM-RANKING`, rank-ties | `error` | BinderException: Binder Error: column "revenue" must appear in the GROUP BY clause or must be part of an aggregate function. |
