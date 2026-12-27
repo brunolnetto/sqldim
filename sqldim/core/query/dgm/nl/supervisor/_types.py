@@ -25,6 +25,7 @@ __all__ = [
     "BudgetDecisionKind",
     "CallStatus",
     "CancelToken",
+    "OpenQuestion",
     "Outcome",
     "RESULT_STATUSES",
     "SupervisorPlan",
@@ -175,6 +176,28 @@ class ToolError(BaseModel):
     model_config = {"frozen": True}
 
 
+class OpenQuestion(BaseModel):
+    """A question that a call asked back, kept for the user's next message (D70).
+
+    ``error`` is what was asked.  Either ``term`` is the one word or period that
+    lacks a meaning, or ``read`` is how the question was interpreted and the
+    readings are the ``options`` of the error.  It holds no rows and no query.
+    """
+
+    dataset: str
+    utterance: str
+    error: ToolError
+    term: str | None = None
+    read: dict[str, Any] | None = None
+
+    @property
+    def readings(self) -> list[dict[str, Any]]:
+        """The readings to pick from, in the order in which they were shown."""
+        return list(self.error.context.get("options", [])) if self.read else []
+
+    model_config = {"frozen": True}
+
+
 class ToolCallResult(BaseModel):
     """The typed end of one call (§12.2).
 
@@ -197,6 +220,7 @@ class ToolCallResult(BaseModel):
     finished_at: datetime | None = None
     demo: bool = False
     trace: dict[str, Any] | None = None  # what each stage did, if the tool records it
+    open_question: OpenQuestion | None = None  # what the user was asked (D70)
 
     @model_validator(mode="after")
     def _fail_closed_invariants(self) -> "ToolCallResult":
@@ -338,6 +362,7 @@ class ToolContext:
     the steps this call depends on, by ``call_id``, and of no other step.
     ``user_text`` is what the user wrote in this conversation, the question
     last; it is empty when nobody but the caller wrote the arguments.
+    ``open_question`` is what the turn before asked back, if it did.
     """
 
     auth: AuthContext
@@ -349,6 +374,7 @@ class ToolContext:
     demo: bool = False
     results: Mapping[str, ToolCallResult] = field(default_factory=dict)
     user_text: tuple[str, ...] = ()
+    open_question: OpenQuestion | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -386,5 +412,7 @@ class SupervisorState(BaseModel):
     visited_nodes: list[str] = Field(default_factory=list)
     node_timings: dict[str, float] = Field(default_factory=dict)
     conversation_history: list[dict[str, str]] = Field(default_factory=list)
+    open_question: OpenQuestion | None = None  # from the turn before (D70)
+    asked_back: OpenQuestion | None = None  # for the turn after
 
     model_config = {"arbitrary_types_allowed": True}

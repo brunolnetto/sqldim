@@ -133,6 +133,7 @@ def _run_repl(
     thread_id_base = f"chat-{uuid.uuid4().hex[:8]}"
     turn_counter = 0
     conversation_history: list[dict[str, str]] = []
+    asked_back: Any = None  # what the last answer asked of the user
 
     # Welcome banner
     console.print(
@@ -171,7 +172,9 @@ def _run_repl(
                 new_runtime(),
                 thread_id=f"{thread_id_base}-{turn_counter}",
                 history=list(conversation_history),
+                open_question=asked_back if conversation_history else None,
             )
+        asked_back = result.asked_back
 
         _render_turn(result, utterance, console, conversation_history, verbose)
 

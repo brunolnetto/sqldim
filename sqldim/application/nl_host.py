@@ -39,7 +39,7 @@ from sqldim.core.query.dgm.nl.pipeline import (
     turn_result,
     turn_trace,
 )
-from sqldim.core.query.dgm.nl.pipeline._schemas import QueryCandidate
+from sqldim.core.query.dgm.nl.pipeline._schemas import OptionSet, QueryCandidate
 from sqldim.core.query.dgm.nl.pipeline._turns import turn_state
 from sqldim.core.query.dgm.nl.pipeline._words import supported
 from sqldim.core.query.dgm.nl.supervisor._auth import AuthContext
@@ -48,6 +48,7 @@ from sqldim.core.query.dgm.planner._gate import ExecutionBudget, ExecutionGate
 from sqldim.core.query.dgm.planner._ir_identity import Dependency
 from sqldim.core.query.dgm.planner._targets import CostEstimate
 from sqldim.core.query.dgm.runtime import (
+    UnknownIdentifier,
     DuckDBBackend,
     GroundedEntityRegistry,
     InMemoryQuestionStore,
@@ -277,6 +278,16 @@ def open_dataset(
 # ---------------------------------------------------------------------------
 
 
+#: What the agents made of a question: the state from which its readings follow.
+_READ = (
+    "utterance",
+    "use_defaults",
+    "entity_result",
+    "temporal_result",
+    "compositional",
+)
+
+
 @dataclass(frozen=True)
 class NLSession:
     """One conversation: :meth:`ask`, then :meth:`answer` while options are shown."""
@@ -326,16 +337,58 @@ class NLSession:
         shown, total = s.options.items, s.options.total or 0
         if total <= len(shown):
             return list(shown)
+        ids = {q.candidate_id for q in shown}
+        rest = [q for q in self._every(s, total) if q.candidate_id not in ids]
+        return [*shown, *rest]
+
+    async def interpretation(self) -> dict[str, Any]:
+        """How the question was read, as plain data that :meth:`resume` takes."""
+        s = await self._state()
+        return s.model_dump(mode="json", include=set(_READ))
+
+    async def resume(
+        self, read: dict[str, Any], candidate_id: str
+    ) -> dict[str, Any] | NLInterfaceState:
+        """Continue a question that another session read, with one of its readings.
+
+        The readings are built again and no language model reads the question
+        again.  The id is made from the query, so it is found only if the model
+        and the interpretation still give that query.
+        """
+        s = NLInterfaceState.model_validate({k: read[k] for k in _READ})
+        picked = next(
+            (r for r in self._every(s, 1) if r.candidate_id == candidate_id), None
+        )
+        if picked is None:
+            raise UnknownIdentifier("the question no longer has that reading")
+        options = OptionSet(
+            version=1,
+            kind="candidates",
+            items=[picked],
+            schema_version=self.runtime.query_dag.schema_version,
+            total=1,
+        )
+        config = thread_config(self.runtime, self.thread_id)
+        seed = {**read, "options": options.model_dump(mode="json")}
+        await self.app.aupdate_state(config, seed, as_node="candidate_ranking")
+        await self._step(None)
+        return await self.answer(
+            action="select", option_set_version=1, candidate_id=candidate_id
+        )
+
+    def _every(self, s: NLInterfaceState, k: int) -> list[QueryCandidate]:
+        """Every reading of *s*, of which there are at least *k*."""
         found = self.runtime.recommender.top_k_candidates(
             entity_result=s.entity_result,
             temporal_result=s.temporal_result,
             compositional=s.compositional,
-            k=total,
+            k=k,
             use_defaults=s.use_defaults,
         )
-        ids = {q.candidate_id for q in shown}
-        rest = [QueryCandidate.of(q) for q in found if q.candidate_id not in ids]
-        return [*shown, *rest]
+        total = getattr(found, "total", len(found))
+        return (
+            self._every(s, total) if total > k else list(map(QueryCandidate.of, found))
+        )
 
     async def trace(self) -> TurnTrace:
         """What each stage of the current turn did, and the query that ran."""

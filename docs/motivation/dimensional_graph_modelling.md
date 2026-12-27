@@ -4531,6 +4531,8 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 
 **D69** — The operator of a value is checked against the user's words, as the value is (issue #328). Code reads the words beside the value; the agent quotes them where they stand elsewhere. Words that are not on the English list are trusted if quoted, and disclosed. A refusal does not name the operator that fits, since the agent would take it. Reading "to" and a day as "before the next day" is still left out. Recorded in `docs/adr/0033-the-words-state-the-comparison.md`.
 
+**D70** — A question that is asked back is kept as data, and the next message continues it (issue #330). A language model says only whether the message answers and which reading it means. Code writes the call, replaces a term by the user's words, or builds the picked reading again from the interpretation that was kept and compares its id. A pick is asked again if the message states another relation or function, or a number that no reading takes up. The planner is not asked to rewrite the question, unless the message does more than answer. Recorded in `docs/adr/0034-an-open-question-is-kept-as-data.md`.
+
 ### 10.5  References
 
 [1] Chen, C., et al. (2008). Graph OLAP: Towards Online Analytical Processing on Graphs. *ICDM 2008*. https://doi.org/10.1109/ICDM.2008.45
@@ -5787,7 +5789,15 @@ ToolCallResult(
   cost_actual:  CostEstimate,
   started_at:   Timestamp | None,
   finished_at:  Timestamp | None,
-  trace:        dict | None)                 -- what each stage of the call did (§11.10), if the tool records it
+  trace:        dict | None,                 -- what each stage of the call did (§11.10), if the tool records it
+  open_question: OpenQuestion | None)        -- what the call asked back, for the next message (D70)
+
+OpenQuestion(
+  dataset:   DatasetId,
+  utterance: str,                            -- the question as it was asked
+  error:     ToolError,                      -- what was asked back; its options are the readings
+  term:      str | None,                     -- the one word or period without a meaning, or
+  read:      dict | None)                    -- how the question was read; no rows and no query
 
 ToolError(kind: ToolErrorKind, message: str, retryable: bool,
           context: dict)                     -- structured detail: the violated rule, the offending argument,
@@ -5864,6 +5874,7 @@ class ToolContext:                           # runtime context; never checkpoint
     data:     DataAccess                     # opens only the datasets of the current request
     results:  Mapping[CallId, ToolCallResult]  # of the steps in depends_on, and of no other step
     user_text: tuple[str, ...]               # what the user wrote, the question last; no reply of the system
+    open_question: OpenQuestion | None       # what the turn before asked back (D70)
 ```
 
 **Registry.**
@@ -5902,6 +5913,8 @@ NLTurnResult(
 ```
 
 Where the interactive interface would ask the user to confirm a candidate, the non-interactive turn compares the candidates (D58). It runs every admissible reading within the budget of the call. If all answers are equal, that answer is returned and `readings` and `explanation` say that there were others. If they differ, or if a reading cannot be compared, the call is REJECTED with `NEEDS_CLARIFICATION` and carries the readings. A rank never selects the answer. A question whose route the words do not support (§11.3) is no admissible reading: it is not run, and `readings.set_aside` and `explanation` name it. If a word of the text is left over, a route through a type that no word names is compared all the same (D65); a route that does not use a stated relation is not (D66). `docs/reference/nl-interpretation-contract.md` states the policy in full. This is the declared contract of the non-interactive mode, which the supervisor selects explicitly. The error's `context` has the `reason` (`ANSWERS_DIFFER`, `NOT_COMPARED` or `TOO_EXPENSIVE`), the part the question is `about`, and the readings as `options`. If each reading alone is over the budget, there is nothing to choose and the call is `BUDGET_REJECTED`. Everything else follows the interactive graph: `run_ask_from_source` uses the full graph of §11.10, and if the NL interface is not available (§11.10, *Fail closed*) `dgm_query` is registered with `available = false`.
+
+*The next message.* What the call asked back is its `open_question`, and the host passes it to the next turn. If the user's message only answers it, the step is `dgm_query(dataset, continues = true, reading)`, which the supervisor writes and not a model. The term is replaced by the user's words and the question is read again; or the picked reading is built again from the interpretation that was kept, and runs only if it has the id that was shown. A message is asked again, and not planned again, if it picks no reading, states by a declared word (§11.3) a relation of other readings and none of the picked one, names another function, or holds a number that is not the reading's own. Any other message is planned as a question (D70, `docs/adr/0034`).
 
 *What the turn discloses.* `readings.total` counts every reading of the question, the one taken included; `readings.descriptions` names the others of the first page. `complete = false` says that the search stopped at a limit, so that more readings may exist. Under the supervisor the text asked is written by the planner, so a value that occurs in it need not be the user's (§11.3). Each value whose words occur neither in the user's question nor in their earlier questions is listed in `unstated_values` and named in `explanation`; when the text asked is not the user's, `explanation` shows it. This discloses and does not refuse, because a planner may have to complete a question that depends on an earlier one.
 

@@ -51,8 +51,33 @@ INVARIANTS = (
 
 
 class QueryArgs(BaseModel):
+    """``utterance`` is a question; ``continues`` takes up the open one (D70)."""
+
     dataset: str = Field(min_length=1)
-    utterance: str = Field(min_length=1)
+    utterance: str | None = Field(
+        default=None,
+        min_length=1,
+        description="the question to ask; left out if continues is true",
+    )
+    continues: bool = Field(
+        default=False,
+        description="the user's message answers the question that was asked back; "
+        "that question goes on with the message",
+    )
+    reading: int | None = Field(
+        default=None,
+        ge=1,
+        description="with continues, the number of the reading that the message picks",
+    )
+
+    @model_validator(mode="after")
+    def _one_question(self) -> "QueryArgs":
+        if self.continues == (self.utterance is not None):
+            raise ValueError("give either utterance, or continues without utterance")
+        if self.reading is not None and not self.continues:
+            raise ValueError("reading is only for a question that continues")
+        return self
+
     model_config = _STRICT  # type: ignore[assignment, ty:invalid-assignment]
 
 

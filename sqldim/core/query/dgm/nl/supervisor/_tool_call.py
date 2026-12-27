@@ -25,6 +25,7 @@ from sqldim.core.query.dgm.nl.pipeline import (
 from sqldim.core.query.dgm.nl.supervisor._auth import AccessDenied
 from sqldim.core.query.dgm.nl.supervisor._declared_model import DeclarationUnavailable
 from sqldim.core.query.dgm.nl.supervisor._types import (
+    OpenQuestion,
     CallStatus,
     ToolCallRequest,
     ToolCallResult,
@@ -87,12 +88,14 @@ class Progress:
     """What a running call has cost and done so far.
 
     ``context`` is added to the error of a call that does not succeed,
-    whatever ended it.  ``trace`` is set on the result, however it ended.
+    whatever ended it.  ``trace`` and ``open_question`` are set on the result,
+    however it ended.
     """
 
     cost: CostEstimate = field(default_factory=zero_cost)
     context: dict[str, Any] = field(default_factory=dict)
     trace: dict[str, Any] | None = None
+    open_question: OpenQuestion | None = None
 
 
 class Opened:
@@ -291,5 +294,9 @@ async def run_call(
             attempts=1,
         )
     times = {"started_at": started, "finished_at": datetime.now(timezone.utc)}
-    seen = {"cost_actual": progress.cost, "trace": progress.trace}
+    seen = {
+        "cost_actual": progress.cost,
+        "trace": progress.trace,
+        "open_question": progress.open_question,
+    }
     return result.model_copy(update={**seen, **times})

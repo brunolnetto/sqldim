@@ -10,6 +10,8 @@ is no user to show the options to, so (§12.2):
   ``NEEDS_CLARIFICATION`` and carries the readings (D58);
 * a question over a route that the words do not support is not run, and
   ``readings.set_aside`` says which and why (D65);
+* a question that the user has to make clear is kept (``open_question``), and a
+  later call with ``continues`` answers it with the user's message (D70);
 * a filter value that the user did not write is disclosed (``unstated_values``);
 * an additive measure with no stated function is summed, and ``assumed`` says so
   (D58);
@@ -64,6 +66,13 @@ from sqldim.core.query.dgm.nl.supervisor._compare import (
     table,
 )
 from sqldim.core.query.dgm.nl.supervisor._declared_model import declared_model
+from sqldim.core.query.dgm.nl.supervisor._open_question import (
+    about_a_term,
+    about_readings,
+    answered_question,
+    open_of,
+    pick,
+)
 from sqldim.core.query.dgm.nl.supervisor._schemas import NLTurnResult, OtherReadings
 from sqldim.core.query.dgm.nl.supervisor._tool_call import (
     ERROR_KINDS,
@@ -178,6 +187,23 @@ async def _compared(
     return end, _others(shown, readings, set_aside)
 
 
+async def _new(
+    session: Any,
+    dataset: str,
+    text: str,
+    progress: Progress,
+    ran: list[ExecutedQuery],
+) -> tuple[Any, OtherReadings]:
+    """The turn of *text*; readings that it asks back are kept (D70)."""
+    try:
+        return await _compared(session, text, ran)
+    except CallFailed as exc:
+        if exc.context.get("reason"):
+            read = await session.interpretation()
+            progress.open_question = about_readings(dataset, exc, read)
+        raise
+
+
 async def _trace(session: Any, ran: list[ExecutedQuery]) -> dict[str, Any] | None:
     """The trace of the turn as plain data; ``None`` if no step had started."""
     try:
@@ -219,11 +245,16 @@ def _unstated(s: NLInterfaceState, user_text: tuple[str, ...]) -> list[str] | No
 
 
 def _asked(
-    utterance: str, unstated: list[str] | None, user_text: tuple[str, ...]
+    utterance: str,
+    unstated: list[str] | None,
+    user_text: tuple[str, ...],
+    continued: bool,
 ) -> list[str]:
     """That the text asked is not the user's, and what it adds."""
     parts = []
-    if user_text and utterance.strip() != user_text[-1].strip():
+    if continued:
+        parts.append(f"Your answer was taken for the question {utterance!r}.")
+    elif user_text and utterance.strip() != user_text[-1].strip():
         parts.append(f"Asked as: {utterance!r}.")
     if unstated:
         named = ", ".join(repr(w) for w in unstated)
@@ -265,7 +296,10 @@ def _explanation(s: NLInterfaceState, readings: OtherReadings, asked: list[str])
 
 
 def _answer(
-    s: NLInterfaceState, readings: OtherReadings, user_text: tuple[str, ...]
+    s: NLInterfaceState,
+    readings: OtherReadings,
+    user_text: tuple[str, ...],
+    continued: bool,
 ) -> NLTurnResult:
     assert s.plan is not None and s.budget_decision is not None
     assert s.selected is not None
@@ -277,7 +311,9 @@ def _answer(
         question=s.selected.point,
         rows=row_dicts(s.final_result) if s.final_result else None,
         job=s.job.model_dump() if s.job else None,
-        explanation=_explanation(s, readings, _asked(s.utterance, unstated, user_text)),
+        explanation=_explanation(
+            s, readings, _asked(s.utterance, unstated, user_text, continued)
+        ),
         unresolved=s.entity_result.unresolved if s.entity_result else [],
         readings=readings,
         unstated_values=unstated,
@@ -318,7 +354,7 @@ def _turn_failure(s: NLInterfaceState) -> CallFailed:
 
 
 def _contract(
-    end: Any, readings: OtherReadings, user_text: tuple[str, ...]
+    end: Any, readings: OtherReadings, user_text: tuple[str, ...], continued: bool
 ) -> NLTurnResult:
     """The :class:`NLTurnResult` of a turn, or :class:`CallFailed`."""
     if not isinstance(end, NLInterfaceState):
@@ -330,7 +366,7 @@ def _contract(
             options=end["options"],
         )
     if end.outcome in _ANSWERS:
-        return _answer(end, readings, user_text)
+        return _answer(end, readings, user_text, continued)
     raise _turn_failure(end)
 
 
@@ -377,7 +413,16 @@ class ContractQueryTool(BaseTool):
     async def _answer(
         self, args: dict[str, Any], ctx: ToolContext, progress: Progress
     ) -> tuple[NLTurnResult, BudgetDecisionKind]:
-        data = _contract(*await self._turn(args, ctx, progress), ctx.user_text)
+        end, readings = await self._turn(args, ctx, progress)
+        continued = bool(args.get("continues"))
+        try:
+            data = _contract(end, readings, ctx.user_text, continued)
+        except CallFailed as exc:
+            if isinstance(end, NLInterfaceState):
+                asked = about_a_term(args["dataset"], end, exc)
+                progress.open_question = asked or progress.open_question
+            raise
+        progress.open_question = None
         return data, BudgetDecisionKind(data.decision)
 
     async def _turn(
@@ -399,12 +444,35 @@ class ContractQueryTool(BaseTool):
         async with Opened(manager) as session:
             ran: list[ExecutedQuery] = []
             try:
-                return await _compared(session, args["utterance"], ran)
+                return await self._question(session, args, ctx, progress, ran)
             finally:
                 progress.cost = session.observed_cost()
                 progress.trace = await _trace(session, ran)
 
+    async def _question(
+        self,
+        session: Any,
+        args: dict[str, Any],
+        ctx: ToolContext,
+        progress: Progress,
+        ran: list[ExecutedQuery],
+    ) -> tuple[Any, OtherReadings]:
+        """The question of *args*, or the open one with the user's answer (D70)."""
+        dataset = args["dataset"]
+        if not args.get("continues"):
+            return await _new(session, dataset, args["utterance"], progress, ran)
+        asked, message = open_of(ctx, dataset), ctx.user_text[-1]
+        progress.open_question = asked  # until it is answered
+        if asked.read is None:
+            text = answered_question(asked, message)
+            return await _new(session, dataset, text, progress, ran)
+        words = session.runtime.entity_registry
+        picked = pick(asked, args.get("reading"), message, words)
+        return await session.resume(asked.read, picked), _NONE
+
     def explain(self, arguments: dict[str, Any]) -> str:
+        if arguments.get("continues"):
+            return f"{NAME}: continues the question that was asked back"
         return (
             f"{NAME}: answers {arguments.get('utterance')!r} on dataset "
             f"{arguments.get('dataset')!r}, if all its readings agree"

@@ -96,6 +96,8 @@ class Told(NamedTuple):
     assumed: tuple[str, ...] = ()
     text: str = ""
     """What the user reads, when it is a question back."""
+    asked_back: Any = None
+    """That question as the system keeps it for the next message."""
 
 
 # --------------------------------------------------------------------------
@@ -319,7 +321,8 @@ def _one_call(fixture: Fixture, question: QuestionInput, model: Any) -> Told:
     tools = {"dgm_query": ContractQueryTool(model)}
     result = asyncio.run(execute_tool(asked, tools, ctx))
     if result.error is not None:
-        return _declined(question.readings, result)
+        told = _declined(question.readings, result)
+        return told._replace(asked_back=result.open_question)
     table = _queried(result.data)
     if table is None:
         return Told(UnsupportedOutcome(feature="a job has no rows", error_type="JOB"))
@@ -537,6 +540,7 @@ def _supervised(
     utterance: str,
     history: list[dict[str, str]],
     queued: int = 0,
+    open_question: Any = None,
 ) -> Told:
     source = _Source(fixture)
     runtime = make_runtime(
@@ -546,9 +550,12 @@ def _supervised(
     if queued:
         tool = ContractQueryTool(model, open_session=_host(queued))
         runtime.registry = {**runtime.registry, "dgm_query": tool}
-    state = run_supervisor(utterance, runtime, history=history)
+    state = run_supervisor(
+        utterance, runtime, history=history, open_question=open_question
+    )
     told = _concluded(state, question)
-    return told._replace(text=told.text or state.synthesis or "")
+    text = told.text or state.synthesis or ""
+    return told._replace(text=text, asked_back=state.asked_back)
 
 
 # --------------------------------------------------------------------------
@@ -570,7 +577,10 @@ def _settle(
             {"role": "assistant", "content": told.text},
         ]
         said.append(question.intent.reply)
-        told = _supervised(fixture, question, model, said[-1], history)
+        asks = told.asked_back
+        told = _supervised(
+            fixture, question, model, said[-1], history, open_question=asks
+        )
         if told.observed.kind not in QUESTIONS or asked == MAX_REPLIES:
             return asked, told.observed
         asked += 1
