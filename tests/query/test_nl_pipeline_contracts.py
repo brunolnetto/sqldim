@@ -303,8 +303,9 @@ async def test_the_type_of_an_undeclared_property_is_refused() -> None:
     assert "c.salary is not a declared property" in reply
 
 
-async def _entity_turns(utterance: str, *answers: dict[str, Any]) -> list[Any]:
-    """What the entity agent's model is told before each of its *answers*."""
+async def _entity_run(utterance: str, *answers: dict[str, Any]) -> tuple[Any, Any]:
+    """The result of the entity agent, and what its model is told before each of
+    its *answers*."""
     told: list[Any] = []
 
     async def model(messages: list[Any], info: AgentInfo) -> ModelResponse:
@@ -313,10 +314,14 @@ async def _entity_turns(utterance: str, *answers: dict[str, Any]) -> list[Any]:
         answer = empty | answers[len(told) - 1]
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
 
-    await run_agent(
+    out = await run_agent(
         build_agents(FunctionModel(model)).entity, utterance, world().runtime, 5
     )
-    return told
+    return out, told
+
+
+async def _entity_turns(utterance: str, *answers: dict[str, Any]) -> list[Any]:
+    return (await _entity_run(utterance, *answers))[1]
 
 
 GOOD = {
@@ -441,6 +446,40 @@ async def test_a_lookup_that_was_refused_is_no_lookup() -> None:
     agent = build_agents(FunctionModel(model)).entity
     await run_agent(agent, "the margin", world().runtime, 5)
     assert len(seen) == 3 and "no property was looked up" in seen[-1]
+
+
+async def test_a_term_that_stands_for_itself_and_is_asked_is_accepted() -> None:
+    """#339: the entry says nothing that ``unresolved`` does not say."""
+    lost = GOOD | {
+        "unresolved": ["Churn risk"],
+        "prop_terms": {"churn risk": "churn  risk", "turnover": "s.revenue"},
+        "node_aliases": {"customers": "c", "churn risk": "churn risk"},
+    }
+    out, told = await _entity_run(SAID + " by churn risk", lost, lost)
+    assert "stand for themselves" not in str(told[1][0])
+    assert out.unresolved == ["Churn risk"]
+    assert out.prop_terms == {"turnover": "s.revenue"}
+    assert out.node_aliases == {"customers": "c"}
+
+
+async def test_an_alias_that_the_user_wrote_is_a_reference() -> None:
+    _, told = await _entity_run(SAID + " of c", GOOD | {"node_aliases": {"c": "c"}})
+    assert len(told) == 1
+
+
+@pytest.mark.parametrize(
+    ("entry", "unresolved", "told"),
+    [
+        ({"brand": "brand"}, [], "['brand'] stand for themselves"),
+        ({"churn risk": "c.churn"}, ["churn risk"], "['c.churn'] are not declared"),
+    ],
+)
+async def test_a_term_is_never_taken_for_a_reference(
+    entry: dict[str, str], unresolved: list[str], told: str
+) -> None:
+    wrong = GOOD | {"prop_terms": entry, "unresolved": unresolved}
+    _, (retry, *_) = await _entity_turns(SAID, wrong, GOOD)
+    assert told in retry
 
 
 async def test_a_term_in_the_wrong_map_is_moved_not_called_undeclared() -> None:

@@ -69,14 +69,15 @@ class GroundedValue:
 # ---------------------------------------------------------------------------
 
 
-def _squash(text: str) -> str:
+def squash(text: str) -> str:
+    """*text* without differences of case and spacing."""
     return " ".join(text.split()).casefold()
 
 
 def around(words: str, utterance: str) -> list[tuple[str, str]]:
     """What stands before and after each place where *words* stand on their own
     in *utterance*, ignoring case and spacing."""
-    w = _squash(words)
+    w = squash(words)
     if not w:
         return []
     before, after = r"(?<!\w)", r"(?!\w)"
@@ -84,7 +85,7 @@ def around(words: str, utterance: str) -> list[tuple[str, str]]:
         before += r"(?<![-−])(?<!\d[.,/:])"
     if w[-1].isdigit():  # not the head of 3.5, 3,000 or 2024-03
         after += r"(?![.,/:-]\d)"
-    text = _squash(utterance)
+    text = squash(utterance)
     places = re.finditer(before + re.escape(w) + after, text)
     return [(text[: m.start()], text[m.end() :]) for m in places]
 
@@ -126,7 +127,7 @@ def _real(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
 
 
 def _string(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
-    if not isinstance(value, str) or _squash(value) != _squash(words):
+    if not isinstance(value, str) or squash(value) != squash(words):
         raise InvalidValue(f"the value of {words!r} must be those words, not {value!r}")
     return value
 
@@ -136,7 +137,7 @@ def _enum(declared: PropType, op: str, words: str, value: Scalar) -> Scalar:
     if value not in members:
         raise InvalidValue(f"{value!r} is not one of the declared values {members}")
     assert isinstance(value, str)
-    if _squash(value.replace("_", " ")) != _squash(words.replace("_", " ")):
+    if squash(value.replace("_", " ")) != squash(words.replace("_", " ")):
         raise InvalidValue(f"{words!r} does not name the declared value {value!r}")
     return value
 
