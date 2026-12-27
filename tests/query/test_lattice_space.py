@@ -555,6 +555,18 @@ class TestLoweringRefusals:
         with pytest.raises(NoCandidates, match="drill-across"):
             space(m, r="Refund").questions(grounding(nodes="cor"))
 
+    def test_two_facts_need_a_conformed_dimension(self) -> None:
+        """#337: without the declaration nothing says that a customer is the same."""
+        refund = node("Refund", NodeKind.FACT, "refunds", ("id",), amount=REAL)
+        m = model(
+            (*NODES, refund),
+            (*EDGES, fk("Customer", "Refund", "asked", "customer_id")),
+            (*SIGMA, Grain("Refund", GrainKind.EVENT)),
+        )
+        with pytest.raises(NoCandidates, match="Customer, which is not") as exc:
+            space(m, r="Refund").questions(grounding(nodes="cor"))
+        assert (exc.value.cause, exc.value.rule) == (Refusal.REJECTED, "§3.2")
+
     def test_the_hop_bound_does_not_join_two_facts_row_to_row(self) -> None:
         """#305: a third fact of the declaration is out of reach of the question."""
         fact = [node(n, NodeKind.FACT, n.lower(), ("id",)) for n in ("Refund", "Visit")]

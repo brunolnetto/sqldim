@@ -35,6 +35,7 @@ from sqldim.core.query.dgm.model import (
     RelationTable,
 )
 from sqldim.core.query.dgm.planner._ir import (
+    InvalidQuery,
     BandQuery,
     Compare,
     Conj,
@@ -234,6 +235,8 @@ def _conj(preds: Sequence[Pred]) -> Pred | None:
 
 
 def _refuse(ctx: JoinCtx, sk: Skeleton, bindings: Mapping[Term, Value]) -> None:
+    if ctx.unconformed:
+        raise InvalidQuery("§3.2", ctx.unconformed)
     if sk.band3 is not None:
         raise UnsupportedConstruct("Band 3 of a skeleton has no lowering")
     if ctx.constellation:

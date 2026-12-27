@@ -105,7 +105,10 @@ class Told(NamedTuple):
 # --------------------------------------------------------------------------
 
 RULE_OF = ((r"not an attribute of a dimension declared Conformed",
-            "a key not declared `Conformed`"),)  # fmt: skip
+            "a key not declared `Conformed`"),
+           # §3.2 and DA2 ask for the same declaration, as in ``sem_runtime``
+           (r"which is not declared Conformed for them",
+            "a key not declared `Conformed`"))  # fmt: skip
 _NOT_BUILT = frozenset({ToolErrorKind.UNSUPPORTED, ToolErrorKind.NOT_IMPLEMENTED})
 _NOT_REACHED = frozenset({"AGENT_TIMEOUT", "AGENT_UNAVAILABLE", "ModelAPIError",
                           "ModelHTTPError", "TimeoutError"})  # fmt: skip

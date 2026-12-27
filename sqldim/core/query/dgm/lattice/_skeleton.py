@@ -204,6 +204,8 @@ def check(space: Space, sk: Skeleton) -> list[str]:
         ctx = join_ctx(space, sk.join)
     except (InvalidSkeleton, TypeError, ValueError, IndexError) as exc:
         return [f"Join: {exc}"]
+    if ctx.unconformed:
+        return [f"Join: {ctx.unconformed} (§3.2)"]
     problems = _filter_problems(sk.where, ctx.where_atoms, "Where")
     if sk.band2 is not None:
         problems += _band2_problems(ctx, sk.band2)

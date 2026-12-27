@@ -12,6 +12,7 @@ import asyncio
 import dataclasses
 import re
 from collections.abc import Sequence
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -48,7 +49,8 @@ from sqldim.core.query.dgm.lattice import (
 )
 from sqldim.core.query.dgm.lattice import _bdd
 from sqldim.core.query.dgm.lattice._context import JoinCtx, sort_terms
-from sqldim.core.query.dgm.lattice._skeleton import check, dag_hash
+from sqldim.core.query.dgm.lattice._enumerate import skeletons
+from sqldim.core.query.dgm.lattice._skeleton import TRUE_FILTER, check, dag_hash
 from sqldim.core.query.dgm.nl.supervisor._auth import Action
 from sqldim.core.query.dgm.nl.supervisor._dispatch import execute_tool
 from sqldim.core.query.dgm.nl.supervisor._graph import make_runtime, run_supervisor
@@ -418,10 +420,24 @@ class TestDrillAcross:
         ctx = JoinCtx(space, self.ctx(conformed=True).join)
         assert ctx.constellation
 
-    def test_without_conformance_it_is_one_branch(self) -> None:
-        ctx = self.ctx(conformed=False)
-        cross = ("cmp", ("prop", "a1", "amount"), "<", ("prop", "a2", "revenue"))
-        assert cross in ctx.where_universe
+    def test_without_conformance_the_two_facts_are_not_related(self) -> None:
+        """#337, §3.2: a Join that Σ rejects has no member of ``Q_valid``."""
+        related, apart = self.ctx(conformed=True), self.ctx(conformed=False)
+        assert related.unconformed is None
+        assert apart.unconformed == (
+            "Return and Sale are joined through Customer, which is not declared "
+            "Conformed for them"
+        )
+        for ctx, allowed in ((related, True), (apart, False)):
+            sk = Skeleton(ctx.space.anchor_names, ctx.join, TRUE_FILTER)
+            assert (check(ctx.space, sk) == []) is allowed
+            assert (sk in islice(skeletons(ctx.space), 500)) is allowed
+
+    def test_a_dimension_beside_one_fact_needs_no_declaration(self) -> None:
+        space = lattice(self.schema(False)).space(["Customer", "Sale"], max_hops=1)
+        found = list(islice(skeletons(space), 5))
+        assert len(found) == 5
+        assert all(JoinCtx(space, sk.join).unconformed is None for sk in found)
 
 
 # ---------------------------------------------------------------------------

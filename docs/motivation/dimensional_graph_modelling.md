@@ -3262,7 +3262,7 @@ Q_valid(A, B) = Q_space(A, B) \ { q | q violates any annotation in Σ|_AB }
 ```
 
 Each annotation in `Σ|_AB` removes a structurally invalid subset:
-`FactlessFact(f)` removes SUM/AVG/MIN/MAX; `Additivity` removes the SUMs forbidden by AD1–AD4 (for `Grain(f, PERIOD)`, by default, cross-period SUM); `Degenerate(f, key)` removes nothing — `f.key` stays a valid GroupBy and filter key, and no path question can start from it because it is not a node type; `SCDType(d, SCD1)` removes temporal join questions on `d`.
+`Conformed(d, Fs)` is the one whose absence removes questions: a Join in which two fact types meet at a dimension `d` that is not declared for both is not valid (§3.2), so it is no member; `FactlessFact(f)` removes SUM/AVG/MIN/MAX; `Additivity` removes the SUMs forbidden by AD1–AD4 (for `Grain(f, PERIOD)`, by default, cross-period SUM); `Degenerate(f, key)` removes nothing — `f.key` stays a valid GroupBy and filter key, and no path question can start from it because it is not a node type; `SCDType(d, SCD1)` removes temporal join questions on `d`.
 
 **Definition (Question lattice).** `Q_valid(A, B)` forms a lattice `L(G_AB)` ordered by semantic specificity:
 
