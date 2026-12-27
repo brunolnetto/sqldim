@@ -37,14 +37,14 @@ table out of each result; the case names its columns.
 A case that ends badly stays as it was written, and so does its row of the matrix.
 
 ```bash
-PYTHONPATH=. python -m tests.dgm_ab.corpus --write  # corpora/sem.jsonl
-PYTHONPATH=. python -m tests.dgm_ab.run SEM         # reports/sem.json and this page
+PYTHONPATH=. python -m tests.dgm_ab.corpus --write  # corpora/sem.jsonl, dis.jsonl
+PYTHONPATH=. python -m tests.dgm_ab.run SEM DIS     # reports/*.json and this page
 ```
 
 A run is of a commit, so it is refused while a tracked file is modified. A test
 runs the corpus again and fails when a verdict is no longer the recorded one.
 
-## What the first run found
+## What the first run of SEM found
 
 The tables below are of the last recorded run. This list is of the first, and says what
 was fixed since.
@@ -165,5 +165,68 @@ is refused first.
 |---|---|---|---|
 | AB-SEM-007 | `SEM-SCHEMA`, ill-typed | `error` | ConversionException: Conversion Error: Could not convert string "many" to DECIMAL(12,2) |
 | AB-SEM-136 | `SEM-RANKING`, rank-without-order | `false_success` | 2 rows: North, 391.00, 1; South, 286.40, 1 |
+
+| What | Which |
+|---|---|
+| Run | `dis-2e41426b1a66`, 2026-12-27 |
+| Runtime | sqldim 2.0.1, commit `2e41426b1a66` |
+| Specification | 0.26, `e0b449b728ca` |
+| Corpus | 1, `e94e9c878bf0` |
+| Dataset | shop-1, `deb0d82d7012` |
+| DuckDB, Python | 2.0.1, 3.12.15 |
+
+## sqldim, track DIS, run dis-2e41426b1a66
+
+37 cases run, 0 not run. Coverage: 9 of 9 (100.0%) capabilities in scope.
+
+| Rates | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
+|---|---|---|---|---|---|---|---|---|
+| all | 19 of 21 (90.5%) | 1 of 21 (4.8%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 19 of 21 (90.5%) | 15 of 15 (100.0%) | 1 of 10 (10.0%) | 0 of 37 (0.0%) |
+
+| Family | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
+|---|---|---|---|---|---|---|---|---|
+| question space | 13 of 14 (92.9%) | 1 of 14 (7.1%) | 5 of 5 (100.0%) | 0 of 5 (0.0%) | 13 of 14 (92.9%) | 10 of 10 (100.0%) | 1 of 6 (16.7%) | 0 of 25 (0.0%) |
+| recommendation | 6 of 7 (85.7%) | 0 of 7 (0.0%) | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 6 of 7 (85.7%) | 5 of 5 (100.0%) | 0 of 4 (0.0%) | 0 of 12 (0.0%) |
+
+| Difficulty | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
+|---|---|---|---|---|---|---|---|---|
+| level 1 | 18 of 20 (90.0%) | 1 of 20 (5.0%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 18 of 20 (90.0%) | 12 of 12 (100.0%) | 1 of 7 (14.3%) | 0 of 33 (0.0%) |
+| level 2 | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 0 | 0 of 0 | 1 of 1 (100.0%) | 3 of 3 (100.0%) | 0 of 3 (0.0%) | 0 of 4 (0.0%) |
+
+| Support | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
+|---|---|---|---|---|---|---|---|---|
+| supported | 19 of 21 (90.5%) | 1 of 21 (4.8%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 19 of 20 (95.0%) | 6 of 6 (100.0%) | 0 of 0 | 0 of 27 (0.0%) |
+| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 1 (0.0%) | 9 of 9 (100.0%) | 1 of 10 (10.0%) | 0 of 10 (0.0%) |
+
+| Paths | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
+|---|---|---|---|---|---|---|---|---|
+
+| NULL | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
+|---|---|---|---|---|---|---|---|---|
+| the answer holds a NULL | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 0 | 0 of 0 | 1 of 1 (100.0%) | 0 of 0 | 0 of 0 | 0 of 1 (0.0%) |
+
+### What was due, and what came
+
+| Due | got `successful` | got `rejected` | got `unsupported` | got `empty` |
+|---|---|---|---|---|
+| `successful` | 19 | 0 | 1 | 0 |
+| `rejected` | 0 | 6 | 0 | 0 |
+| `unsupported` | 1 | 0 | 9 | 0 |
+| `empty` | 0 | 0 | 0 | 1 |
+
+### Wrong answers
+
+| Case | Trial | Rows | Wrong cells | NULLs | Largest absolute error | Largest relative error |
+|---|---|---|---|---|---|---|
+| AB-DIS-025 | 1 | 1 missing, 0 extra | 0 | 0 lost, 0 added | — | — |
+| AB-DIS-037 | 1 | 0 missing, 0 extra | 1 | 0 lost, 0 added | 0.30 | 0.00332226 |
+
+### Cases that did not end as the matrix says
+
+| Case | Need | Verdict | What came |
+|---|---|---|---|
+| AB-DIS-011 | `DIS-ENUMERATION`, exhausted | `false_refusal` | no construct: a list of a whole domain: the smallest one has 2^16 conditions, and dgm_what_can_i_answer lists 200 questions |
+| AB-DIS-025 | `DIS-RULES`, suppressed | `wrong_answer` | 3 rows: withheld, SUM; offered, LATEST; offered, Q_delta |
+| AB-DIS-037 | `DIS-RUN-QUESTION`, two-facts-near | `wrong_answer` | 2 rows: Acme, 587.10, 260.90; Bora, 90.00, 30.00 |
 
 <!-- END GENERATED -->
