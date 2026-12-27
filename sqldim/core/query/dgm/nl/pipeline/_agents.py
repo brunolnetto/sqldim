@@ -29,6 +29,7 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     TemporalClassificationResult,
     ValueMention,
 )
+from sqldim.core.query.dgm.runtime._compositions import join_questions
 from sqldim.core.query.dgm.runtime._periods import period_words
 from sqldim.core.query.dgm.runtime import (
     GroundedEntityRegistry,
@@ -255,6 +256,37 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
     return out.model_copy(update={"values": values.read, "unresolved": unresolved})
 
 
+_ONE_QUESTION = (
+    "If the user asks one question, leave operation and join_key null: a filter, a "
+    "grouping or a relation such as 'that left' is part of the same question"
+)
+
+
+def _quoted_join(
+    ctx: Ctx, out: CompositionalDetectionResult
+) -> CompositionalDetectionResult:
+    """Send back a composition that no word of the question states.
+
+    Words that code does not know are questioned once: an agent that quotes them
+    again is believed, and the question is refused and not cut short.
+    """
+    if out.operation is None:
+        return out
+    if not occurs(out.words, str(ctx.prompt or "")):
+        raise ModelRetry(
+            f"words: {out.words!r} does not occur in the utterance. Quote the user's "
+            f"exact words that join two questions. {_ONE_QUESTION}"
+        )
+    parts = [part for message in ctx.messages for part in message.parts]
+    told = any(
+        isinstance(p, RetryPromptPart) and _ONE_QUESTION in str(p.content)
+        for p in parts
+    )
+    if not told and not join_questions(out.words):
+        raise ModelRetry(f"{out.words!r} joins no two questions. {_ONE_QUESTION}")
+    return out
+
+
 def _declared_key(
     ctx: Ctx, out: CompositionalDetectionResult
 ) -> CompositionalDetectionResult:
@@ -409,7 +441,9 @@ _TEMPORAL = (
 _COMPOSITIONAL = (
     "Detect multi-question composition. UNION='or'; INTERSECT='and both'; "
     "JOIN='compared to/alongside' (give its join_key); CHAIN='then/among those'. "
-    "Leave operation null for atomic questions."
+    "Give the user's exact words that join the questions in words. "
+    "Leave operation null for atomic questions: one with a filter, a grouping or a "
+    "relation, such as 'the total of what each shop sold in Lyon', is atomic."
 )
 _RANKING = (
     "Order the provided candidate ids by linguistic proximity to the utterance. "
@@ -449,6 +483,7 @@ def build_agents(model: Any) -> NLAgents:
     entity.tool(get_verb_labels)
     entity.output_validator(_declared_entities)
     compositional = _agent(model, CompositionalDetectionResult, _COMPOSITIONAL)
+    compositional.output_validator(_quoted_join)
     compositional.output_validator(_declared_key)
     temporal = _agent(model, TemporalClassificationResult, _TEMPORAL)
     temporal.output_validator(_quoted_time)
