@@ -465,6 +465,9 @@ def _concluded(state: SupervisorState, question: QuestionInput) -> Told:
     if not answers and failed:
         return _declined(question.readings, state.results[failed[0].call_id])
     tables = [t for s in answers if (t := _table_of(state, s)) is not None]
+    asked = state.asked_back
+    if not state.plan.steps and asked is not None and asked.readings:
+        return _asked(question.readings, asked.error)  # the reply shows the readings
     if not tables:
         return Told(_no_rows(state, answers))
     partial = state.outcome is Outcome.PARTIAL  # what the system says, not a count

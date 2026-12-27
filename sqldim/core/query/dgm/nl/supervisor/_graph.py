@@ -626,6 +626,36 @@ def _render_result(step: ToolCallRequest, result: ToolCallResult) -> list[str]:
     return lines + _render_points(data)
 
 
+def _why(error: dict[str, Any] | None) -> list[str]:
+    return [f"  {error['kind']}: {error['message']}"] if error else []
+
+
+def _stopped_at(d: dict[str, Any]) -> list[str]:
+    """The step that stopped the run: its error, arguments, budget and decision."""
+    given = ", ".join(f"{k} = {v!r}" for k, v in d["arguments"].items())
+    decision = f"; decision {d['decision']}" if d["decision"] else ""
+    return [
+        f"Stopped at {d['call_id']} ({d['tool_name']}).",
+        *_why(d["error"]),
+        f"  Arguments: {given}",
+        f"  Budget: {d['child_budget']}{decision}",
+    ]
+
+
+def _stopped_lines(d: dict[str, Any]) -> list[str]:
+    """Why the run stopped (§12.4), in words.  The trace and its queries stay in
+    ``abort_diagnostic`` and in the results."""
+    if "call_id" in d:
+        return _stopped_at(d)
+    lines = [f"Stopped: {d['reason']}."]
+    for violation in d.get("violations", []):
+        lines += _why(violation)
+    if rejected := d.get("rejection"):
+        lines.append(f"  Rejected: {rejected['call_id']} ({rejected['tool_name']})")
+        lines += _why(rejected["error"])
+    return lines
+
+
 def _header_lines(state: SupervisorState, outcome: Outcome) -> list[str]:
     lines: list[str] = []
     if state.demo:
@@ -637,7 +667,7 @@ def _header_lines(state: SupervisorState, outcome: Outcome) -> list[str]:
     if state.plan is not None and state.plan.reasoning:
         lines.append(state.plan.reasoning)
     if state.abort_diagnostic is not None:
-        lines.append(f"Diagnostic: {state.abort_diagnostic}")
+        lines += _stopped_lines(state.abort_diagnostic)
     return lines
 
 

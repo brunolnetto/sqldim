@@ -5845,6 +5845,8 @@ P5  Σ budget_fraction ≤ 1.
 P6  every dataset of every step is granted to the principal with the actions the tool needs (§12.10).
 ```
 
+A planner sees the names of the datasets and not what they hold, so it does not decide whether the data can answer a question: it asks `dgm_query`, which refuses with a typed reason. A plan without steps is a refusal and has to say so; one that is empty by mistake is returned to the model. After a question back, the planner leaves the choice of a reading to the user.
+
 **Tool interface.** `BaseTool` is the single normative interface; "ToolContract" in earlier versions denotes the same thing.
 
 ```python
@@ -6039,7 +6041,7 @@ plan → validate_plan ──invalid──→ replan
 
 `UNAUTHORIZED` is FAILED and not retryable: the call is not retried or replanned around, and its dependents are skipped. `NOT_IMPLEMENTED` and `UNSUPPORTED` are FAILED and not retryable in the same way; no other tool is substituted for the call (D42). A replan may not reintroduce a dataset the principal is not granted (P6).
 
-**Abort** is terminal. It keeps the diagnostic of the step that caused it — `call_id`, tool, arguments, child budget, `decision`, `error` — and every result obtained so far. `respond` reports them; no synthesis is attempted and no partial result is presented as an answer.
+**Abort** is terminal. It keeps the diagnostic of the step that caused it — `call_id`, tool, arguments, child budget, `decision`, `error` — and every result obtained so far. `respond` reports them in words, without the trace and its queries, which stay in the state; no synthesis is attempted and no partial result is presented as an answer.
 
 ### 12.5  Budget propagation and recovery
 

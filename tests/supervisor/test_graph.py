@@ -249,6 +249,10 @@ class TestFailuresAndRouting:
         assert state.outcome is Outcome.ABORTED
         assert len(tool.calls) == 1  # the repeated call never ran
         assert state.abort_diagnostic["reason"] == "replan limit reached"
+        text = state.synthesis
+        assert "Stopped: replan limit reached.\n  INVALID_ARGUMENTS: " in text
+        assert "Rejected: a (dgm_query)\n  BUDGET_REJECTED: " in text
+        assert "{" not in text and "trace" not in text
 
     def test_rejection_after_replan_limit_aborts_with_diagnostic(self) -> None:
         from sqldim.core.query.dgm.nl.supervisor._schemas import SupervisorPolicy
@@ -264,6 +268,10 @@ class TestFailuresAndRouting:
         assert diag["call_id"] == "a"
         assert diag["error"]["kind"] == "BUDGET_REJECTED"
         assert "Outcome: ABORTED" in state.synthesis
+        assert "Stopped at a (dgm_query).\n  BUDGET_REJECTED: " in state.synthesis
+        assert "Arguments: dataset = " in state.synthesis
+        assert f"Budget: {diag['child_budget']}" in state.synthesis
+        assert "{" not in state.synthesis
 
     def test_invalid_plan_never_runs_and_is_replanned(self) -> None:
         tool = FakeTool("dgm_query")

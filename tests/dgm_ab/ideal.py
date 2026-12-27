@@ -298,7 +298,10 @@ def model(
         if "answers" in asks:
             said = _answer(steps[0]["arguments"], prompt)
             return ModelResponse(parts=[ToolCallPart(tool.name, said)])
-        plan = {"steps": steps, "confidence": 0.9, "reasoning": "as scripted"}
+        if "\nCurrent plan (version" in prompt:
+            steps = planned.get(f"{goal} (again)", steps)
+        plan = {"steps": steps, "refused": not steps, "confidence": 0.9,
+                "reasoning": "as scripted"}  # fmt: skip
         return ModelResponse(parts=[ToolCallPart(tool.name, plan)])
 
     return FunctionModel(reply)
