@@ -504,16 +504,17 @@ EXERCISES: dict[str, str] = {
     "SEM-ALGEBRA": "Customer OrderLine ReturnLine placed returned returned_as",
     "DIS-ANCHORS": "Customer Product OrderLine Date ordered_on promised_on Supplier "
     "Carrier",
-    "DIS-VOCABULARY": "Customer OrderLine placed",
-    "DIS-ENUMERATION": "OrderLine InventorySnapshot Date counted_on",
+    "DIS-VOCABULARY": "Customer OrderLine placed Product",
+    "DIS-ENUMERATION": "OrderLine InventorySnapshot Date counted_on Customer placed "
+    "Product ordered_in Category classified_in",
     "DIS-ADDITIVITY": "OrderLine InventorySnapshot DeliveryEvent Supplier Customer "
-    "ReturnLine",
-    "DIS-RUN-QUESTION": "Customer OrderLine placed ShipmentLine fulfilled_by "
-    "ReturnLine returned",
+    "ReturnLine placed returned Product ordered_in held_in supplied_by Carrier reports",
+    "DIS-RUN-QUESTION": "Customer OrderLine placed ShipmentLine fulfilled_by Carrier "
+    "carries ReturnLine Product ordered_in returned_in",
     "DIS-RULES": "InventorySnapshot Category child_of OrderLine",
-    "DIS-EXPLORE": "Customer OrderLine placed",
-    "DIS-SWEEP": "OrderLine Customer placed",
-    "DIS-RELATED": "Customer OrderLine placed",
+    "DIS-EXPLORE": "ShipmentLine Carrier carries",
+    "DIS-SWEEP": "ShipmentLine Carrier carries OrderLine Customer placed",
+    "DIS-RELATED": "ShipmentLine Carrier carries",
 }
 """The types and edge types each evaluated row needs, by name and label."""
 
@@ -523,6 +524,7 @@ VARIANTS: dict[tuple[str, str], str] = {
     "instead of a column",
     ("DIS-ANCHORS", "unconnected"): "one more dimension without any edge",
     ("DIS-VOCABULARY", "no-edges"): "the same types without any edge type",
+    ("DIS-ENUMERATION", "exhausted"): "`Product` and `Category` without properties",
 }
 """Situations that need another declaration.  Each changes one thing in this
 model and never enters the reference dataset."""

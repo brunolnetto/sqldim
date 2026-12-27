@@ -1,6 +1,6 @@
 """The corpus as data: ``corpora/<track>.jsonl``, one case per line (AB-06, #206).
 
-The definitions of ``sem_cases.py`` say what is asked and why.  This module adds
+The definitions of ``sem_cases.py`` and ``dis_cases.py`` say what is asked and why.  This module adds
 what the capability matrix says of each need, computes the expected answers with
 the oracle and writes the file.  Regenerate it with::
 
@@ -21,13 +21,14 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from tests.dgm_ab import fixtures
+from tests.dgm_ab import dis_cases, fixtures, sem_cases
 from tests.dgm_ab.capabilities import CAPABILITIES, Need
 from tests.dgm_ab.schema import Case, Column
-from tests.dgm_ab.sem_cases import CASES, Definition
+from tests.dgm_ab.sem_cases import Definition
 
 CORPORA = Path(__file__).parent / "corpora"
-CORPUS_VERSION = "3"
+CASES = {"SEM": sem_cases.CASES, "DIS": dis_cases.CASES}
+VERSION = {"SEM": "3", "DIS": "1"}
 """Rises when a case is added, withdrawn or gets a new revision."""
 
 REVISIONS: dict[str, int] = {}
@@ -77,18 +78,19 @@ def _expected(d: Definition) -> dict[str, Any]:
 
 def build_case(d: Definition) -> Case:
     need = _NEEDS[d.capability, d.need]
-    ident = f"AB-SEM-{d.number:03}"
+    track = d.capability[:3]
+    ident = f"AB-{track}-{d.number:03}"
     asked = (
         {"kind": "formal", "query": d.query}
         if isinstance(d.query, str)
-        else {"kind": "request", "tool": "dgm_validate_invariant", "arguments": d.query}
+        else {"kind": "request", "tool": d.tool, "arguments": d.query}
     )
     return Case.model_validate(
         {
             "schema_version": "1",
             "id": ident,
             "revision": REVISIONS.get(ident, 1),
-            "track": "SEM",
+            "track": track,
             "capability": d.capability,
             "need": d.need,
             "also": need.also,
@@ -106,8 +108,8 @@ def build_case(d: Definition) -> Case:
     )
 
 
-def build() -> list[Case]:
-    return [build_case(d) for d in sorted(CASES, key=lambda d: d.number)]
+def build(track: str) -> list[Case]:
+    return [build_case(d) for d in sorted(CASES[track], key=lambda d: d.number)]
 
 
 def dumps(cases: Iterable[Case]) -> str:
@@ -128,12 +130,13 @@ def sha256(track: str) -> str:
 
 
 def main(argv: Sequence[str]) -> int:
-    text = dumps(build())
+    texts = {track: dumps(build(track)) for track in CASES}
     if "--write" in argv:
         CORPORA.mkdir(exist_ok=True)
-        path("SEM").write_text(text, "utf-8")
+        for track, text in texts.items():
+            path(track).write_text(text, "utf-8")
         return 0
-    return int(path("SEM").read_text("utf-8") != text)
+    return int(any(path(t).read_text("utf-8") != text for t, text in texts.items()))
 
 
 if __name__ == "__main__":
