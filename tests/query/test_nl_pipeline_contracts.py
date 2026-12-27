@@ -537,6 +537,25 @@ async def test_a_map_of_unknown_words_is_not_called_reversed() -> None:
     assert "wrong way round" not in retry
 
 
+async def test_an_invented_name_is_refused_with_the_declared_ones() -> None:
+    """The agent can choose again, and need not give the term up (#347)."""
+    wrong = GOOD | {"prop_terms": {"turnover": "c.revenue"}}
+    _, (retry, _) = await _entity_turns(SAID, wrong, GOOD)
+    reg = world().runtime.entity_registry
+    own = sorted(reg.prop_refs("Customer"))
+    assert "['c.revenue'] are not declared: the declared properties of" in retry
+    assert f"these records are {own}; of that name there is" in retry
+    assert "of that name there is ['s.revenue']" in retry
+    assert "the aliases are" not in retry
+
+
+async def test_an_invented_alias_is_refused_with_the_declared_ones() -> None:
+    wrong = GOOD | {"node_aliases": {"customers": "client"}}
+    _, (retry, _) = await _entity_turns(SAID, wrong, GOOD)
+    aliases = sorted(world().runtime.entity_registry.alias_types)
+    assert f"['client'] are not declared: the aliases are {aliases}" in retry
+
+
 def test_the_registry_and_the_schema_are_the_same_grounding() -> None:
     with pytest.raises(InvalidRuntimeArgument, match="another schema"):
         replace(world().runtime, schema=SchemaVocabulary(schema()))

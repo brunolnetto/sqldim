@@ -211,6 +211,26 @@ def _unknown_refs(
     return list(dict.fromkeys(unknown))
 
 
+def _split(ref: str) -> tuple[str, str]:
+    alias, _, prop = ref.partition(".")
+    return alias, squash(prop)
+
+
+def _declared_instead(reg: GroundedEntityRegistry, unknown: list[str]) -> str:
+    """What the records of the *unknown* names have, and who has a property of that
+    name.  Code only lists them: which one is meant, if any, is for the agent."""
+    owners, names = map(set, zip(*map(_split, unknown), strict=True))
+    refs = sorted(_declared_refs(reg))
+    own = [r for r in refs if _split(r)[0] in owners]
+    same = [r for r in refs if _split(r)[1] in names and r not in own]
+    told = (
+        (own, f"the declared properties of these records are {own}"),
+        (same, f"of that name there is {same}"),
+        (owners - set(reg.alias_types), f"the aliases are {sorted(reg.alias_types)}"),
+    )
+    return "; ".join(text for found, text in told if found)
+
+
 def _reference_problems(
     reg: GroundedEntityRegistry, out: EntityResolutionResult
 ) -> list[str]:
@@ -237,8 +257,9 @@ def _reference_problems(
     explained = {*terms, *nodes, *kinds.values(), *props.values(), *echoes.values()}
     if left := [u for u in _unknown_refs(reg, out) if u not in explained]:
         problems.append(
-            f"{left} are not declared; use only values the tools return and "
-            "list the terms they stand for as unresolved, and in no other field"
+            f"{left} are not declared: {_declared_instead(reg, left)}. Use one of "
+            "these if it is what the user's words mean. If none is, list the words as "
+            "unresolved, and in no other field"
         )
     return problems
 
