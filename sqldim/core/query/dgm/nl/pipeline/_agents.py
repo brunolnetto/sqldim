@@ -38,6 +38,7 @@ from sqldim.core.query.dgm.runtime import (
     UnknownIdentifier,
     comparison_problem,
     function_problems,
+    may_rank,
     occurs,
     read_value,
     relation_problems,
@@ -241,18 +242,26 @@ _USED = (
     "A word that a function uses is not unresolved: take it out of one of the two. If "
     "it only ranks or picks results, it is no function"
 )
-_GROUPS = re.compile(r"\b(?:each|every|per|by)\b", re.IGNORECASE)
+
+
+def _ranking_words(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """The words of a MIN or MAX that may pick one of the results instead.
+
+    "Which shop has the highest sales" groups by the shop and names no group: it is
+    not known that the highest of each shop is wanted, so the user is asked.
+    """
+    measured = {f"{f.alias}.{f.prop}" for f in out.functions}
+    if {str(r) for r in out.resolved} <= measured:
+        return []  # one value for everything: there is nothing to rank
+    stated = [(f.fn, f.words) for f in out.functions]
+    return may_rank(str(ctx.prompt or ""), stated)
 
 
 def _contradictions(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     """The terms that a function uses and that are unresolved too.  It is said once:
-    a model that insists has them asked back to the user.
-
-    With no group in the question, "highest" may pick one of the results.  That
-    doubt of the agent is right, and is left to the user.
-    """
-    doubtful = () if _GROUPS.search(str(ctx.prompt or "")) else ("MIN", "MAX")
-    said = [f.words for f in out.functions if f.fn not in doubtful]
+    a model that insists has them asked back to the user."""
+    doubtful = _ranking_words(ctx, out)
+    said = [f.words for f in out.functions if f.words not in doubtful]
     both = [t for t in out.unresolved if any(occurs(t, w) for w in said)]
     if not both or _told(ctx, _USED):
         return []
@@ -277,7 +286,11 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
     problems += [f"{'; '.join(p)}. {remedy}" for remedy, p in advice.items() if p]
     if problems:
         raise ModelRetry(". ".join(problems))
-    unresolved = list(dict.fromkeys([*out.unresolved, *values.inexact]))
+    asked = [*out.unresolved, *values.inexact]
+    asked += [
+        w for w in _ranking_words(ctx, out) if not any(occurs(t, w) for t in asked)
+    ]
+    unresolved = list(dict.fromkeys(asked))
     return out.model_copy(update={"values": values.read, "unresolved": unresolved})
 
 

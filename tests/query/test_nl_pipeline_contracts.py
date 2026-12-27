@@ -303,8 +303,9 @@ async def test_the_type_of_an_undeclared_property_is_refused() -> None:
     assert "c.salary is not a declared property" in reply
 
 
-async def _entity_turns(utterance: str, *answers: dict[str, Any]) -> list[Any]:
-    """What the entity agent's model is told before each of its *answers*."""
+async def _entity_run(utterance: str, *answers: dict[str, Any]) -> tuple[Any, Any]:
+    """The result of the entity agent, and what its model is told before each of
+    its *answers*."""
     told: list[Any] = []
 
     async def model(messages: list[Any], info: AgentInfo) -> ModelResponse:
@@ -313,10 +314,14 @@ async def _entity_turns(utterance: str, *answers: dict[str, Any]) -> list[Any]:
         answer = empty | answers[len(told) - 1]
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
 
-    await run_agent(
+    out = await run_agent(
         build_agents(FunctionModel(model)).entity, utterance, world().runtime, 5
     )
-    return told
+    return out, told
+
+
+async def _entity_turns(utterance: str, *answers: dict[str, Any]) -> list[Any]:
+    return (await _entity_run(utterance, *answers))[1]
 
 
 GOOD = {
@@ -417,14 +422,31 @@ async def test_a_term_that_is_used_and_unresolved_goes_back_once() -> None:
     assert len(await _entity_turns(SAID, both, both)) == 2
 
 
-async def test_a_word_that_may_rank_stays_unresolved() -> None:
-    """``Which customers had the highest turnover`` is asked, and not computed."""
+@pytest.mark.parametrize(
+    ("said", "sent_back", "asked"),
+    [
+        ("which region placed the highest turnover", 0, ["highest"]),
+        ("the highest turnover placed by region", 1, []),
+    ],
+)
+async def test_a_word_that_may_rank_is_asked(
+    said: str, sent_back: int, asked: list[str]
+) -> None:
+    """The region with the highest turnover is not the highest of each region."""
     top = {"fn": "MAX", "alias": "s", "prop": "revenue", "words": "highest"}
-    both = GOOD | {"functions": [top], "unresolved": ["highest"]}
-    for text, sent_back in (("which customers placed the {}", 0), ("{} by region", 1)):
-        said = text.format("highest turnover") + " placed"
-        _, *told = await _entity_turns(said, both, both, both)
-        assert sum("are used in functions" in t for t, _ in told) == sent_back
+    region = {"alias": "c", "prop": "region"}
+    sure = GOOD | {"functions": [top], "node_aliases": {}}
+    sure |= {"resolved": [region, *GOOD["resolved"]]}
+    unsure = sure | {"unresolved": ["highest"]}
+    assert (await _entity_run(said, sure))[0].unresolved == asked
+    _, told = await _entity_run(said, unsure, unsure, unsure)
+    assert sum("are used in functions" in t for t, _ in told) == sent_back
+
+
+async def test_the_highest_of_all_needs_no_group() -> None:
+    top = {"fn": "MAX", "alias": "s", "prop": "revenue", "words": "highest"}
+    out, _ = await _entity_run("highest turnover placed", GOOD | {"functions": [top]})
+    assert out.unresolved == []
 
 
 async def test_a_term_unresolved_after_a_lookup_is_accepted() -> None:

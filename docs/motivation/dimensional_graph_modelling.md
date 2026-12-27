@@ -4852,7 +4852,7 @@ complete(utterance) iff
   or stands right before the words of a function that it states: "how many" before "units" for a SUM
 ```
 
-A term that a function uses and that is listed as unresolved goes back to the agent once: a word that says what is computed for each group ("the highest sale of each shop") is a function, and one that ranks the results ("which shop has the highest sales") is not. If the agent insists, the term is asked to the user. MIN and MAX go back only if the question names a group ("each", "every", "per", "by"): without one the word may rank, and the doubt of the agent stands.
+A term that a function uses and that is listed as unresolved goes back to the agent once: a word that says what is computed for each group ("the highest sale of each shop") is a function, and one that ranks the results ("which shop has the highest sales") is not. If the agent insists, the term is asked to the user. A MIN or MAX beside a key goes back only if the question names a group ("each", "every", "per", "by"). Without one the word may rank, so code lists it as unresolved, also if the agent did not: the highest value of each shop is no answer to which shop has the highest.
 
 A stated function is computed and no other takes its place. If the measure does not admit it, the question is refused and the refusal names the rule (AD2, AD3, §2.4). A measure with no stated function has one candidate per admitted function. When there is no user to choose, an ADDITIVE measure has its total only, and the answer says that this was assumed.
 
