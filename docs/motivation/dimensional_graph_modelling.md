@@ -5787,7 +5787,8 @@ ToolCallRequest(
   budget_fraction:  float ∈ [0, 1])
   -- derived by the supervisor, never by the planner model:
   datasets:         list[DatasetId]          -- read from `arguments` at the `reads` pointers, plus the datasets
-                                             -- of every step a call_id argument names (it must be in depends_on)
+                                             -- of every step a call_id argument names (it must be in depends_on;
+                                             -- code adds it there if a language model wrote it only as an argument)
   idempotency_key:  str                      -- H(plan_id, call_id, tool_name, canonical(arguments))
 
 ToolCallResult(
