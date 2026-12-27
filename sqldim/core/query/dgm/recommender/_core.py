@@ -197,6 +197,14 @@ class DGMRecommender:
             )
             out.append(
                 Suggestion(
+                    kind=SuggestionKind.AGG,
+                    band="B2",
+                    text=f"Use AVG instead of SUM on Grain(PERIOD) {ann.fact}",  # type: ignore[attr-defined, ty:missing-attribute]
+                    priority=62,
+                )
+            )
+            out.append(
+                Suggestion(
                     kind=SuggestionKind.Q_DELTA,
                     band="temporal",
                     text=f"Consider Q_delta for period-over-period diff on {ann.fact}",  # type: ignore[attr-defined, ty:missing-attribute]

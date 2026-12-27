@@ -94,11 +94,12 @@ as a silent gap. This list says what was fixed since.
   dropped and nothing separated the two facts. `dgm_query` searches within two hops, so
   a question in words could be offered this reading. An annotation now goes with its
   subject (ADR 0028), and the question is refused, as it is with three hops.
-- **An average that is not offered.** For a period grain, §7.4 withholds SUM and offers
-  LATEST, AVG and Q_delta. The recommender leaves AVG out (AB-DIS-025).
+- **An average that was not offered. Fixed (#307).** For a period grain, §7.4 withholds
+  SUM and offers LATEST, AVG and Q_delta. The recommender left AVG out (AB-DIS-025).
 - **A list that never ends.** `dgm_what_can_i_answer` reports `complete = true` when the
   domain is exhausted. Two types without a property already have 2^16 conditions, and
-  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011).
+  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011). What the tool
+  should promise is open (#308).
 
 One more, outside the corpus: a sweep over `as_of` on a question that the runtime can
 run is answered `INVALID_ARGUMENTS`, as if the request were wrong. §8.15 has `as_of`

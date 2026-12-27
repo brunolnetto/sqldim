@@ -236,6 +236,19 @@ class TestAnnotationDrivenRules:
         suppressed = [s for s in suggestions if s.band == "suppress"]
         assert len(suppressed) >= 1
 
+    def test_grain_period_offers_the_latest_value_and_the_average(self):
+        """§7.4: TemporalAgg(SUM, …, LATEST); AVG; Q_delta (#307)."""
+        sigma = AnnotationSigma([Grain(fact="balance", grain=GrainKind.PERIOD)])
+        offered = [
+            s.text
+            for s in DGMRecommender(sigma=sigma).run_annotation_rules()
+            if s.kind is SuggestionKind.AGG
+        ]
+        assert offered == [
+            "Use LAST instead of SUM on Grain(PERIOD) balance",
+            "Use AVG instead of SUM on Grain(PERIOD) balance",
+        ]
+
     def test_grain_period_adds_q_delta(self):
         sigma = AnnotationSigma([Grain(fact="balance", grain=GrainKind.PERIOD)])
         rec = DGMRecommender(sigma=sigma)
