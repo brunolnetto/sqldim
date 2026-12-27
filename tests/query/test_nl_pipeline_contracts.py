@@ -387,8 +387,16 @@ async def test_a_refused_value_keeps_its_comparison_or_is_given_up() -> None:
     wrong = {"values": [limit | {"words": "two"}]}
     _, (retry, _) = await _entity_turns("sales up to two", wrong, {})
     assert "'two' is not a number written in digits" in retry
-    assert "keep the comparison that they state, or list the words" in retry
+    assert "keep the comparison that they state. If that is not accepted" in retry
     assert not any(sign in retry for sign in "<>=")
+
+
+async def test_a_comparison_that_the_words_do_not_state_is_sent_back() -> None:
+    limit = {"ref": {"alias": "s", "prop": "revenue"}, "words": "2", "value": 2}
+    wrong, right = ({"values": [limit | {"op": op}]} for op in ("<", "<="))
+    _, (retry, _) = await _entity_turns("sales up to 2", wrong, right)
+    assert "s.revenue: the words beside '2' do not state <" in retry
+    assert "<=" not in retry
 
 
 async def test_a_term_given_up_without_a_lookup_goes_back_once() -> None:

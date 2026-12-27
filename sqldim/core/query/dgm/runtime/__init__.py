@@ -114,6 +114,9 @@ from sqldim.core.query.dgm.runtime._registry import (  # noqa: F401
     VerbLabels,
     GroundedEntityRegistry,
 )
+from sqldim.core.query.dgm.runtime._comparisons import (  # noqa: F401
+    comparison_problem,
+)
 from sqldim.core.query.dgm.runtime._functions import (  # noqa: F401
     AGG_TERMS,
     GroundedFunction,
@@ -127,6 +130,7 @@ from sqldim.core.query.dgm.runtime._relations import (  # noqa: F401
 )
 from sqldim.core.query.dgm.runtime._values import (  # noqa: F401
     GroundedValue,
+    InexactValue,
     InvalidValue,
     occurs,
     read_value,

@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.exceptions import ModelAPIError
@@ -32,9 +32,11 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
 from sqldim.core.query.dgm.runtime._periods import period_words
 from sqldim.core.query.dgm.runtime import (
     GroundedEntityRegistry,
+    InexactValue,
     InvalidValue,
     NotConfigured,
     UnknownIdentifier,
+    comparison_problem,
     function_problems,
     occurs,
     read_value,
@@ -95,22 +97,39 @@ def _declared_type(reg: GroundedEntityRegistry, ref: PropRefModel) -> PropType:
     return node.properties[ref.prop]
 
 
-def _read_values(
-    ctx: Ctx, mentions: list[ValueMention]
-) -> tuple[list[ValueMention], list[str]]:
-    """Each value as its words state it, and what is wrong with the others."""
-    read, problems = [], []
+class _Values(NamedTuple):
+    """The values of an output: read, wrong, and stated but not exact."""
+
+    read: list[ValueMention]
+    problems: list[str]
+    inexact: list[str]
+
+
+def _read_values(ctx: Ctx, mentions: list[ValueMention]) -> _Values:
+    """Each value as its words state it, and what is wrong with the others.
+
+    Words that are read rightly and are not exact, such as "to 2024-07-01" for an
+    instant, are the user's to make clear: the agent has nothing to correct.
+    """
+    found = _Values([], [], [])
+    said = str(ctx.prompt or "")
     for m in mentions:
         if _undeclared(ctx.deps.entity_registry, [m.ref]):
             continue  # reported with the other references
         declared = _declared_type(ctx.deps.entity_registry, m.ref)
+        wrong = comparison_problem(declared, m.op, m.words, m.comparison, said)
         try:
-            value = read_value(declared, m.op, m.words, m.value, str(ctx.prompt or ""))
+            value = read_value(declared, m.op, m.words, m.value, said)
         except InvalidValue as exc:
-            problems.append(f"{m.ref}: {exc}")
-        else:
-            read.append(m.model_copy(update={"value": value}))
-    return read, problems
+            if isinstance(exc, InexactValue) and not wrong:
+                found.inexact.append(m.words)
+            else:
+                found.problems.append(f"{m.ref}: {wrong or exc}")
+            continue
+        if wrong:
+            found.problems.append(f"{m.ref}: {wrong}")
+        found.read.append(m.model_copy(update={"value": value}))
+    return found
 
 
 def _function_problems(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
@@ -217,10 +236,11 @@ def _given_up(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
 
 def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutionResult:
     """Send back an output with every problem that it has, each with its remedy."""
-    read, invalid = _read_values(ctx, out.values)
+    values = _read_values(ctx, out.values)
     advice = {
         "Quote the user's exact words for a value and keep the comparison that they "
-        "state, or list the words as unresolved": invalid,
+        "state. If that is not accepted, leave the value out and list its words as "
+        "unresolved": values.problems,
         "State it in functions, or quote it in the term it belongs to, or list it as "
         "unresolved": _function_problems(ctx, out),
         "Quote the user's exact words for a relation and give the label alone, such as "
@@ -231,7 +251,8 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
     problems += [f"{'; '.join(p)}. {remedy}" for remedy, p in advice.items() if p]
     if problems:
         raise ModelRetry(". ".join(problems))
-    return out.model_copy(update={"values": read})
+    unresolved = list(dict.fromkeys([*out.unresolved, *values.inexact]))
+    return out.model_copy(update={"values": values.read, "unresolved": unresolved})
 
 
 def _declared_key(
@@ -359,8 +380,9 @@ _ENTITY = (
     "Use get_valid_prop_refs to check what exists. "
     "Only return PropRef values the tool confirms. "
     "Put a value the user states for a property (a filter) in values: the "
-    "property, the comparison, the user's exact words for the value alone, and "
-    "the value they mean; get_value_type says what the property takes. "
+    "property, the comparison, the user's exact words for the value alone and for "
+    "the comparison, and the value they mean; get_value_type says what the "
+    "property takes. "
     "Never supply a value the user did not state. "
     "List a property in resolved only if it is measured or grouped by, not "
     "because it is filtered. "

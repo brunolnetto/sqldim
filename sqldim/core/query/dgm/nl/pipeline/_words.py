@@ -20,6 +20,7 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     RelationMention,
     TemporalClassificationResult,
 )
+from sqldim.core.query.dgm.runtime._comparisons import stated_operators
 from sqldim.core.query.dgm.runtime._periods import (
     is_dated,
     period_words,
@@ -50,6 +51,7 @@ _WORD = re.compile(r"\w+(?:[.,:/-]\w+)*")
 
 def _quoted(e: EntityResolutionResult) -> Iterator[str]:
     yield from (v.words for v in e.values)
+    yield from (v.comparison for v in e.values if stated_operators(v.comparison))
     yield from (f.words for f in e.functions)
     yield from e.prop_terms
     yield from e.node_aliases
