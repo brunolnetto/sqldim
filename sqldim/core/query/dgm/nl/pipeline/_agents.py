@@ -219,7 +219,8 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
     """Send back an output with every problem that it has, each with its remedy."""
     read, invalid = _read_values(ctx, out.values)
     advice = {
-        "Quote the user's exact words for a value, or list them as unresolved": invalid,
+        "Quote the user's exact words for a value and keep the comparison that they "
+        "state, or list the words as unresolved": invalid,
         "State it in functions, or quote it in the term it belongs to, or list it as "
         "unresolved": _function_problems(ctx, out),
         "Quote the user's exact words for a relation and give the label alone, such as "

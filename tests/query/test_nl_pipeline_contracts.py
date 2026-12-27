@@ -382,6 +382,15 @@ async def test_every_problem_of_an_output_is_sent_back_at_once() -> None:
         assert part in retry, part
 
 
+async def test_a_refused_value_keeps_its_comparison_or_is_given_up() -> None:
+    limit = {"ref": {"alias": "s", "prop": "revenue"}, "op": "<=", "value": 2}
+    wrong = {"values": [limit | {"words": "two"}]}
+    _, (retry, _) = await _entity_turns("sales up to two", wrong, {})
+    assert "'two' is not a number written in digits" in retry
+    assert "keep the comparison that they state, or list the words" in retry
+    assert not any(sign in retry for sign in "<>=")
+
+
 async def test_a_term_given_up_without_a_lookup_goes_back_once() -> None:
     lost = {"unresolved": ["turnover"]}
     _, (retry, _) = await _entity_turns(SAID, lost, GOOD)

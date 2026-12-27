@@ -188,7 +188,7 @@ class TestUnusedWords:
         ("receita média", [("AVG", "média")], [], None),  # not in the list: trusted
         ("subtotal by region", [], [], None),  # inside a longer word
         ("revenue", [("SUM", "total")], [], "does not occur"),
-        ("mean revenue", [("SUM", "mean")], [], "states AVG, not SUM"),
+        ("mean revenue", [("SUM", "mean")], [], "'mean' alone states AVG, not SUM"),
         ("mean revenue", [], [], "was not used"),
     ],
 )
