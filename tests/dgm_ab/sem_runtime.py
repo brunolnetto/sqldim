@@ -96,6 +96,7 @@ RULE_OF: tuple[tuple[str, str], ...] = (
     (r"state node_resolution=", "a missing version needs a stated policy"),
     (r"C ∩ L ≠ ∅ is rejected", "a path alias is not an alias of the context"),
     (r"K_SHORTEST needs a whole k ≥ 1", "K_SHORTEST k ≥ 1"),
+    (r"^§5\.2\.3: .* needs an ORDER BY", "a rank function needs an order"),
     (r"NULL is not a literal", "NULL is not a literal"),
     (r"is not a time-ordered edge type", "a past mode needs a time-ordered path"),
     (
@@ -1160,6 +1161,12 @@ def _(f: Fixture, at: str) -> Any:
 def _(f: Fixture, at: str) -> Any:
     q = customer_of_line().group_by(REGION).agg(revenue="SUM(o.revenue)")
     return q.window(place="RANK() OVER ()")
+
+
+@asks("RANKING/no-groups")
+def _(f: Fixture, at: str) -> Any:
+    q = customer_of_line().group_by(REGION).agg(revenue="SUM(o.revenue)")
+    return q.window(part="NTILE(0) OVER (ORDER BY revenue DESC)")
 
 
 # --------------------------------------------------------------------------

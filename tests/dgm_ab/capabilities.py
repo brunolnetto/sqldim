@@ -848,10 +848,10 @@ SEMANTIC: tuple[Capability, ...] = (
             _IN + "rank_over_the_aggregated_rows",
             _IN + "lag_is_null_at_the_start_of_its_partition",
             _REJ + "a_consumed_alias_in_band_3",
+            _REJ + "a_rank_without_an_order",
         ),
-        (_OUT + "a_rank_without_an_order_is_answered",),
-        "a rank with no order is not rejected, and gives 1 to every row; an "
-        "`NTILE(0)` and a percentile outside [0, 1] are caught by DuckDB; the "
+        (_OUT + "no_groups_fail_in_the_backend",),
+        "an `NTILE(0)` and a percentile outside [0, 1] are caught by DuckDB; the "
         "statistical functions have no evidence",
         (
             _ok("top-per-group", "the largest order of each customer"),
@@ -868,8 +868,8 @@ SEMANTIC: tuple[Capability, ...] = (
                 "rank-without-order",
                 "a rank that states no order",
                 "order is non-empty; every order key has an ordered type",
-                Gap.SILENT,
             ),
+            _no("no-groups", "the rows cut into zero groups", "(n ≥ 1)", _FAILS),
         ),
     ),
     Capability(

@@ -9,6 +9,8 @@ values, without an error, when that column is a GroupBy key (#296).
 The name is therefore replaced by the expression it stands for, whatever the sources
 hold.  Where the names are comes from DuckDB's own parser, so a string, a qualified
 name, a function or a keyword is never taken for an output.
+
+A function that ranks its rows, or reads the one before, needs an order (§5.2.3).
 """
 
 from __future__ import annotations
@@ -19,6 +21,15 @@ from typing import Any
 __all__ = ["read_outputs", "window_band"]
 
 _SELECT = len("SELECT ")  # the parser reads ``SELECT <expression>``
+
+_RANKED = frozenset(
+    f"WINDOW_{fn}"
+    for fn in (
+        *("ROW_NUMBER", "RANK", "RANK_DENSE", "NTILE", "LEAD", "LAG"),
+        *("PERCENT_RANK", "CUME_DIST"),
+    )
+)
+"""RankFn of §5.2.3, and the two StatFn whose order is required."""
 
 
 def _names(node: dict[str, Any]) -> Iterator[tuple[int, str]]:
@@ -70,9 +81,36 @@ def read_outputs(sql: str, outputs: Mapping[str, str]) -> str:
     return text.decode()
 
 
+def _check_order(name: str, sql: str) -> None:
+    """Reject the output *name* of Window if it ranks rows without an order.
+
+    Text that is not one SQL expression is left to the engine, as in
+    :func:`read_outputs`.
+    """
+    from sqldim.core.query.dgm.planner._ir import InvalidQuery, UnsupportedConstruct
+    from sqldim.core.query.dgm.planner._sql_ast import parse, walk
+
+    try:
+        calls = [n for n in walk(parse(sql)) if n.get("type") in _RANKED]
+    except UnsupportedConstruct:
+        return
+    for call in calls:
+        if not (call.get("orders") or call.get("arg_orders")):
+            fn = str(call["function_name"]).upper()
+            raise InvalidQuery(
+                "§5.2.3",
+                f"{name}: {fn} needs an ORDER BY: nothing says which row comes first",
+            )
+
+
 def window_band(
     aggregates: Mapping[str, str], windows: Mapping[str, str]
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """The expressions of Window over those of Agg, and the names Qualify reads."""
+    """The expressions of Window over those of Agg, and the names Qualify reads.
+
+    Raises ``InvalidQuery`` for a rank function with no order.
+    """
+    for name, sql in windows.items():
+        _check_order(name, sql)
     read = {name: read_outputs(sql, aggregates) for name, sql in windows.items()}
     return read, {**aggregates, **read}

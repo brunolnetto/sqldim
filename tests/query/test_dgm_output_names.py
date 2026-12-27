@@ -185,3 +185,41 @@ def test_an_expression_that_is_a_key_is_not_consumed() -> None:
 def test_without_an_aggregation_nothing_is_consumed() -> None:
     q = DGMQuery().anchor("sale", "s").window(w="RANK() OVER (ORDER BY s.revenue)")
     assert planner(model=MODEL).plan_query(q)
+
+
+# --------------------------------------------------------------------------
+# A rank needs an order (#306)
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "ROW_NUMBER()",
+        "rank()",
+        "DENSE_RANK()",
+        "NTILE(2)",
+        "LEAD(revenue, 1)",
+        "LAG(revenue)",
+        "PERCENT_RANK()",
+        "CUME_DIST()",
+    ],
+)
+@pytest.mark.parametrize("over", ["()", "(PARTITION BY f.k)"])
+def test_a_rank_without_an_order_is_rejected(call: str, over: str) -> None:
+    q = by_k().window(place=f"1 + {call} OVER {over}")
+    for render in (q.to_sql, lambda: planner().plan_query(q)):
+        with pytest.raises(InvalidQuery, match=r"^§5\.2\.3: place: \w+ needs an ORDER"):
+            render()
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        "RANK() OVER (ORDER BY revenue)",
+        "SUM(SUM(f.revenue)) OVER ()",
+        "COUNT(*) OVER (PARTITION BY f.k)",
+    ],
+)
+def test_an_ordered_rank_and_an_aggregate_are_accepted(con: Any, window: str) -> None:
+    assert len(rows(con, by_k().window(w=window))) == 3
