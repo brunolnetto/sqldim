@@ -12,11 +12,12 @@ fewer.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 
 from sqldim.core.query.dgm.nl.pipeline._schemas import (
     EntityResolutionResult,
     QueryCandidate,
+    RelationMention,
     TemporalClassificationResult,
 )
 from sqldim.core.query.dgm.runtime._periods import (
@@ -24,6 +25,7 @@ from sqldim.core.query.dgm.runtime._periods import (
     period_words,
     stated_filters,
 )
+from sqldim.core.query.dgm.runtime._relations import declared_labels, roots
 
 __all__ = ["explained", "supported", "unused_words"]
 
@@ -42,6 +44,7 @@ _COMPARES = {
     "<": "less fewer under below before than",
     "<=": "at most up until or less fewer",
 }
+_GRAMMAR = roots(" ".join(PLAIN))
 _WORD = re.compile(r"\w+(?:[.,:/-]\w+)*")
 
 
@@ -57,10 +60,30 @@ def _route(description: str) -> str:
     return description.rpartition("; through ")[2]
 
 
-def _uses(e: EntityResolutionResult, reading: QueryCandidate) -> bool:
-    """Whether the route of *reading* uses every relation that the words state."""
+def _is_vague(relation: RelationMention, terms: Mapping[str, str]) -> bool:
+    """Whether only the language model says what the words of *relation* mean.
+
+    They are not the name of the relation ("carry" for ``carries``), and the
+    schema does not declare them for it.  Words of the grammar alone, such as
+    "of", state nothing that could be another relation.
+    """
+    said = roots(relation.words) - _GRAMMAR
+    named = set().union(*map(roots, relation.labels)) - _GRAMMAR
+    declared = declared_labels(relation.words, terms) & {*relation.labels}
+    return bool(said) and not said & named and not declared
+
+
+def _certain(
+    e: EntityResolutionResult, terms: Mapping[str, str]
+) -> list[RelationMention]:
+    """The relations whose meaning does not come from the language model alone."""
+    return [r for r in e.relations if not _is_vague(r, terms)]
+
+
+def _uses(relations: Iterable[RelationMention], reading: QueryCandidate) -> bool:
+    """Whether the route of *reading* uses every one of *relations*."""
     used = {*_route(reading.description).split()}
-    return all(used & {*r.labels} for r in e.relations)
+    return all(used & {*r.labels} for r in relations)
 
 
 def _stated_relations(
@@ -152,6 +175,7 @@ def supported(
     e: EntityResolutionResult,
     readings: Sequence[QueryCandidate],
     temporal: TemporalClassificationResult | None = None,
+    terms: Mapping[str, str] | None = None,
 ) -> tuple[list[QueryCandidate], list[QueryCandidate]]:
     """The *readings* that the words support, and those that they do not (D65).
 
@@ -159,8 +183,13 @@ def supported(
     and is set aside (D66).  A route through a type that no word names is set
     aside only if another reading accounts for every word: a word that is left
     over may be the one that names it.
+
+    *terms* are the declared words of the relations.  A word whose meaning only
+    the language model gives sets nothing aside: it may have others (D68).
     """
-    using = [r for r in readings if _uses(e, r)]
-    kept = _accounting(utterance, e, using, temporal)
-    kept = kept or list(readings)
+    certain = _certain(e, terms or {})
+    using = [r for r in readings if _uses(certain, r)]
+    if len(certain) == len(e.relations):
+        using = _accounting(utterance, e, using, temporal)
+    kept = using or list(readings)
     return kept, [r for r in readings if r not in kept]

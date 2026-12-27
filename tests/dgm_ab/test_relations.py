@@ -123,10 +123,16 @@ class TestTheWordsDecide:
             in (result.data["explanation"])
         )
 
-    @pytest.mark.parametrize("words", ["", "handle"])
-    def test_both_routes_are_compared_if_the_words_allow_both(self, words: str) -> None:
-        """AB-NL-010, also when the agent does not say what the verb means."""
-        stated = [(words, "carries reports")] if words else []
+    @pytest.mark.parametrize(
+        "stated",
+        [[], [("handle", "carries reports")], [("handle", "carries")]],
+        ids=["no meaning", "both", "one"],
+    )
+    def test_both_routes_are_compared_if_the_words_allow_both(
+        self, stated: list[tuple[str, str]]
+    ) -> None:
+        """AB-NL-010, also when the agent does not say what the verb means, or
+        gives only one of its two meanings (D68)."""
         result = ask(CASE["AB-NL-010"].input.utterance, handled(*stated))
         assert result.error is not None
         assert result.error.kind is ToolErrorKind.NEEDS_CLARIFICATION
@@ -204,13 +210,22 @@ class TestRefusal:
             (["carries"], "handled", None),
             (["carries", "paid"], "handled", "paid is not a declared relation"),
             (["carries"], "scanned", "'scanned' does not occur"),
+            (["carries"], "units", "'units' states ships and no other"),
         ],
     )
     def test_the_words_and_the_labels_are_checked(
         self, labels: list[str], words: str, problem: str | None
     ) -> None:
-        found = relation_problems("units handled", [(labels, words)], {"carries"})
+        known, terms = {"carries", "ships"}, {"unit": "ships"}
+        found = relation_problems("units handled", [(labels, words)], known, terms)
         assert not found if problem is None else problem in found[0]
+
+    def test_a_declared_word_has_the_meaning_that_was_declared(self) -> None:
+        result = ask(
+            "How many units did each carrier scan?", handled(("scan", "carries"))
+        )
+        assert result.error is not None and result.data is None
+        assert result.error.context["code"] == "AGENT_OUTPUT"
 
     @pytest.mark.parametrize("stated", [("handle", "paid"), ("moved", "carries")])
     def test_an_agent_that_invents_a_relation_fails(self, stated: Any) -> None:

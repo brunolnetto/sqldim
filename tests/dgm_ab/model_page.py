@@ -99,8 +99,9 @@ def edges() -> list[str]:
         if e.validity:
             kind += ", dated"
         ends = f"`{e.source}` → `{e.target}`"
-        rows.append((f"`{e.label}`", ends, kind, _cardinality(e), _stored(e),
-                     model.WHY[e.label]))  # fmt: skip
+        said = ", ".join(f"“{w}”" for w in e.words)
+        why = model.WHY[e.label] + (f" Also said {said}." if said else "")
+        rows.append((f"`{e.label}`", ends, kind, _cardinality(e), _stored(e), why))  # fmt: skip
     head = ("Label", "From → to", "Kind", "Cardinality", "Stored in", "Why it exists")
     return _table(head, rows)
 

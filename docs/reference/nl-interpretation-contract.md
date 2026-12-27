@@ -108,7 +108,7 @@ are readings (D65, [ADR 0029](../adr/0029-a-route-needs-words.md)):
 | a direct relation between two types that the question names | yes |
 | goes through a third type, and words of the question state that relation | yes |
 | goes through a third type that no word is about | no. It is not compared, and the answer names it |
-| does not use a relation that the words state | no. The same |
+| does not use a relation that the words state | no. The same, if the meaning of the words is known |
 
 If the readings do not account for every word, the word left over may name the third
 type. Then the routes of the third row are compared too, and so they are if no route
@@ -116,6 +116,12 @@ is supported. Those of the last row are not: a word that is left over does not t
 back a relation that the words state (D66,
 [ADR 0030](../adr/0030-a-stated-relation-holds.md)). The answer lists the word left
 over.
+
+The meaning of the words is known if they are the name of the relation (“carry”
+for `carries`) or if the schema declares them for it (“scan” for `reports`). The
+meaning of any other word comes from the language model alone, which may leave out a
+second one. Every route is then compared (D68,
+[ADR 0032](../adr/0032-the-meaning-of-a-verb-is-declared.md)).
 
 “Revenue of each brand” is therefore answered from the orders, although a brand
 also leads to an order through its returns. “Units that each carrier handled” is

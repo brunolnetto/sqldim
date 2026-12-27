@@ -11,13 +11,21 @@ A direct edge between two anchors needs no words: the question names both ends.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+import re
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sqldim.core.query.dgm.lattice._context import PathJoin
 from sqldim.core.query.dgm.runtime._values import occurs
 
-__all__ = ["GroundedRelation", "relation_problems", "states", "unsaid"]
+__all__ = [
+    "GroundedRelation",
+    "declared_labels",
+    "relation_problems",
+    "roots",
+    "states",
+    "unsaid",
+]
 
 
 @dataclass(frozen=True)
@@ -28,10 +36,29 @@ class GroundedRelation:
     words: str
 
 
+def _root(word: str) -> str:
+    """What the forms of an English verb share: "carried" and "carries"."""
+    word = re.sub(r"(ies|ied)$", "y", word)
+    word = re.sub(r"(ing|ed|es|s)$", "", word)
+    return re.sub(r"(.)\1$", r"\1", word).removesuffix("e")
+
+
+def roots(text: str) -> set[str]:
+    """The root of each word of *text*; a label such as ``ordered_on`` has two."""
+    return {_root(w) for w in re.findall(r"[^\W_]+", text.casefold())}
+
+
+def declared_labels(words: str, terms: Mapping[str, str]) -> set[str]:
+    """The relations that *words* state by a declared word of *terms*."""
+    said = roots(words)
+    return {label for term, label in terms.items() if roots(term) <= said}
+
+
 def relation_problems(
     utterance: str,
     relations: Iterable[tuple[Sequence[str], str]],  # (labels, words)
     declared: Collection[str],
+    terms: Mapping[str, str],  # declared word → label
 ) -> list[str]:
     """What is wrong with the stated *relations*."""
     problems = []
@@ -40,6 +67,11 @@ def relation_problems(
             problems.append(f"{', '.join(unknown)} is not a declared relation")
         if not occurs(words, utterance):
             problems.append(f"{words!r} does not occur in the utterance")
+        stated = declared_labels(words, terms)
+        if stated and stated != set(labels):
+            problems.append(
+                f"{words!r} states {', '.join(sorted(stated))} and no other"
+            )
     return problems
 
 
