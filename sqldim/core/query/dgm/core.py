@@ -19,7 +19,7 @@ from sqldim.core.query.dgm.preds import (
 from sqldim.core.query.dgm.temporal import TemporalContext
 from sqldim.core.query.dgm._dim_joins import AS_WAS, DimJoin
 from sqldim.core.query.dgm._entities import ENTITIES, check_over
-from sqldim.core.query.dgm._outputs import bands, read_outputs
+from sqldim.core.query.dgm._outputs import read_outputs, window_band
 from sqldim.core.query.dgm._where import typed_refusal, where_sql
 from sqldim.core.query.dgm._query_helpers import (
     _infer_on,
@@ -30,6 +30,7 @@ from sqldim.core.query.dgm._query_helpers import (
     _build_select_list,
     _build_from_joins,
     _semi_additive_expr,
+    rendered_aggregates,
 )
 
 
@@ -367,7 +368,8 @@ class DGMQuery:
             from sqldim.core.query.dgm._drill_across import drill_across_sql
 
             return drill_across_sql(self)
-        aggregates, windows, outputs = bands(self)
+        aggregates = rendered_aggregates(self)
+        windows, outputs = window_band(aggregates, self._window_exprs)
         select_parts = _build_select_list(self, aggregates, windows)
         lines = [
             "SELECT " + ", ".join(select_parts),

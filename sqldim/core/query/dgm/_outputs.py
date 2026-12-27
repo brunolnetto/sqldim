@@ -14,12 +14,9 @@ name, a function or a keyword is never taken for an output.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-if TYPE_CHECKING:
-    from sqldim.core.query.dgm.core import DGMQuery
-
-__all__ = ["bands", "read_outputs"]
+__all__ = ["read_outputs", "window_band"]
 
 _SELECT = len("SELECT ")  # the parser reads ``SELECT <expression>``
 
@@ -73,10 +70,9 @@ def read_outputs(sql: str, outputs: Mapping[str, str]) -> str:
     return text.decode()
 
 
-def bands(q: "DGMQuery") -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
-    """The expressions of Agg and of Window, and the names that Qualify reads."""
-    from sqldim.core.query.dgm._query_helpers import rendered_aggregates
-
-    aggregates = rendered_aggregates(q)
-    windows = {n: read_outputs(e, aggregates) for n, e in q._window_exprs.items()}
-    return aggregates, windows, aggregates | windows
+def window_band(
+    aggregates: Mapping[str, str], windows: Mapping[str, str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The expressions of Window over those of Agg, and the names Qualify reads."""
+    read = {name: read_outputs(sql, aggregates) for name, sql in windows.items()}
+    return read, {**aggregates, **read}
