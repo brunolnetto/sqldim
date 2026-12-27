@@ -990,11 +990,16 @@ DISCOVERY: tuple[Capability, ...] = (
             "test_every_emitted_skeleton_is_a_member",
         ),
         ("cases:ADD-07,ADD-10@dgm-annotations",),
-        "bounded by hops, anchors and expression depth. The valid SUM of a "
+        "bounded by hops, anchors and expression depth. The list is a prefix: no "
+        "domain is small enough to be listed whole (D64). The valid SUM of a "
         "semi-additive measure and the AVG of a non-additive one are not listed",
         (
             _ok("prefix", "the first questions, with `complete = false`"),
-            _ok("exhausted", "a bounded domain listed whole, with `complete = true`"),
+            _gap(
+                "exhausted",
+                "a bounded domain listed whole, with `complete = true`",
+                _ABSENT,
+            ),
             _no(
                 "one-anchor", "a request with one anchor", "not an anchor set (AS1–AS3)"
             ),

@@ -507,14 +507,14 @@ Cases by family:
 | SEM · paths | 32 | 8 | 12 | 0 | 52 |
 | SEM · query structure | 10 | 9 | 0 | 1 | 20 |
 | **SEM** | 80 | 30 | 24 | 3 | 137 |
-| DIS · question space | 14 | 5 | 6 | 0 | 25 |
+| DIS · question space | 13 | 5 | 7 | 0 | 25 |
 | DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
-| **DIS** | 21 | 6 | 10 | 0 | 37 |
+| **DIS** | 20 | 6 | 11 | 0 | 37 |
 | NL · reading | 5 | 1 | 5 | 0 | 11 |
 | NL · dialogue | 4 | 0 | 5 | 0 | 9 |
 | NL · agentic | 5 | 1 | 3 | 0 | 9 |
 | **NL** | 14 | 2 | 13 | 0 | 29 |
-| **All** | 115 | 38 | 47 | 3 | 203 |
+| **All** | 114 | 38 | 48 | 3 | 203 |
 
 Cases by difficulty: 179 of level 1, 21 of level 2, 3 of level 3.
 
@@ -573,7 +573,7 @@ expect a question back.
 |---|---|---|---|---|---|---|---|
 | `DIS-ANCHORS` | question space | Which sets of node types can be asked about together | §3.4.6 | **supported** | yes | — | cases `AS-*` on `dgm-model`: 51 pass |
 | `DIS-VOCABULARY` | question space | The vocabulary and size of the analytical space | §8.16, §12.3 | **partial** | within its limit | with an utterance the tool answers `NOT_IMPLEMENTED` | tool `dgm_map_analytical_space`<br>`test_analytical_space.py::TestKnownSchema::test_vocabularies_members_and_sizes`<br>outside: `test_analytical_space.py::TestFailClosed::test_utterance_is_not_implemented_and_opens_nothing` |
-| `DIS-ENUMERATION` | question space | The questions a model can answer, each once | §8.11, §12.3, §2.4 | **partial** | within its limit | bounded by hops, anchors and expression depth. The valid SUM of a semi-additive measure and the AVG of a non-additive one are not listed | tool `dgm_what_can_i_answer`<br>`test_question_lattice.py::TestWhatCanIAnswer::test_succeeds_with_a_true_prefix_and_honest_complete`<br>`test_question_lattice.py::TestEnumeration::test_every_emitted_skeleton_is_a_member`<br>outside: cases `ADD-07,ADD-10` on `dgm-annotations`: 2 refused |
+| `DIS-ENUMERATION` | question space | The questions a model can answer, each once | §8.11, §12.3, §2.4 | **partial** | within its limit | bounded by hops, anchors and expression depth. The list is a prefix: no domain is small enough to be listed whole (D64). The valid SUM of a semi-additive measure and the AVG of a non-additive one are not listed | tool `dgm_what_can_i_answer`<br>`test_question_lattice.py::TestWhatCanIAnswer::test_succeeds_with_a_true_prefix_and_honest_complete`<br>`test_question_lattice.py::TestEnumeration::test_every_emitted_skeleton_is_a_member`<br>outside: cases `ADD-07,ADD-10` on `dgm-annotations`: 2 refused |
 | `DIS-ADDITIVITY` | question space | Questions that Σ makes meaningless are not offered | §2.4, §8.11 | **supported** | yes | — | cases `ADD-01,ADD-02,ADD-05,ADD-06,ADD-08,ADD-13,ADD-14,ADD-15` on `dgm-annotations`: 8 pass<br>`test_question_lattice.py::TestTyping::test_aggregates_respect_section_4_2_and_factless`<br>`test_question_lattice.py::TestTyping::test_bronze_types_are_not_group_keys`<br>`test_question_lattice.py::TestDrillAcross::test_conformed_dimension_splits_branches` |
 | `DIS-RUN-QUESTION` | question space | An offered question runs and answers what it says | §8.11, §2.6 | **partial** | within its limit | one fact and unversioned dimensions; a versioned dimension, two facts, a path condition or Band 3 is refused | `test_lattice_space.py::TestAnswers::test_measure_by_key_under_the_users_values`<br>`test_lattice_space.py::TestAnswers::test_an_instance_reached_twice_counts_once`<br>`test_lattice_space.py::TestAnswers::test_composite_key_identifies_the_instance`<br>outside: `test_lattice_space.py::TestLoweringRefusals::test_mapping`; `test_lattice_space.py::TestLoweringRefusals::test_points_without_a_lowering`; `test_lattice_space.py::TestLoweringRefusals::test_constellation_needs_drill_across` |
 | `DIS-RULES` | recommendation | Suggestions that the annotations call for | §7.4 | **partial** | within its limit | suggestions are lines of text with a kind, not questions that can be run; the contract tool suggests moves (`DIS-EXPLORE`), not what an annotation calls for | `test_dgm_recommender.py::TestAnnotationDrivenRules::test_grain_period_suppresses_sum`<br>`test_dgm_recommender.py::TestAnnotationDrivenRules::test_degenerate_suppresses_nothing_and_suggests_group_by`<br>`test_dgm_recommender.py::TestAnnotationDrivenRules::test_hierarchy_adds_drill_down`<br>outside: `test_explore_tool.py::TestSuggestions::test_they_are_the_neighbours_of_the_question_in_the_lattice` |
@@ -762,7 +762,7 @@ the runtime does today with a declared gap.
 | `DIS-VOCABULARY` | `no-edges` | a model without edges: vocabularies, and no anchor set | `successful` | — | — |
 | `DIS-VOCABULARY` | `grounded-utterance` | the vocabulary a question touches | `successful` | refused with a typed error | — |
 | `DIS-ENUMERATION` | `prefix` | the first questions, with `complete = false` | `successful` | — | — |
-| `DIS-ENUMERATION` | `exhausted` | a bounded domain listed whole, with `complete = true` | `successful` | — | — |
+| `DIS-ENUMERATION` | `exhausted` | a bounded domain listed whole, with `complete = true` | `successful` | no construct | — |
 | `DIS-ENUMERATION` | `one-anchor` | a request with one anchor | `rejected` | — | — |
 | `DIS-ENUMERATION` | `semi-additive-sum` | the SUM of a level with one period pinned is listed | `successful` | no construct | `DIS-ADDITIVITY` |
 | `DIS-ENUMERATION` | `non-additive-average` | the AVG of a price is listed with its warning | `successful` | no construct | `DIS-ADDITIVITY` |

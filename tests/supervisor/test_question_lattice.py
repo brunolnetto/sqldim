@@ -54,6 +54,7 @@ from sqldim.core.query.dgm.nl.supervisor._dispatch import execute_tool
 from sqldim.core.query.dgm.nl.supervisor._graph import make_runtime, run_supervisor
 from sqldim.core.query.dgm.nl.supervisor._kb import SQLiteKnowledgeBase, tenant_handle
 from sqldim.core.query.dgm.nl.supervisor._schemas import (
+    DEFAULT_POLICY,
     SupervisorPolicy,
     WhatCanIAnswerOutput,
 )
@@ -204,6 +205,20 @@ class TestEnumeration:
         b, _ = first(lattice().enumerate(["Sale", "Customer"], max_hops=2), 40)
         assert [q.question_key for q in b] == [q.question_key for q in a[:40]]
         assert len({q.question_key for q in a}) == len(a)
+
+    @pytest.mark.parametrize("kind", [DIM, FACT])
+    def test_the_smallest_domain_is_larger_than_the_list(self, kind: Any) -> None:
+        """D64: two types without a property have 2^(2^4) conditions."""
+        bare = model(
+            (NodeType("A", DIM, {}), NodeType("B", kind, {})),
+            (EdgeType("A", "B", "in", VERB),),
+            (Grain("B", GrainKind.EVENT),) if kind is FACT else (),
+        )
+        lat, limit = lattice(bare, h=1), DEFAULT_POLICY.max_enum_questions
+        questions, complete = first(lat.enumerate(["A", "B"], max_hops=1), limit)
+        assert (len(questions), complete) == (limit, False)
+        ctx = JoinCtx(lat.space(["A", "B"], max_hops=1), questions[0].skeleton.join)
+        assert len(ctx.where_universe) == 4 and limit < 2 ** (2**4)
 
     def test_order_starts_with_top_then_bottom(self) -> None:
         qs, complete = first(lattice().enumerate(["Customer", "Sale"], max_hops=1), 3)

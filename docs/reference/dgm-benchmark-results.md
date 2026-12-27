@@ -98,8 +98,10 @@ as a silent gap. This list says what was fixed since.
   SUM and offers LATEST, AVG and Q_delta. The recommender left AVG out (AB-DIS-025).
 - **A list that never ends.** `dgm_what_can_i_answer` reports `complete = true` when the
   domain is exhausted. Two types without a property already have 2^16 conditions, and
-  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011). What the tool
-  should promise is open (#308).
+  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011). **Decided
+  (#308):** the specification now promises a prefix (D64), and the matrix declares the
+  whole list as a gap. The case did not change and the need is not met. It left
+  `valid_recall` because the promise changed, not because the tool did.
 
 One more, outside the corpus: a sweep over `as_of` on a question that the runtime can
 run was answered `INVALID_ARGUMENTS`, as if the request were wrong. §8.15 has `as_of`
