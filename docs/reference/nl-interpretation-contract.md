@@ -212,7 +212,8 @@ uses it. The gaps G1 to G8 are those of the audit.
 | `words` for a type or property | `EntityResolutionResult.node_aliases`, `EntityResolutionResult.prop_terms` | partial | the words are not checked: one that is not in the question is accepted |
 | `unused` | `NLTurnResult.unused_words` | reuse |  |
 | `parameters` | `QueryCandidate.point` | reuse |  |
-| `missing` | `EntityResolutionResult.unresolved`, `Neighbour.needs` | partial | only a part that the question has words for, such as “the period” |
+| `missing` | `TurnError.missing`, `EntityResolutionResult.unresolved`, `Neighbour.needs` | partial | a period without dates; any other part only if the question has words for it |
+| `words` for a time | `TemporalClassificationResult.words` | reuse |  |
 | `assumed` | `QueryCandidate.assumed`, `NLTurnResult.unstated_values` | reuse |  |
 | `violates` | `TurnError.cause`, `TurnError.rule` | reuse |  |
 | the other readings | `OtherReadings.descriptions`, `OtherReadings.total`, `OtherReadings.complete` | reuse |  |
@@ -231,7 +232,7 @@ uses it. The gaps G1 to G8 are those of the audit.
 | `uninterpretable` | with a user, the turn asks what the word means and goes on. Without one, cause `UNINTERPRETABLE`, with the words that the language model listed |
 | `rejected` | cause `REJECTED`, with the rule when the code can name it |
 | `unsupported` | cause `UNSUPPORTED` |
-| `underspecified` | cause `UNDERSPECIFIED`, when two roles of one type are not told apart. A part that the question has words for, such as “the period”, is asked as a word |
+| `underspecified` | a period without dates (D67, [ADR 0031](../adr/0031-a-period-without-dates-is-asked.md)): with a user, the turn asks for the dates and goes on. Without one, cause `UNDERSPECIFIED` and `missing`. The same cause when two roles of one type are not told apart. Any other part that the question has words for is asked as a word |
 | `ambiguous` | with a user, the options. Without one, `NEEDS_CLARIFICATION` with `reason`, `about` and `options` |
 | `inconclusive` | a typed error, `TIMEOUT` or `TOOL_FAILURE`, and `INCONCLUSIVE` in the [trace](nl-pipeline.md#trace) |
 

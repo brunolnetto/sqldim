@@ -63,8 +63,13 @@ def read(
 
 
 def ask(utterance: str, reading: dict[str, Any]) -> ToolCallResult:
+    return request_of(utterance, script(entity=reading))
+
+
+def request_of(utterance: str, agents: Script) -> ToolCallResult:
+    """``dgm_query`` over the shop, with *agents* for its language model."""
     source = sem_runtime._Source(fixtures.build("base"))
-    tool = ContractQueryTool(script(entity=reading).model)
+    tool = ContractQueryTool(agents.model)
     request = ToolCallRequest(
         call_id="q",
         tool_name="dgm_query",

@@ -125,7 +125,8 @@ reads("What was the total revenue by month, going by the date on the order?",
 reads("What was the total quantity by product?",
       read(PRODUCT, unresolved=("quantity",)))  # fmt: skip
 reads("What was the freight cost of each warehouse?", read(f"{W} {FREIGHT}", terms=_WH))
-reads("What was the total revenue in the period?", read(unresolved=("the period",)))
+reads("What was the total revenue in the period?", read("", ("SUM", "total", REVENUE)),
+      {"window_type": "PERIOD", "words": "in the period", "confidence": 1.0})  # fmt: skip
 reads("And in the South?",
       read(values=(("Customer.region", "=", "South", "South"),)))  # fmt: skip
 reads("What was the total revenue so far this year?",
@@ -183,6 +184,18 @@ reads("What was the total revenue by the month in which it was ordered?",
            relations=(("ordered", "ordered_on"),)))  # fmt: skip
 
 
+_DATED = "What was the total revenue from 2024-04-01 and before 2024-07-01?"
+_AT = "OrderLine.ordered_at"
+reads(
+    _DATED,
+    read("", ("SUM", "total", REVENUE),
+         values=((_AT, ">=", "2024-04-01", "2024-04-01"),
+                 (_AT, "<", "2024-07-01", "2024-07-01"))),
+    {"window_type": "PERIOD", "words": "from 2024-04-01 and before 2024-07-01",
+     "confidence": 1.0},
+)  # fmt: skip
+
+
 def query(call: str, utterance: str) -> dict[str, Any]:
     return {
         "call_id": call,
@@ -238,6 +251,7 @@ PLANS: dict[str, list[dict[str, Any]]] = {
     "The day it was ordered.": [
         query("q", "What was the total revenue by the month in which it was ordered?")
     ],
+    "From April to June 2024.": [query("q", _DATED)],
     "The carriers that scanned the parcels.":
         [query("q", "How many units did each carrier scan?")],
 }  # fmt: skip

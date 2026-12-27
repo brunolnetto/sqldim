@@ -309,7 +309,8 @@ class NLSession:
         (D65).  The first of them is among the options shown."""
         s = await self._state()
         assert s.entity_result is not None
-        return supported(s.utterance, s.entity_result, await self.readings())
+        readings = await self.readings()
+        return supported(s.utterance, s.entity_result, readings, s.temporal_result)
 
     async def readings(self) -> list[QueryCandidate]:
         """Every reading of the question whose options are shown, those first.

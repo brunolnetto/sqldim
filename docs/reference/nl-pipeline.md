@@ -38,7 +38,7 @@ graph that the code blocks of §11.10 build when executed.
 | Component | Stage | Kind | Callable | Schema | Needs | Writes | Next | Test |
 |---|---|---|---|---|---|---|---|---|
 | `entity_resolution` | grounding | agent (`NLAgents.entity`) | `pipeline._nodes.entity_resolution` | `EntityResolutionResult` | `utterance` | `utterance_version`, `entity_result`, `temporal_result`, `compositional`, `options`, `option_page`, `selection_error`, `selected`, `plan`, `budget_decision`, `selection`, `invalid_picks`, `gate_rounds`, `job`, `submission_error`, `final_result`, `explanation`, `follow_up_suggestions`, `error` | `route_after_entities`: resolved → `temporal_classification`; ask → `term_clarification` | `TestRefinement::test_new_text_restarts_at_entity_resolution` |
-| `temporal_classification` | interpretation | agent (`NLAgents.temporal`) | `pipeline._nodes.temporal_classification` | `TemporalClassificationResult` | `entity_result` | `temporal_result` | `compositional_detection` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
+| `temporal_classification` | interpretation | agent (`NLAgents.temporal`) | `pipeline._nodes.temporal_classification` | `TemporalClassificationResult` | `entity_result` | `temporal_result` | `route_after_time`: stated → `compositional_detection`; ask → `term_clarification` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
 | `compositional_detection` | interpretation | agent (`NLAgents.compositional`) | `pipeline._nodes.compositional_detection` | `CompositionalDetectionResult` | `temporal_result` | `compositional` | `candidate_generation` | `TestFailures::test_invalid_agent_output_ends_the_turn` |
 | `candidate_ranking` | interpretation | agent (`NLAgents.ranking`) | `pipeline._nodes.candidate_ranking` | `CandidateRankingResult` | `options` | `options` | `confirmation_loop` | `TestConfirmation::test_ranking_reorders_and_versions_the_list` |
 | `explanation_rendering` | answer | agent (`NLAgents.explanation`) | `pipeline._nodes.explanation_rendering` | `ExplanationRenderResult` | `utterance` | `explanation`, `follow_up_suggestions` | end of the turn | `TestFailures::test_failed_explanation_keeps_the_result` |
@@ -92,6 +92,19 @@ The meaning takes the place of the term, so “churn by region” goes on as “
 revenue by region”, and the words of the user are checked as always. To ask
 something else, send `{"action": "refine", "text": ...}`. With `use_defaults`
 nobody is there to answer, and the turn ends with `NO_CANDIDATES`.
+
+A period without dates is asked in the same way (D67). The type is `missing`, and
+`missing` is `["period"]`:
+
+```python
+await app.ainvoke(
+    Command(resume={"action": "explain",
+                    "text": "from 2024-04-01 and before 2024-07-01"}), ...)
+```
+
+A period has its dates when its words hold one property between two dates, or at
+one. “To 2024-06-30” is not exact for a property that holds an instant, so it is not
+accepted there. Neither is “April to June 2024”: a date is written in full.
 
 ## Failures
 

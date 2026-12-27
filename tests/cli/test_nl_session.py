@@ -144,6 +144,22 @@ class TestConversation:
         assert f"Question: {QUESTION}" in out
         assert f"  {_quantity(commerce.get_connection(), 'US')}\n" in out
 
+    def test_the_dates_of_a_period_are_asked(
+        self, monkeypatch: Any, capsys: Any
+    ) -> None:
+        def temporal(prompt: str) -> dict[str, Any]:
+            if "in the period" not in prompt:
+                return {"confidence": 0.0}
+            words = {"window_type": "PERIOD", "words": "in the period"}
+            return words | {"confidence": 1.0}
+
+        script = Script(entity=_entity, temporal=temporal)
+        asked = f"{QUESTION} in the period"
+        rc, _ = ask(monkeypatch, "new", QUESTION, "1", script=script, question=asked)
+        out = capsys.readouterr().out
+        assert rc == 0 and "Which dates are 'in the period'?" in out
+        assert "from 2024-04-01 and before 2024-07-01" in out
+
     @pytest.mark.parametrize("answers", [(), ("quit",), ("new",), ("new", "q")])
     def test_leaving_an_unknown_term_runs_nothing(
         self, monkeypatch: Any, capsys: Any, answers: tuple[str, ...]

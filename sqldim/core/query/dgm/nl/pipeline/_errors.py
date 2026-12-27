@@ -53,7 +53,7 @@ class TurnError(BaseModel):
     """The typed failure that ended a turn, as held in the state.
 
     ``cause`` and ``rule`` say why a question was refused; both are ``None``
-    for a failure of another kind.
+    for a failure of another kind.  ``missing`` are the parts it has to state.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -63,6 +63,7 @@ class TurnError(BaseModel):
     message: str
     cause: Refusal | None = None
     rule: str | None = None
+    missing: list[str] = []
 
 
 #: Exceptions a node records in the state instead of raising.
@@ -92,4 +93,11 @@ def turn_error(exc: Exception, node: str) -> TurnError:
     if code == "UNSUPPORTED":
         cause = Refusal.UNSUPPORTED
     rule = getattr(exc, "rule", None)
-    return TurnError(code=code, node=node, message=str(exc), cause=cause, rule=rule)
+    return TurnError(
+        code=code,
+        node=node,
+        message=str(exc),
+        cause=cause,
+        rule=rule,
+        missing=list(getattr(exc, "missing", ())),
+    )

@@ -101,13 +101,19 @@ class Refusal(str, Enum):
 
 class NoCandidates(RuntimeAPIError):
     """Nothing to offer.  ``cause`` is ``None`` when it is none of
-    :class:`Refusal`, and ``rule`` names the broken rule when it is known."""
+    :class:`Refusal`, and ``rule`` names the broken rule when it is known.
+    ``missing`` are the parts that the question has to state."""
 
     code = "NO_CANDIDATES"
 
     def __init__(
-        self, message: str, cause: Refusal | None = None, rule: str | None = None
+        self,
+        message: str,
+        cause: Refusal | None = None,
+        rule: str | None = None,
+        missing: tuple[str, ...] = (),
     ) -> None:
         super().__init__(message)
         self.cause = cause
         self.rule = rule
+        self.missing = missing

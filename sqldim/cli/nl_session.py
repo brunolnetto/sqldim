@@ -78,10 +78,14 @@ def _line(read: Read, prompt: str) -> str | None:
 
 
 def _meaning(shown: dict[str, Any], read: Read) -> dict[str, Any] | None:
-    """What the unknown term means, or another question; ``None`` to leave."""
+    """What the unknown term means or which dates the period has, or another
+    question; ``None`` to leave."""
     if shown["error"]:
         print(f"{PREFIX} {shown['error']}")
-    print(f"{PREFIX} {shown['term']!r} is not in the data. What does it mean here?")
+    if shown["type"] == "missing":
+        print(f"{PREFIX} {shown['prompt']}")
+    else:
+        print(f"{PREFIX} {shown['term']!r} is not in the data. What does it mean here?")
     text = _line(read, "Explain it, or type 'new' for another question or 'quit': ")
     action = "explain"
     if text is not None and text.lower() == "new":
@@ -127,7 +131,7 @@ async def converse(session: NLSession, question: str, read: Read) -> int:
             question = shown["question"]
             print(f"{PREFIX} Question: {question}")
         # Blocking is fine here: the conversation waits for this answer only.
-        if shown["type"] == "term":
+        if shown["type"] in ("term", "missing"):
             answer = _meaning(shown, read)
         else:
             _show_options(shown)

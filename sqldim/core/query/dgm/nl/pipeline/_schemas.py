@@ -164,12 +164,16 @@ class EntityResolutionResult(_Contract):
 
 
 class TemporalClassificationResult(_Contract):
-    """Agent 2.  At most one of mode, property and window is set."""
+    """Agent 2.  At most one of mode, property and window is set.
+
+    ``words`` are the user's own words for it.
+    """
 
     utterance_version: Stamp = UNSTAMPED
     mode: TemporalModeEnum | None = None
     property_: TemporalPropertyEnum | None = None
     window_type: WindowType | None = None
+    words: str = ""
     confidence: Confidence
 
     @model_validator(mode="after")
