@@ -1,14 +1,14 @@
 {
  "schema_version": "1",
- "run_id": "dis-0c7013cca0d6",
- "created_at": "2026-12-27T11:11:39Z",
+ "run_id": "dis-389a80fbefeb",
+ "created_at": "2026-12-27T11:15:29Z",
  "track": "DIS",
  "system": "sqldim",
  "manifest": {
   "spec_version": "0.26",
   "spec_sha256": "04b6f387d47d13cb341c366995fa618d95b7069e95b8cd52ee848a4dded2ff29",
   "runtime_version": "2.0.1",
-  "runtime_commit": "0c7013cca0d6f36e53ebe87b5cfc82d70b506568",
+  "runtime_commit": "389a80fbefeb4424d60cd1531346f574ba961be5",
   "runtime_dirty": false,
   "entry_point": "the contract tools of §12.3 through execute_tool; QuestionLattice; LatticeQuestionSpace on DuckDB; DGMRecommender.run_annotation_rules. The language model of dgm_query is scripted",
   "corpus_version": "1",
@@ -41,13 +41,7 @@
     ],
     "rows": [
      [
-      "ReturnLine"
-     ],
-     [
-      "InventorySnapshot"
-     ],
-     [
-      "Customer"
+      "Date"
      ],
      [
       "OrderLine"
@@ -56,7 +50,13 @@
       "Product"
      ],
      [
-      "Date"
+      "InventorySnapshot"
+     ],
+     [
+      "Customer"
+     ],
+     [
+      "ReturnLine"
      ]
     ],
     "ordered": false,
@@ -84,19 +84,19 @@
     ],
     "rows": [
      [
-      "ShipmentLine"
+      "Date"
      ],
      [
       "OrderLine"
      ],
      [
-      "ReturnLine"
-     ],
-     [
       "InventorySnapshot"
      ],
      [
-      "Date"
+      "ShipmentLine"
+     ],
+     [
+      "ReturnLine"
      ]
     ],
     "ordered": false,
@@ -711,12 +711,12 @@
     ],
     "rows": [
      [
-      "Fast",
-      8
-     ],
-     [
       "Far",
       6
+     ],
+     [
+      "Fast",
+      8
      ]
     ],
     "ordered": false,
@@ -790,14 +790,18 @@
      ],
      [
       "offered",
+      "AVG"
+     ],
+     [
+      "offered",
       "Q_delta"
      ]
     ],
     "ordered": false,
     "keys": []
    },
-   "matched": false,
-   "verdict": "wrong_answer",
+   "matched": true,
+   "verdict": "correct",
    "heard": null
   },
   {
@@ -1147,23 +1151,23 @@
     "rows": [
      [
       0,
-      "Fast",
-      "24.70"
-     ],
-     [
-      0,
       "Far",
       "24.80"
      ],
      [
-      1,
+      0,
       "Fast",
-      "12.70"
+      "24.70"
      ],
      [
       1,
       "Far",
       "19.80"
+     ],
+     [
+      1,
+      "Fast",
+      "12.70"
      ],
      [
       2,
@@ -1345,7 +1349,7 @@
    "of": 9
   },
   "valid_recall": {
-   "count": 19,
+   "count": 20,
    "of": 21
   },
   "false_refusal": {
