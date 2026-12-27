@@ -197,6 +197,22 @@ class TestAWordLeftOver:
 
 
 class TestRefusal:
+    def test_one_question_does_not_relate_facts_that_nothing_relates(self) -> None:
+        """AB-NL-024 (#337): a real model asks it as one question, not as two."""
+        carries = read(
+            "Carrier.name", "ShipmentLine.quantity", {}, ("carry", "carries"),
+            ("report", "reports"), fn=("SUM", "how many units"),
+        )  # fmt: skip
+        scans = {"fn": "COUNT", "words": "how many scans", "alias": "t_delivery_event"}
+        carries["functions"].append(scans)
+        result = ask(CASE["AB-NL-024"].input.utterance, carries)
+        assert result.data is None and result.error is not None
+        assert (
+            "DeliveryEvent and ShipmentLine are joined through Carrier, which is not "
+            "declared Conformed for them" in result.error.message
+        )
+        assert result.error.context["cause"] == "REJECTED"
+
     def test_a_relation_between_other_records_is_not_replaced(self) -> None:
         reading = read("Product.brand", "OrderLine.revenue", {}, ("scanned", "reports"))
         result = ask("total revenue of each scanned brand", reading)

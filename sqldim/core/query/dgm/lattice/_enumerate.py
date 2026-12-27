@@ -112,7 +112,7 @@ def _extend(
 
 
 def joins(space: Space) -> Iterator[tuple[PathJoin, ...]]:
-    """Every Join of the space, once, in Join order."""
+    """Every Join of the space, once, in Join order, also those that Σ rejects."""
     k = len(space.anchors)
     root = [(anchor_alias(0), space.anchors[0].type)]
     for total in range(k - 1, (k - 1) * space.h + 1):
@@ -226,4 +226,6 @@ def _splits(s: int) -> Iterator[tuple[int, int]]:
 def skeletons(space: Space) -> Iterator[Skeleton]:
     """``Q_valid(𝒜)`` within the space's hop bound, in enumeration order."""
     for join in joins(space):
-        yield from _graded(JoinCtx(space, join))
+        ctx = JoinCtx(space, join)
+        if ctx.unconformed is None:
+            yield from _graded(ctx)

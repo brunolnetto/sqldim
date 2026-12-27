@@ -269,11 +269,14 @@ class Space:
             for a in self.sigma
         )
 
+    def edge(self, hop: Hop) -> EdgeType:
+        """The declared edge that *hop* goes along, in either direction."""
+        return next(e for e in self.edges if (e.source, e.label, e.target) == hop[:3])
+
     def time_ordered(self, hop: Hop) -> bool:
         """A hop along a CAUSAL, TEMPORAL or SUPERSESSION bridge, forwards (§2.3)."""
-        source, label, target, direction = hop
-        edge = next(e for e in self.edges if (e.source, e.label, e.target) == hop[:3])
-        if direction != "+" or edge.kind is not EdgeKind.BRIDGE:
+        label, direction = hop[1], hop[3]
+        if direction != "+" or self.edge(hop).kind is not EdgeKind.BRIDGE:
             return False
         self.schema.annotations(BridgeSemantics)  # AnnotationNotDeclared if unstated
         return any(

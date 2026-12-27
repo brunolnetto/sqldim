@@ -35,6 +35,7 @@ from sqldim.core.query.dgm.lattice._space import (
     compatible,
     ops_for,
 )
+from sqldim.core.query.dgm.model import EdgeKind
 from sqldim.core.query.dgm.planner._canon import canonical_encode
 
 __all__ = [
@@ -162,6 +163,27 @@ class JoinCtx:
     def constellation(self) -> bool:
         """Two or more fact branches: DA1–DA3 apply (§5.2.2)."""
         return self._branches.constellation
+
+    @cached_property
+    def unconformed(self) -> str | None:
+        """Why §3.2 rejects this Join: two fact types meet at a dimension that is not
+        declared ``Conformed`` for them, so nothing says that its members are the
+        same for both.  ``None`` if there is no such pass."""
+        hops = [hop for _, hops in self.join for hop in hops]
+        ends = [
+            end
+            for pair, hop in zip(_edges(self.join), hops, strict=True)
+            if self.space.edge(hop).kind is EdgeKind.VERB
+            for end in permutations(pair)
+        ]
+        for (a, at), (b, end) in combinations(ends, 2):
+            if at == end and self._branches.unrelated(a, at, b):
+                facts = sorted((self.alias_type[a], self.alias_type[b]))
+                return (
+                    f"{' and '.join(facts)} are joined through "
+                    f"{self.alias_type[at]}, which is not declared Conformed for them"
+                )
+        return None
 
     # -- Refs and types -------------------------------------------------------
 
@@ -411,15 +433,31 @@ class _Branches:
         self.constellation = len(set(self._id.values())) >= 2
         self._fact_types = {ctx.alias_type[f] for f in facts}
 
-    def _splits(self, prev: str, cur: str, nxt: str) -> bool:
-        t = self._ctx.alias_type
-        space = self._ctx.space
+    def _passes(self, prev: str, cur: str, nxt: str) -> bool:
+        """Whether *cur* is a dimension at which two fact aliases meet."""
+        t, kind = self._ctx.alias_type, self._ctx.space.kind
         return (
             prev != nxt  # a pass relates two fact aliases, not one and itself
-            and space.kind(t[cur]) == "dim"
-            and space.kind(t[prev]) == "fact"
-            and space.kind(t[nxt]) == "fact"
-            and space.conformed_for(t[cur], {t[prev], t[nxt]})
+            and kind(t[cur]) == "dim"
+            and kind(t[prev]) == "fact"
+            and kind(t[nxt]) == "fact"
+        )
+
+    def _conformed(self, prev: str, cur: str, nxt: str) -> bool:
+        t = self._ctx.alias_type
+        return self._ctx.space.conformed_for(t[cur], {t[prev], t[nxt]})
+
+    def _splits(self, prev: str, cur: str, nxt: str) -> bool:
+        return self._passes(prev, cur, nxt) and self._conformed(prev, cur, nxt)
+
+    def unrelated(self, prev: str, cur: str, nxt: str) -> bool:
+        """Two facts of different types meet, and Σ does not relate them.  For two
+        of one type the members of the dimension are the same without saying so."""
+        t = self._ctx.alias_type
+        return (
+            t[prev] != t[nxt]
+            and self._passes(prev, cur, nxt)
+            and not self._conformed(prev, cur, nxt)
         )
 
     def _reach(self, start: str) -> set[str]:

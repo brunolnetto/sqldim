@@ -271,6 +271,8 @@ class LatticeQuestionSpace:
 
     def _over(self, ctx: JoinCtx, req: _Request) -> Iterator[ProposedQuestion]:
         """The questions of *req* over one Join; nothing of *req* is left out."""
+        if ctx.unconformed:
+            raise NoCandidates(f"{ctx.unconformed} (§3.2)", Refusal.REJECTED, "§3.2")
         alias = {t: a for a, t in ctx.aliases}
         bindings: dict[Term, Scalar] = {}
         for (type_, prop), op, value in req.values:
