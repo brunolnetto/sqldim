@@ -31,6 +31,7 @@ __all__ = [
     "AGG_TERMS",
     "GroundedFunction",
     "function_problems",
+    "groups_by",
     "is_additive",
     "may_rank",
     "refuse_function",
@@ -100,6 +101,14 @@ def function_problems(
         if not used and not _leads(term, fn, functions, utterance):
             problems.append(f"{term!r} is in the utterance and was not used")
     return problems
+
+
+def groups_by(utterance: str, term: str) -> bool:
+    """Whether *utterance* says "each", "every", "per" or "by" right before *term*,
+    in the singular or the plural."""
+    words = r"\s+".join(map(re.escape, term.casefold().removesuffix("s").split()))
+    found = rf"{_GROUP.pattern}\s+{words}s?\b"
+    return bool(words) and re.search(found, utterance.casefold()) is not None
 
 
 def may_rank(utterance: str, functions: Iterable[tuple[str, str]]) -> list[str]:

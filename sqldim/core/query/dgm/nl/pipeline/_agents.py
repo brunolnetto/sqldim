@@ -40,6 +40,7 @@ from sqldim.core.query.dgm.runtime import (
     UnknownIdentifier,
     comparison_problem,
     function_problems,
+    groups_by,
     may_rank,
     occurs,
     read_value,
@@ -319,6 +320,32 @@ def _ranking_words(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     return may_rank(str(ctx.prompt or ""), stated)
 
 
+_GROUPED = (
+    "List the property that names each of them in resolved, or list the words as "
+    "unresolved"
+)
+
+
+def _without_key(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """The terms that the result is grouped by, "each product", with no key for them.
+
+    A record that a value picks, as in "sold by the carrier Fast", or that a function
+    is over, as in "the cost per parcel", is no grouping.
+    """
+    if not out.functions:
+        return []
+    used = [*out.resolved, *(v.ref for v in out.values), *out.functions]
+    known = {name for r in used for name in (r.alias, f"{r.alias}.{r.prop}")}
+    text, terms = str(ctx.prompt or ""), {**out.prop_terms, **out.node_aliases}
+    return [w for w, ref in terms.items() if ref not in known and groups_by(text, w)]
+
+
+def _ungrouped(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """It is said once: a model that insists has the terms asked back to the user."""
+    terms = [] if out.unresolved or _told(ctx, _GROUPED) else _without_key(ctx, out)
+    return [f"the result is grouped by {terms}"] if terms else []
+
+
 def _contradictions(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     """The terms that a function uses and that are unresolved too.  It is said once:
     a model that insists has them asked back to the user."""
@@ -360,13 +387,18 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
         "'ships', or leave the relation out": _relation_problems(ctx, out),
         _LOOK_UP: _given_up(ctx, out),
         _USED: _contradictions(ctx, out),
+        _GROUPED: _ungrouped(ctx, out),
     }
     problems = _reference_problems(ctx.deps.entity_registry, out)
     problems += [f"{'; '.join(p)}. {remedy}" for remedy, p in advice.items() if p]
     if problems:
         raise ModelRetry(". ".join(problems))
     asked = [*out.unresolved, *values.inexact]
-    doubted = [*_ranking_words(ctx, out), *_shared_measures(ctx, out)]
+    doubted = [
+        *_ranking_words(ctx, out),
+        *_shared_measures(ctx, out),
+        *_without_key(ctx, out),
+    ]
     asked += [w for w in doubted if not any(occurs(t, w) for t in asked)]
     unresolved = list(dict.fromkeys(asked))
     return out.model_copy(update={"values": values.read, "unresolved": unresolved})

@@ -121,6 +121,7 @@ from sqldim.core.query.dgm.runtime._functions import (  # noqa: F401
     AGG_TERMS,
     GroundedFunction,
     function_problems,
+    groups_by,
     may_rank,
 )
 from sqldim.core.query.dgm.runtime._relations import (  # noqa: F401
