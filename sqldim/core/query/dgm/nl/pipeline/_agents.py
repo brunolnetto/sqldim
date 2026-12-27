@@ -334,7 +334,7 @@ def _without_key(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     """
     if not out.functions:
         return []
-    used = [*out.resolved, *(v.ref for v in out.values), *out.functions]
+    used: list[Any] = [*out.resolved, *(v.ref for v in out.values), *out.functions]
     known = {name for r in used for name in (r.alias, f"{r.alias}.{r.prop}")}
     text, terms = str(ctx.prompt or ""), {**out.prop_terms, **out.node_aliases}
     return [w for w, ref in terms.items() if ref not in known and groups_by(text, w)]
