@@ -108,7 +108,8 @@ def violations(schema: Mapping[str, Any], case_input: Mapping[str, Any]) -> list
 
 
 def subgraph(schema: Mapping[str, Any], case_input: Mapping[str, Any]) -> dict:
-    """``N_𝒜``, ``E_𝒜`` and ``Σ|_𝒜`` of a valid anchor set."""
+    """``N_𝒜``, ``E_𝒜`` and ``Σ|_𝒜`` of a valid anchor set.  An annotation goes
+    with its subject, which is the first type it names (D63)."""
     if violations(schema, case_input):
         raise Undefined("an anchor set that is not valid has no question space")
     types = [_parse(a)[0] for a in case_input["anchors"]]
@@ -121,7 +122,7 @@ def subgraph(schema: Mapping[str, Any], case_input: Mapping[str, Any]) -> dict:
     sigma = sorted(
         kind
         for kind, named_nodes, named_labels in schema.get("sigma", ())
-        if set(named_nodes) <= nodes and set(named_labels) <= labels
+        if set(named_nodes[:1]) <= nodes and set(named_labels[:1]) <= labels
     )
     return {"nodes": sorted(nodes), "edges": sorted(edges), "sigma": sigma}
 

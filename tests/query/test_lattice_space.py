@@ -555,6 +555,26 @@ class TestLoweringRefusals:
         with pytest.raises(NoCandidates, match="drill-across"):
             space(m, r="Refund").questions(grounding(nodes="cor"))
 
+    def test_the_hop_bound_does_not_join_two_facts_row_to_row(self) -> None:
+        """#305: a third fact of the declaration is out of reach of the question."""
+        fact = [node(n, NodeKind.FACT, n.lower(), ("id",)) for n in ("Refund", "Visit")]
+        far = node("Desk", NodeKind.DIM, "desks", ("id",), floor=INTEGER)
+        m = model(
+            (*NODES, *fact, far),
+            (
+                *EDGES,
+                fk("Customer", "Refund", "asked", "customer_id"),
+                fk("Desk", "Visit", "received", "desk_id"),
+            ),
+            (
+                *SIGMA,
+                *(Grain(n.name, GrainKind.EVENT) for n in fact),
+                Conformed("Customer", frozenset({"Order", "Refund", "Visit"})),
+            ),
+        )
+        with pytest.raises(NoCandidates, match="drill-across"):
+            space(m, r="Refund").questions(grounding(nodes="cor"))
+
 
 # ---------------------------------------------------------------------------
 # Values

@@ -50,7 +50,7 @@ implement the area.
 
 <!-- BEGIN GENERATED: tests/conformance/matrix.py -->
 
-473 cases; 253 carry a value stated by the specification, the others are derived by the oracle from the definitions. Every case is checked against the oracle.
+474 cases; 254 carry a value stated by the specification, the others are derived by the oracle from the definitions. Every case is checked against the oracle.
 
 | Clause | Cases | `duckdb-dgmquery` | `duckdb-plan-ir` | `duckdb-ordering` | `dgm-bdd` | `duckdb-question-algebra` | `dgm-model` | `dgm-annotations` | `dgm-planner-model` | `pg-duckdb-plan-ir` | `planner-refusals` | `dgm-write-plan` | `sink-duckdb` | `sink-parquet` | `sink-postgresql` | `sink-motherduck` | `sink-delta` | `sink-iceberg` | `artifact-duckdb` | `artifact-postgresql` | `artifact-iceberg` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -77,7 +77,7 @@ implement the area.
 | §3.2 point relations (NULL TimePoint is UNKNOWN) | `TO-BEFORE-pt`, `TO-AFTER-pt`, `TO-CONCURRENT-pt`, `TO-CONCURRENT-tol1` | — | — | 4 pass | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | §3.3 Strategy (deterministic ≺ order) | `PP-STR-01`, `PP-STR-02`, `PP-STR-03`, `PP-STR-04` | 1 pass, 3 refused | 4 pass | — | — | — | — | — | — | 4 pass | 4 refused | — | — | — | — | — | — | — | — | — | — |
 | §3.4.2 RelationshipSubgraph by reachability | `CONE-01`, `CONE-02`, `CONE-05`, `CONE-06` | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
-| §3.4.6 Anchor sets (AS1–AS3, N_𝒜, E_𝒜, Σ|_𝒜) | `AS-01` … `AS-GEN-11-edges` (50) | — | — | — | — | — | 50 pass | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
+| §3.4.6 Anchor sets (AS1–AS3, N_𝒜, E_𝒜, Σ|_𝒜) | `AS-01` … `AS-GEN-11-edges` (51) | — | — | — | — | — | 51 pass | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | §3.5 Evaluation contexts (Refs in C ∪ L) | `PP-ALIAS-01`, `PP-ALIAS-02`, `PP-ALIAS-03` | 3 pass | 3 pass | — | — | — | — | — | — | 3 pass | 3 refused | — | — | — | — | — | — | — | — | — | — |
 | §3.5 L-promotion | `PP-PROM-01` | 1 pass | 1 pass | — | — | — | — | — | — | 1 pass | 1 n/e | — | — | — | — | — | — | — | — | — | — |
 | §4.1 AF and AG are distinct; FORALL elimination | `CTL-G1-AF` … `CTL-G2-NOT-EF` (8) | 8 n/e | 8 n/e | — | — | — | — | — | — | 8 n/e | 8 n/e | — | — | — | — | — | — | — | — | — | — |

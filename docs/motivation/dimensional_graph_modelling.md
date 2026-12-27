@@ -1012,8 +1012,10 @@ G_AB^S = (N_AB^S, E_AB^S, τ_N, τ_E, K_S, Σ|_AB)
 
 N_AB^S = { T ∈ N_S | A →* T →* B in G_S }
 E_AB^S = { (T, U, l) ∈ E_S | A →* T  and  U →* B in G_S }
-Σ|_AB  = { σ ∈ Σ | every type named by σ lies in N_AB^S or E_AB^S }
+Σ|_AB  = { σ ∈ Σ | the subject of σ lies in N_AB^S or E_AB^S }
 ```
+
+The **subject** of an annotation is the node or edge type that it describes, its first argument in §2.4. An annotation is kept whole, also when it names a type outside the subgraph: `Conformed(d, {F₁, F₂, F₃})` still says that `F₁` and `F₂` share `d` when `F₃` is out of reach (D63).
 
 Reachability uses walks: a type may be visited more than once, since a simple path of instances can pass through several instances of the same type (reader → reader → book). `G_AB^S` depends only on G_S.
 
@@ -1047,7 +1049,7 @@ G_𝒜 = (N_𝒜, E_𝒜, τ_N, τ_E, K_S, Σ|_𝒜)
 
 N_𝒜 = { T ∈ N_S | T lies on a walk of at most h hops in U(G_S) between two distinct anchors }
 E_𝒜 = { e ∈ E_S | e lies on such a walk }
-Σ|_𝒜 = { σ ∈ Σ | every type named by σ lies in N_𝒜 or E_𝒜 }
+Σ|_𝒜 = { σ ∈ Σ | the subject of σ lies in N_𝒜 or E_𝒜 }          -- its first argument (§3.4.5)
 ```
 
 An anchor set is **valid** iff:
@@ -4512,6 +4514,8 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 **D61** — A turn is traced to its stages from the checkpoints of the graph, and a result carries the statement that gave its rows. A stage that broke, a question that cannot be run here, and a step that was not carried out are three different endings. An explanation may state no number that is not in its facts. A log in the state was rejected: a step that raises could not write to it. Recorded in `docs/adr/0026-a-turn-is-traced-from-its-checkpoints.md`.
 
 **D62** — Under `as_of`, the planner reads an Anchor on a dimension with history at τ (§2.5), from the window that the model declares. A fact that stores an earlier version still belongs to the entity: the hop goes through the stored version. Without `as_of` the implementation reads every version, a known difference from D33, where τ is the captured clock. Recorded in `docs/adr/0027-an-anchor-reads-one-version.md`.
+
+**D63** — An annotation belongs to `Σ|_AB` and `Σ|_𝒜` when its subject is in scope, and it is kept whole. Asking for every type it names dropped `Conformed` when one of its facts was beyond the hop bound, and two facts were then joined row to row. Cutting an annotation down to the types in scope was rejected: a semi-additive measure would become summable across an axis that is not in scope. Recorded in `docs/adr/0028-an-annotation-follows-its-subject.md`.
 
 ### 10.5  References
 
