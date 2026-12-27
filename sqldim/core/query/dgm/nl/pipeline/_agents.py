@@ -169,8 +169,8 @@ def _turned(given: dict[str, str], known: set[str]) -> dict[str, str]:
 
 
 def _echoes(given: dict[str, str], known: set[str]) -> dict[str, str]:
-    """The entries that map the user's words to themselves and name nothing."""
-    same = {w: r for w, r in given.items() if squash(w) == squash(r)}
+    """The entries that map the user's words to themselves, or to nothing."""
+    same = {w: r for w, r in given.items() if squash(r) in ("", squash(w))}
     return {w: r for w, r in same.items() if r not in known}
 
 
@@ -211,9 +211,13 @@ def _unknown_refs(
     return list(dict.fromkeys(unknown))
 
 
+_LISTED = "the declared properties of these records are"
+
+
 def _split(ref: str) -> tuple[str, str]:
+    """Its alias and its property; a name alone may be either."""
     alias, _, prop = ref.partition(".")
-    return alias, squash(prop)
+    return alias, squash(prop or alias)
 
 
 def _declared_instead(reg: GroundedEntityRegistry, unknown: list[str]) -> str:
@@ -223,10 +227,11 @@ def _declared_instead(reg: GroundedEntityRegistry, unknown: list[str]) -> str:
     refs = sorted(_declared_refs(reg))
     own = [r for r in refs if _split(r)[0] in owners]
     same = [r for r in refs if _split(r)[1] in names and r not in own]
+    strange = not same and owners - set(reg.alias_types)
     told = (
-        (own, f"the declared properties of these records are {own}"),
+        (own, f"{_LISTED} {own}"),
         (same, f"of that name there is {same}"),
-        (owners - set(reg.alias_types), f"the aliases are {sorted(reg.alias_types)}"),
+        (strange, f"the aliases are {sorted(reg.alias_types)}"),
     )
     return "; ".join(text for found, text in told if found)
 
@@ -286,7 +291,8 @@ def _given_up(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
         isinstance(p, ToolReturnPart) and p.tool_name == get_valid_prop_refs.__name__
         for p in parts
     )
-    if looked or _told(ctx, _LOOK_UP) or not out.unresolved:
+    looked = looked or _told(ctx, _LOOK_UP) or _told(ctx, _LISTED)
+    if looked or not out.unresolved:
         return []
     return [f"no property was looked up for {out.unresolved}"]
 

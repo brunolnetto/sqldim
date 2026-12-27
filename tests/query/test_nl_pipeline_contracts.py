@@ -549,6 +549,29 @@ async def test_an_invented_name_is_refused_with_the_declared_ones() -> None:
     assert "the aliases are" not in retry
 
 
+async def test_a_property_without_its_record_is_told_where_it_is() -> None:
+    wrong = GOOD | {"prop_terms": {"turnover": "revenue"}}
+    _, (retry, _) = await _entity_turns(SAID, wrong, GOOD)
+    assert "['revenue'] are not declared: of that name there is ['s.revenue']" in retry
+    assert "the aliases are" not in retry
+
+
+async def test_a_term_with_none_of_the_listed_names_is_left_unresolved() -> None:
+    """The list is a look-up, and an entry that maps the term to nothing is dropped."""
+    text = "churn risk of customers"
+    invented = {
+        "node_aliases": {"customers": "c"},
+        "prop_terms": {"churn risk": "c.churn"},
+    }
+    given_up = invented | {
+        "prop_terms": {"churn risk": ""},
+        "unresolved": ["churn risk"],
+    }
+    out, told = await _entity_run(text, invented, given_up)
+    assert len(told) == 2
+    assert (out.unresolved, out.prop_terms) == (["churn risk"], {})
+
+
 async def test_an_invented_alias_is_refused_with_the_declared_ones() -> None:
     wrong = GOOD | {"node_aliases": {"customers": "client"}}
     _, (retry, _) = await _entity_turns(SAID, wrong, GOOD)
