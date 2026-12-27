@@ -382,6 +382,50 @@ async def test_every_problem_of_an_output_is_sent_back_at_once() -> None:
         assert part in retry, part
 
 
+async def test_a_term_given_up_without_a_lookup_goes_back_once() -> None:
+    lost = {"unresolved": ["turnover"]}
+    _, (retry, _) = await _entity_turns(SAID, lost, GOOD)
+    assert "no property was looked up for ['turnover']" in retry
+    assert "get_valid_prop_refs" in retry
+    # the model insists: the term is asked to the user, and the turn does not fail
+    assert len(await _entity_turns(SAID, lost, lost)) == 2
+
+
+async def test_a_term_unresolved_after_a_lookup_is_accepted() -> None:
+    seen = []
+
+    async def model(messages: list[Any], info: AgentInfo) -> ModelResponse:
+        seen.append(messages[-1].parts[-1].part_kind)
+        if len(messages) == 1:
+            look = ToolCallPart("get_valid_prop_refs", {"node_type": "s"})
+            return ModelResponse(parts=[look])
+        answer = {"resolved": [], "values": [], "unresolved": ["margin"]}
+        name = info.output_tools[0].name
+        return ModelResponse(parts=[ToolCallPart(name, answer | {"node_aliases": {}})])
+
+    agent = build_agents(FunctionModel(model)).entity
+    out = await run_agent(agent, "the margin", world().runtime, 5)
+    assert out.unresolved == ["margin"]
+    assert seen == ["user-prompt", "tool-return"]
+
+
+async def test_a_lookup_that_was_refused_is_no_lookup() -> None:
+    seen: list[str] = []
+
+    async def model(messages: list[Any], info: AgentInfo) -> ModelResponse:
+        seen.append(str(messages[-1].parts[-1].content))
+        if len(messages) == 1:
+            look = ToolCallPart("get_valid_prop_refs", {"node_type": "Margin"})
+            return ModelResponse(parts=[look])
+        answer = {"resolved": [], "values": [], "unresolved": ["margin"]}
+        name = info.output_tools[0].name
+        return ModelResponse(parts=[ToolCallPart(name, answer | {"node_aliases": {}})])
+
+    agent = build_agents(FunctionModel(model)).entity
+    await run_agent(agent, "the margin", world().runtime, 5)
+    assert len(seen) == 3 and "no property was looked up" in seen[-1]
+
+
 async def test_a_term_in_the_wrong_map_is_moved_not_called_undeclared() -> None:
     wrong = GOOD | {
         "node_aliases": {"turnover": "s.revenue"},

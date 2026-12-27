@@ -86,7 +86,11 @@ def _customer(prompt: str) -> dict[str, Any]:
 
 @dataclass
 class Script:
-    """A deterministic model: one reply per agent, every call recorded."""
+    """A deterministic model: one reply per agent, every call recorded.
+
+    It never looks a property up.  The call that a term left unresolved costs it
+    for that is not recorded: what these tests count is the pipeline's.
+    """
 
     entity: Reply = _customer
     temporal: Reply = field(default_factory=lambda: {"confidence": 0.0})
@@ -104,7 +108,8 @@ class Script:
         props = tool.parameters_json_schema["properties"]
         agent = next(a for f, a in _AGENT_OF.items() if f in props)
         prompt = str(messages[0].parts[0].content)  # type: ignore[union-attr]
-        self.calls.append((agent, prompt))
+        if "no property was looked up" not in str(messages[-1].parts[-1]):
+            self.calls.append((agent, prompt))
         reply = getattr(self, agent)
         if callable(reply):
             reply = reply(prompt)

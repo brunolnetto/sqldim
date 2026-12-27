@@ -15,6 +15,7 @@ from typing import Any, TypeVar
 
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.exceptions import ModelAPIError
+from pydantic_ai.messages import RetryPromptPart, ToolReturnPart
 
 from sqldim.core.query.dgm.model import PropType
 from sqldim.core.query.dgm.nl.pipeline._errors import AgentTimeout, AgentUnavailable
@@ -189,6 +190,30 @@ def _reference_problems(
     return problems
 
 
+_LOOK_UP = (
+    "Look up what the kinds of records have with get_valid_prop_refs before you list "
+    "a term as unresolved"
+)
+
+
+def _given_up(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """The terms left unresolved without looking any property up.
+
+    It is said once: a model that insists has its terms asked back to the user.
+    """
+    parts = [part for message in ctx.messages for part in message.parts]
+    looked = any(
+        isinstance(p, ToolReturnPart) and p.tool_name == get_valid_prop_refs.__name__
+        for p in parts
+    )
+    told = any(
+        isinstance(p, RetryPromptPart) and _LOOK_UP in str(p.content) for p in parts
+    )
+    if looked or told or not out.unresolved:
+        return []
+    return [f"no property was looked up for {out.unresolved}"]
+
+
 def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutionResult:
     """Send back an output with every problem that it has, each with its remedy."""
     read, invalid = _read_values(ctx, out.values)
@@ -198,6 +223,7 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
         "unresolved": _function_problems(ctx, out),
         "Quote the user's exact words for a relation and give the label alone, such as "
         "'ships', or leave the relation out": _relation_problems(ctx, out),
+        _LOOK_UP: _given_up(ctx, out),
     }
     problems = _reference_problems(ctx.deps.entity_registry, out)
     problems += [f"{'; '.join(p)}. {remedy}" for remedy, p in advice.items() if p]
