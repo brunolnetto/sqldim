@@ -1236,7 +1236,10 @@ LANGUAGE: tuple[Capability, ...] = (
             _PIPE + "TestFailures::test_invalid_agent_output_ends_the_turn",
             _PIPE + "TestTerms::test_the_meaning_continues_the_same_question",
         ),
-        (_SPACE + "TestQuestions::test_a_numeric_attribute_is_a_measure_or_a_key",),
+        (
+            _SPACE + "TestQuestions::test_a_numeric_attribute_is_a_measure_or_a_key",
+            _SPACE + "TestLoweringRefusals::test_mapping",
+        ),
         f"{_SCRIPTED}: that a name outside the model is refused is shown, that the "
         "right name is chosen is not",
         (
@@ -1256,6 +1259,11 @@ LANGUAGE: tuple[Capability, ...] = (
             _gap(
                 "average-price",
                 "“average unit price”: valid, and this build does not offer it",
+                _REFUSED,
+            ),
+            _gap(
+                "versioned-dimension",
+                "“revenue by region”: the region belongs to a versioned dimension",
                 _REFUSED,
             ),
         ),
@@ -1278,9 +1286,7 @@ LANGUAGE: tuple[Capability, ...] = (
         "are a value",
         (
             _ok("stated-value", "a value that is stated is applied and shown"),
-            _gap(
-                "two-values", "“North or South”: two values for one property", _REFUSED
-            ),
+            _gap("two-values", "“Main or Port”: two values for one property", _REFUSED),
         ),
         True,
     ),
@@ -1317,7 +1323,7 @@ LANGUAGE: tuple[Capability, ...] = (
         (
             Need(
                 "route",
-                "“revenue by region”: of who bought, or of who paid",
+                "“units each carrier handled”: of who carried, or of who scanned",
                 "ambiguous",
             ),
             _ok("same-answer", "two readings with the same answer"),
@@ -1327,7 +1333,12 @@ LANGUAGE: tuple[Capability, ...] = (
                 _ABSENT,
                 expects="ambiguous",
             ),
-            _gap("role", "“by date”: ordered or shipped", _ABSENT, expects="ambiguous"),
+            _gap(
+                "role",
+                "“the date on the order”: ordered or promised",
+                _ABSENT,
+                expects="ambiguous",
+            ),
             _gap(
                 "fact", "a question that two facts answer", _ABSENT, expects="ambiguous"
             ),
@@ -1353,7 +1364,8 @@ LANGUAGE: tuple[Capability, ...] = (
         (
             _ok(
                 "authorised-default",
-                "“revenue by region”: the total, by a default that is disclosed",
+                "“the freight cost of each warehouse”: the total, by a default that is "
+                "disclosed",
             ),
             _gap(
                 "missing-period",
@@ -1395,7 +1407,7 @@ LANGUAGE: tuple[Capability, ...] = (
         (_SPACE + "TestRefusals::test_refused_with_a_reason",),
         "the lattice space refuses a composed question; a host can only declare "
         "one in advance",
-        (_gap("and-also", "customers who bought and also returned", _REFUSED),),
+        (_gap("and-also", "products that sold and were also returned", _REFUSED),),
         True,
     ),
     Capability(
@@ -1445,7 +1457,8 @@ LANGUAGE: tuple[Capability, ...] = (
             _ok("two-answers", "sales and returns, asked apart and joined"),
             _no(
                 "not-conformed",
-                "sales and visits joined by a dimension they do not share",
+                "units carried and scans reported, by a carrier that is not conformed "
+                "for both",
                 "a key not declared `Conformed`",
             ),
             _gap("one-is-a-job", "two answers, one of which runs as a job", _REFUSED),
@@ -1486,7 +1499,7 @@ LANGUAGE: tuple[Capability, ...] = (
             ),
             _gap(
                 "follow-suggestion",
-                "a question, and then the cheapest question suggested from it",
+                "a question, and then a question suggested from it",
                 _ABSENT,
             ),
         ),

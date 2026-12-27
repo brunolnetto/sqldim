@@ -10,14 +10,17 @@ import pytest
 
 from tests.dgm_ab import corpus, dis_cases, dis_runtime, fixtures, metrics, run
 from tests.dgm_ab import sem_cases, sem_runtime
+from tests.dgm_ab.capabilities import TRACKS as TRACK
 from tests.dgm_ab.capabilities import report_problems
 
-CORPUS = {track: corpus.load(track) for track in corpus.CASES}
+CORPUS = {t: corpus.load(t) for t in corpus.CASES if not TRACK[t].gate}
 TRACKS = pytest.mark.parametrize("track", CORPUS)
 
 
-def test_every_corpus_has_a_run() -> None:
+def test_every_open_track_has_a_run_and_a_closed_one_has_none() -> None:
     assert set(CORPUS) == set(run.OBSERVE) == set(run.ENTRY)
+    assert set(corpus.CASES) - set(CORPUS) == {"NL"}
+    assert not run.path("NL").exists()
 
 
 @TRACKS
