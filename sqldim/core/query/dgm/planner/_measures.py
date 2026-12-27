@@ -34,11 +34,18 @@ from sqldim.core.query.dgm.annotations import (
     Grain,
     GrainKind,
 )
-from sqldim.core.query.dgm.model import EdgeKind, EdgeType, ForeignKey, Holder
-from sqldim.core.query.dgm.model import NodeKind, NodeType
+from sqldim.core.query.dgm.model import (
+    EdgeKind,
+    EdgeType,
+    ForeignKey,
+    Holder,
+    NodeKind,
+    NodeType,
+)
 from sqldim.core.query.dgm.planner._ir import InvalidQuery, UnsupportedConstruct
 from sqldim.core.query.dgm.planner._sql_ast import (
     Node,
+    aggregate_functions,
     children,
     column,
     parse,
@@ -71,6 +78,14 @@ def _function(node: Node) -> str:
 
 def _arguments(node: Node) -> list[Node]:
     return [a["expression"] for a in node.get("arguments") or ()]
+
+
+def _shape(node: Any) -> Any:
+    """*node* without its place in the text, to compare two expressions."""
+    if isinstance(node, dict):
+        skip = ("query_location", "alias")
+        return {k: _shape(v) for k, v in node.items() if k not in skip}
+    return [_shape(v) for v in node] if isinstance(node, list) else node
 
 
 def _constant(node: Node) -> bool:
@@ -115,6 +130,7 @@ class Measures:
         self.outputs: dict[str, Node] = {}
         self.keys: dict[str, Column] = {}
         self.key_refs: set[tuple[str | None, str] | None] = set()
+        self.key_shapes: list[Any] = []
         for sql in q._group_by_cols:
             self._key(parse(sql))
         self.pinned = frozenset(self._pins(q._where_pred))
@@ -124,6 +140,7 @@ class Measures:
 
     def _key(self, node: Node) -> None:
         self.key_refs.add(column(node))
+        self.key_shapes.append(_shape(node))
         ref = self._lookup(node)
         if ref is not None:
             self.keys[(node.get("alias") or ref[1]).lower()] = ref
@@ -154,8 +171,8 @@ class Measures:
         return self.outputs.get(name.lower()) if alias is None else None
 
     def _pins(self, pred: Any) -> Iterator[Column]:
-        from sqldim.core.query.dgm._where import conjuncts
         from sqldim.core.query.dgm._query_helpers import _has_path_pred
+        from sqldim.core.query.dgm._where import conjuncts
 
         for c in conjuncts(pred):
             if not _has_path_pred(c):
@@ -189,7 +206,27 @@ class Measures:
         later = list(self.q._window_exprs.values())
         later += [p.to_sql() for p in (self.q._having_pred, self.q._qualify_pred) if p]
         for sql in later:
-            self._expression(parse(sql), False)
+            node = parse(sql)
+            self._expression(node, False)
+            if aggregated:
+                self._unconsumed(node)
+
+    def _unconsumed(self, node: Node) -> None:
+        """After an aggregation, a property outside an aggregate is a GroupBy key.
+        A window function is no aggregate: it reads the rows of the result."""
+        if _shape(node) in self.key_shapes or node.get("class") == "SUBQUERY":
+            return
+        if node.get("class") == "FUNCTION" and _function(node) in aggregate_functions():
+            return
+        alias, name = column(node) or (None, "")
+        if alias is not None and self._loose(node):
+            raise InvalidQuery(
+                "§5.2.3",
+                f"{alias}.{name} is read after an aggregation that consumed {alias!r}: "
+                "read an output of Agg, or make it a GroupBy key",
+            )
+        for c in children(node):
+            self._unconsumed(c)
 
     def _expression(self, node: Node, strict: bool) -> None:
         """Check every aggregate in *node*.  With *strict*, a column outside

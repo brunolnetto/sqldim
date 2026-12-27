@@ -105,6 +105,7 @@ RULE_OF: tuple[tuple[str, str], ...] = (
     (r"^B2 Having only admits AggRef", "Having reads AggRef only"),
     (r"^PathPred is not allowed in Having", "Having takes no PathPred"),
     (r"^B3 Qualify only admits WinRef", "Qualify reads WinRef only"),
+    (r"read after an aggregation that consumed", "Band 3 reads no consumed alias"),
     (r"^PathPred is not allowed in Qualify", "Qualify takes no PathPred"),
 )
 """The rule that a message of the runtime names.  The first that matches counts;
@@ -1152,6 +1153,12 @@ def _(f: Fixture, at: str) -> Any:
 def _(f: Fixture, at: str) -> Any:
     q = product_lines().group_by("p.product_id").agg(revenue="SUM(o.revenue)")
     return q.window(place="ROW_NUMBER() OVER (ORDER BY o.revenue DESC)")
+
+
+@asks("RANKING/rank-without-order")
+def _(f: Fixture, at: str) -> Any:
+    q = customer_of_line().group_by(REGION).agg(revenue="SUM(o.revenue)")
+    return q.window(place="RANK() OVER ()")
 
 
 # --------------------------------------------------------------------------

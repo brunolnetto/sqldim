@@ -5,7 +5,7 @@ rates mean, and what counts as evidence, is in the [protocol](dgm-benchmark.md).
 
 **Read these limits first.**
 
-- **One track.** Only SEM has a corpus: 135 formal queries, one for each need of
+- **One track.** Only SEM has a corpus: 136 formal queries, one for each need of
   the matrix. DIS has none yet, and NL is closed. Nothing here says how well a
   question in words is understood.
 - **A small dataset.** The queries run on the
@@ -47,16 +47,17 @@ was fixed since.
   version of an Anchor on a dimension with history: every version was read. AB-SEM-033
   listed C1 in two regions, and C6 after it left. In AB-SEM-066 an old version of C1
   passed a condition that C1 does not satisfy.
-- **One cause behind five errors of ranking (#296).** In AB-SEM-123 to 127 the aggregate is
-  called `revenue`, like the column it sums. In a window, DuckDB then reads the
-  column and not the aggregate. The same queries are right when the aggregate has a
-  name that no column has.
+- **One cause behind five errors of ranking. Fixed (#296).** In AB-SEM-123 to 127 the
+  aggregate is called `revenue`, like the column it sums. In a window, DuckDB read the
+  column and not the aggregate. When that column was a GroupBy key, the answer was
+  wrong and there was no error: the corpus has no case for it, a test of the runtime
+  does.
 - **An instant over tables without validity. Fixed (#300).** AB-SEM-041 and AB-SEM-062
   failed in DuckDB, because the validity columns were asked of a fact that has none.
   Both were gaps that the matrix declared.
-- **Two rules that only DuckDB enforces.** A number compared with a text
-  (AB-SEM-007) and an alias that the aggregation consumed (AB-SEM-128) are not
-  rejected before the query runs. The matrix declares both gaps.
+- **Two rules that only DuckDB enforced.** A number compared with a text (AB-SEM-007) is
+  not rejected before the query runs, and the matrix declares the gap. An alias that
+  the aggregation consumed (AB-SEM-128) is, **since #296**.
 - **One refusal of the wrong kind (#297).** `K_SHORTEST(0)` is an invalid query, and it is
   reported as a feature that is missing (AB-SEM-110).
 
@@ -68,7 +69,9 @@ literal form.
 The corpus itself missed one: `as_of(τ)` was ignored inside a `PathPred`, so an edge
 that had ended still satisfied a condition. **Fixed (#300)**, and AB-SEM-134 was added
 for it. AB-SEM-135 was added with it, as a declared gap: a join read at an instant of
-its own. The first run had 133 cases.
+its own. AB-SEM-136 came with #296, also as a declared gap: `RANK() OVER ()` states no
+order, and gives 1 to every row instead of being rejected. The first run had 133
+cases.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->
 

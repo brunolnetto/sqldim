@@ -19,6 +19,7 @@ from sqldim.core.query.dgm.preds import (
 from sqldim.core.query.dgm.temporal import TemporalContext
 from sqldim.core.query.dgm._dim_joins import AS_WAS, DimJoin
 from sqldim.core.query.dgm._entities import ENTITIES, check_over
+from sqldim.core.query.dgm._outputs import bands, read_outputs
 from sqldim.core.query.dgm._where import typed_refusal, where_sql
 from sqldim.core.query.dgm._query_helpers import (
     _infer_on,
@@ -366,7 +367,8 @@ class DGMQuery:
             from sqldim.core.query.dgm._drill_across import drill_across_sql
 
             return drill_across_sql(self)
-        select_parts = _build_select_list(self)
+        aggregates, windows, outputs = bands(self)
+        select_parts = _build_select_list(self, aggregates, windows)
         lines = [
             "SELECT " + ", ".join(select_parts),
             _build_from_joins(self),
@@ -378,9 +380,13 @@ class DGMQuery:
         if self._group_by_cols:
             lines.append("GROUP BY " + ", ".join(self._group_by_cols))
         if self._having_pred is not None:
-            lines.append("HAVING " + self._having_pred.to_sql())
+            lines.append(
+                "HAVING " + read_outputs(self._having_pred.to_sql(), aggregates)
+            )
         if self._qualify_pred is not None:
-            lines.append("QUALIFY " + self._qualify_pred.to_sql())
+            lines.append(
+                "QUALIFY " + read_outputs(self._qualify_pred.to_sql(), outputs)
+            )
         return "\n".join(lines)
 
     def execute(self, con: Any) -> list:

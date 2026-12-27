@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from sqldim.core.query.dgm._dim_joins import quote, valid_at
+from sqldim.core.query.dgm._outputs import bands, read_outputs
 from sqldim.core.query.dgm.algebra import ComposeOp
 from sqldim.core.query.dgm.planner._ir import (
     BandQuery,
@@ -606,18 +607,34 @@ def _lower_band(q: "DGMQuery") -> BandQuery:
     return replace(band, where=now.anchor(table, anchor_alias, band.where))
 
 
-def _band(q: "DGMQuery", anchor: Scan, joins: list, s: frozenset[str]) -> BandQuery:
-    from sqldim.core.query.dgm._query_helpers import rendered_aggregates
+def _reading(p: Pred | None, names: dict[str, str], s: frozenset[str]) -> Pred | None:
+    """*p* of Band 2 or 3, where a bare name is an output (:mod:`.._outputs`)."""
 
+    def read(f: Fragment) -> Fragment:
+        return check_fragment(read_outputs(f.sql, names), s)
+
+    if isinstance(p, Compare):
+        return replace(p, lhs=read(p.lhs))
+    if isinstance(p, RawCondition):
+        return RawCondition(read(p.fragment))
+    if isinstance(p, (Conj, Disj)):
+        return type(p)(tuple(r for x in p.preds if (r := _reading(x, names, s))))
+    if isinstance(p, Neg) and (inner := _reading(p.pred, names, s)) is not None:
+        return Neg(inner)
+    return p
+
+
+def _band(q: "DGMQuery", anchor: Scan, joins: list, s: frozenset[str]) -> BandQuery:
+    aggregates, windows, outputs = bands(q)
     return BandQuery(
         anchor=anchor,
         joins=tuple(joins),
         where=_opt_pred(q._where_pred, s),
         group_by=tuple(check_fragment(g, s) for g in q._group_by_cols),
-        aggregates=_named(rendered_aggregates(q), s),
-        having=_opt_pred(q._having_pred, s),
-        windows=_named(q._window_exprs, s),
-        qualify=_opt_pred(q._qualify_pred, s),
+        aggregates=_named(aggregates, s),
+        having=_reading(_opt_pred(q._having_pred, s), aggregates, s),
+        windows=_named(windows, s),
+        qualify=_reading(_opt_pred(q._qualify_pred, s), outputs, s),
     )
 
 
