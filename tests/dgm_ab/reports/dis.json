@@ -1,14 +1,14 @@
 {
  "schema_version": "1",
- "run_id": "dis-2e41426b1a66",
- "created_at": "2026-12-27T01:34:31Z",
+ "run_id": "dis-0c7013cca0d6",
+ "created_at": "2026-12-27T11:11:39Z",
  "track": "DIS",
  "system": "sqldim",
  "manifest": {
   "spec_version": "0.26",
-  "spec_sha256": "e0b449b728ca1d4837d51e82467ce6271c6f763fe4706673f75a7e0259c3d66f",
+  "spec_sha256": "04b6f387d47d13cb341c366995fa618d95b7069e95b8cd52ee848a4dded2ff29",
   "runtime_version": "2.0.1",
-  "runtime_commit": "2e41426b1a6690d3a450015155ef7acc265d869b",
+  "runtime_commit": "0c7013cca0d6f36e53ebe87b5cfc82d70b506568",
   "runtime_dirty": false,
   "entry_point": "the contract tools of §12.3 through execute_tool; QuestionLattice; LatticeQuestionSpace on DuckDB; DGMRecommender.run_annotation_rules. The language model of dgm_query is scripted",
   "corpus_version": "1",
@@ -41,13 +41,13 @@
     ],
     "rows": [
      [
-      "Date"
-     ],
-     [
       "ReturnLine"
      ],
      [
       "InventorySnapshot"
+     ],
+     [
+      "Customer"
      ],
      [
       "OrderLine"
@@ -56,7 +56,7 @@
       "Product"
      ],
      [
-      "Customer"
+      "Date"
      ]
     ],
     "ordered": false,
@@ -84,19 +84,19 @@
     ],
     "rows": [
      [
-      "Date"
-     ],
-     [
       "ShipmentLine"
      ],
      [
-      "InventorySnapshot"
+      "OrderLine"
      ],
      [
       "ReturnLine"
      ],
      [
-      "OrderLine"
+      "InventorySnapshot"
+     ],
+     [
+      "Date"
      ]
     ],
     "ordered": false,
@@ -711,12 +711,12 @@
     ],
     "rows": [
      [
-      "Far",
-      6
-     ],
-     [
       "Fast",
       8
+     ],
+     [
+      "Far",
+      6
      ]
     ],
     "ordered": false,
@@ -1147,23 +1147,23 @@
     "rows": [
      [
       0,
-      "Far",
-      "24.80"
-     ],
-     [
-      0,
       "Fast",
       "24.70"
      ],
      [
-      1,
+      0,
       "Far",
-      "19.80"
+      "24.80"
      ],
      [
       1,
       "Fast",
       "12.70"
+     ],
+     [
+      1,
+      "Far",
+      "19.80"
      ],
      [
       2,
@@ -1328,41 +1328,12 @@
    "supported": false,
    "demo": false,
    "observed": {
-    "kind": "successful",
-    "columns": [
-     {
-      "name": "brand",
-      "type": "text",
-      "tolerance": null
-     },
-     {
-      "name": "revenue",
-      "type": "decimal",
-      "tolerance": null
-     },
-     {
-      "name": "refunded",
-      "type": "decimal",
-      "tolerance": null
-     }
-    ],
-    "rows": [
-     [
-      "Acme",
-      "587.10",
-      "260.90"
-     ],
-     [
-      "Bora",
-      "90.00",
-      "30.00"
-     ]
-    ],
-    "ordered": false,
-    "keys": []
+    "kind": "unsupported",
+    "feature": "among the 4 questions offered: Total ReturnLine refund and total OrderLine revenue … through Product ordered_in OrderLine, Product returned_in ReturnLine",
+    "error_type": "no construct"
    },
-   "matched": false,
-   "verdict": "wrong_answer",
+   "matched": null,
+   "verdict": "declared_gap",
    "heard": null
   }
  ],
