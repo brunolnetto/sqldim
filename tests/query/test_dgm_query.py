@@ -402,7 +402,7 @@ class TestDGMQueryB2:
             .having(ScalarPred(AggRef("total_rev"), ">", 4000))
         )
         sql = q.to_sql()
-        assert "HAVING total_rev > 4000" in sql
+        assert "HAVING SUM(s.revenue) > 4000" in sql  # an output, by its expression
 
     def test_group_without_agg_is_valid(self):
         """group_by() without agg() is valid SQL (deduplication / pre-window use)."""
@@ -454,7 +454,8 @@ class TestDGMQueryB3:
         sql = q.to_sql()
         assert "ROW_NUMBER() OVER" in sql
         assert "rn AS rn" in sql or "AS rn" in sql
-        assert "QUALIFY rn = 1" in sql
+        over = "PARTITION BY s.customer_id ORDER BY s.revenue DESC"
+        assert f"QUALIFY ROW_NUMBER() OVER ({over}) = 1" in sql
 
     def test_window_without_qualify_is_valid(self):
         """window() without qualify() is valid (e.g. NTILE for bucketing)."""
@@ -520,7 +521,8 @@ class TestDGMQueryFull:
         sql = q.to_sql()
         assert "SELECT *" in sql
         assert "ROW_NUMBER() OVER" in sql
-        assert "QUALIFY latest = 1" in sql
+        over = "PARTITION BY s.customer_id ORDER BY s.revenue DESC"
+        assert f"QUALIFY ROW_NUMBER() OVER ({over}) = 1" in sql
         assert "GROUP BY" not in sql
 
 
