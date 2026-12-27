@@ -110,6 +110,21 @@ class TestLLMPlanner:
         assert "0.2500" in text
 
 
+def test_a_message_after_a_conversation_is_not_called_a_question() -> None:
+    """It can be the answer to what was asked back (#330)."""
+    turns = (
+        {"role": "user", "content": "How many units did each carrier handle?"},
+        {"role": "assistant", "content": "Which one do you mean?"},
+    )
+    later = _render_view(_view("The carriers that scanned the parcels.", history=turns))
+    assert later.endswith(
+        "Earlier question: How many units did each carrier handle?\n"
+        "Message: The carriers that scanned the parcels."
+    )
+    assert "Prior conversation:" in later
+    assert _render_view(_view("top products")).endswith("Question: top products")
+
+
 @pytest.mark.parametrize(
     "utterance",
     [
