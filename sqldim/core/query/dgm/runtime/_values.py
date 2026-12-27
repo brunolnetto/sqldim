@@ -164,8 +164,8 @@ def _timestamp(_: PropType, op: str, words: str, value: Scalar) -> Scalar:
     day = _day(words)
     if day is not None and op not in (">=", "<"):
         raise InvalidValue(
-            f"{words!r} is a whole day and the property is an instant: a day "
-            f"alone is exact only with >= (from that day) or < (before it), not {op}"
+            f"{words!r} is a whole day and the property is an instant: {op} needs "
+            "a date and a time"
         )
     at = _instant(words) if day is None else datetime(day.year, day.month, day.day)
     if at is None:
@@ -193,14 +193,16 @@ def read_value(
 
     *utterance* is the text the words must occur in; without it only the
     reading is checked (the utterance was checked when the words were taken).
+
+    A refusal names no other comparison that would be accepted: a language model
+    takes it, and the question then says what the user did not.
     """
     if utterance is not None and not occurs(words, utterance):
         raise InvalidValue(f"{words!r} does not occur in the utterance")
     type_ = parse_type(declared)
     assert type_ is not None  # every PropType is a base type or an Enum
     if OPS.get(op) not in ops_for(type_):
-        admitted = [s for s, o in OPS.items() if o in ops_for(type_)]
-        raise InvalidValue(f"{declared} admits {admitted}, not {op!r}")
+        raise InvalidValue(f"a value of type {declared} is not compared with {op!r}")
     return _READERS[declared.name](declared, op, words.strip(), value)
 
 

@@ -75,7 +75,10 @@ def function_problems(
         if not occurs(words, utterance):
             problems.append(f"{words!r} does not occur in the utterance")
         elif stated != fn:
-            problems.append(f"{words!r} states {stated}, not {fn}")
+            problems.append(
+                f"{words!r} alone states {stated}, not {fn}; if the user's phrase "
+                "is longer, quote all of it"
+            )
     for term in known:
         if occurs(term, utterance) and not any(occurs(term, w) for w in said):
             problems.append(f"{term!r} is in the utterance and was not used")

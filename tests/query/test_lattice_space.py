@@ -651,10 +651,10 @@ class TestReadValue:
             (REAL, ">", "9" * 400, 1.0, "over " + "9" * 400, "out of range"),
             (STATUS, "=", "late", "LATE", "late parcels", "declared values"),
             (STATUS, "=", "late", "LOST", "late parcels", "does not name"),
-            (STATUS, "<", "lost", "LOST", "before lost", "admits"),
+            (STATUS, "<", "lost", "LOST", "before lost", "is not compared with '<'"),
             (BOOLEAN, "=", "active", "yes", "active ones", "true or false"),
-            (BOOLEAN, ">", "active", True, "active ones", "admits"),
-            (STRING, "LIKE", "ret", "ret", "like ret", "admits"),
+            (BOOLEAN, ">", "active", True, "active ones", "is not compared with '>'"),
+            (STRING, "LIKE", "ret", "ret", "like ret", "is not compared with 'LIKE'"),
             (DATE, ">", "March 2024", "2024-03-01", "after March 2024", "full date"),
             (DATE, ">", "2024-03-01", "2024-03-02", "after 2024-03-01", "reads as"),
             (
@@ -675,6 +675,18 @@ class TestReadValue:
     ) -> None:
         with pytest.raises(InvalidValue, match=why):
             read_value(type_, op, words, value, text)
+
+    @pytest.mark.parametrize("op", ["=", "<=", ">", "!="])
+    def test_a_refusal_suggests_no_other_comparison(self, op: str) -> None:
+        """A language model would take it, and change the question (#328)."""
+        day = "2024-07-01"
+        for type_, words in ((TIMESTAMP, day), (STATUS, "lost")):
+            if type_ == STATUS and op in ("=", "!="):
+                continue
+            with pytest.raises(InvalidValue) as refused:
+                read_value(type_, op, words, words.upper(), f"to {words}")
+            rest = str(refused.value).replace(op, "", 1)
+            assert not any(sign in rest for sign in "<>=≤≥≠")
 
 
 class TestCheckValue:
