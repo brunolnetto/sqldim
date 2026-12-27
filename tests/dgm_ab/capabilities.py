@@ -1154,7 +1154,7 @@ DISCOVERY: tuple[Capability, ...] = (
         ),
         (
             _SUP + "test_sweep_tool.py::TestArguments::"
-            "test_a_name_that_is_no_parameter_of_the_question",
+            "test_a_parameter_of_time_is_unsupported_and_not_invalid",
         ),
         "only the filters of the source question can vary. The source is a "
         "`dgm_query` result, so a run needs a language model",

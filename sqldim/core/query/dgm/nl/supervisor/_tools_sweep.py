@@ -8,6 +8,7 @@ asked, once, about the total cost; then the points run in the order given.
 =================================  ===========================================
 every point answered               SUCCEEDED, one point per listed value
 the parameter is not one of ``q``  FAILED ``INVALID_ARGUMENTS``, naming those it has
+the parameter is one of time       FAILED ``UNSUPPORTED``, naming those that can vary
 a value outside its domain         FAILED ``INVALID_ARGUMENTS``, naming each one
 total cost over the child budget   REJECTED ``BUDGET_REJECTED``, nothing ran
 a point fails, or the time ends    that failure, with the points ``completed``
@@ -77,9 +78,19 @@ NAME = "dgm_sensitivity_sweep"
 # The source question
 # ---------------------------------------------------------------------------
 
+_TEMPORAL = frozenset({"as_of", "node_resolution", "edge_resolution"})
+"""Parameters that every question has (§8.15), and no slot of a skeleton holds."""
+
 
 def _check_parameter(source: Answered, parameter: str) -> None:
     known = sorted(source.question["parameters"])
+    if parameter in _TEMPORAL:
+        raise CallFailed(
+            ToolErrorKind.UNSUPPORTED,
+            f"a sweep cannot vary {parameter!r} yet: it varies the thresholds of "
+            "the filters",
+            parameters=known,
+        )
     if parameter not in known:
         raise CallFailed(
             ToolErrorKind.INVALID_ARGUMENTS,

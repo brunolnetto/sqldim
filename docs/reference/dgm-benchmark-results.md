@@ -102,9 +102,9 @@ as a silent gap. This list says what was fixed since.
   should promise is open (#308).
 
 One more, outside the corpus: a sweep over `as_of` on a question that the runtime can
-run is answered `INVALID_ARGUMENTS`, as if the request were wrong. §8.15 has `as_of`
-among the parameters (#309). AB-DIS-033 does not reach that answer, because its source question
-is refused first.
+run was answered `INVALID_ARGUMENTS`, as if the request were wrong. §8.15 has `as_of`
+among the parameters. It is now `UNSUPPORTED`. **Fixed (#309).** AB-DIS-033 does not reach
+that answer, because its source question is refused first.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->
 
