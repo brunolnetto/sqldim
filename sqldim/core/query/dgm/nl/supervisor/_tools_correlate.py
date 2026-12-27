@@ -40,6 +40,7 @@ from sqldim.core.query.dgm.nl.supervisor._tools import (
     _capability,
 )
 from sqldim.core.query.dgm.nl.supervisor._types import (
+    CallStatus,
     ToolCallRequest,
     ToolCallResult,
     ToolCapabilitySchema,
@@ -99,12 +100,21 @@ def _check_sides(left: Answered, right: Answered) -> None:
 
 
 def _check_grain(left: Answered, right: Answered, keys: Sequence[str]) -> None:
-    """``keys`` are the GroupBy keys of both: neither side is finer."""
+    """``keys`` are the GroupBy keys of both: neither side is finer.
+
+    A planner writes ``keys`` before the questions are answered, so it cannot know
+    them.  If both have the same, a right call exists and the call is REJECTED: a new
+    plan may name them (D72).  Code never puts them in itself.
+    """
     has = {s.call_id: sorted(_key_columns(s)) for s in (left, right)}
     if any(found != sorted(keys) for found in has.values()):
+        groups = (f"{c} groups by {', '.join(k) or 'nothing'}" for c, k in has.items())
+        alike = has[left.call_id] == has[right.call_id] != []
         raise _broken(
             "DA2",
-            "the keys must be exactly the GroupBy keys of both questions",
+            "the keys must be exactly the GroupBy keys of both questions, and "
+            f"{' and '.join(groups)}",
+            status=CallStatus.REJECTED if alike else CallStatus.FAILED,
             keys=list(keys),
             group_by=has,
         )
