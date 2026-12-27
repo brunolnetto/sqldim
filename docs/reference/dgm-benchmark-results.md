@@ -74,40 +74,40 @@ its own. The first run had 133 cases.
 
 | What | Which |
 |---|---|
-| Run | `sem-f6d8dc37d7e7`, 2026-12-27 |
-| Runtime | sqldim 2.0.1, commit `f6d8dc37d7e7` |
+| Run | `sem-1999d79620a4`, 2026-12-27 |
+| Runtime | sqldim 2.0.1, commit `1999d79620a4` |
 | Specification | 0.26, `e0b449b728ca` |
-| Corpus | 2, `2d4ed00d36f1` |
+| Corpus | 2, `2d842a350ac2` |
 | Dataset | shop-1, `deb0d82d7012` |
 | DuckDB, Python | 2.0.1, 3.12.15 |
 
-## sqldim, track SEM, run sem-f6d8dc37d7e7
+## sqldim, track SEM, run sem-1999d79620a4
 
-134 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
+135 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
 
 | Rates | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| all | 75 of 80 (93.8%) | 0 of 80 (0.0%) | 27 of 28 (96.4%) | 0 of 31 (0.0%) | 75 of 75 (100.0%) | 51 of 52 (98.1%) | 0 of 26 (0.0%) | 7 of 134 (5.2%) |
+| all | 75 of 80 (93.8%) | 0 of 80 (0.0%) | 27 of 28 (96.4%) | 0 of 31 (0.0%) | 75 of 75 (100.0%) | 52 of 53 (98.1%) | 0 of 27 (0.0%) | 7 of 135 (5.2%) |
 
 | Family | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
 | model | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 1 of 1 (100.0%) | 0 of 3 (0.0%) | 4 of 4 (100.0%) | 2 of 2 (100.0%) | 0 of 2 (0.0%) | 1 of 7 (14.3%) |
 | aggregation | 12 of 12 (100.0%) | 0 of 12 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 12 of 12 (100.0%) | 7 of 7 (100.0%) | 0 of 3 (0.0%) | 0 of 19 (0.0%) |
-| time | 13 of 13 (100.0%) | 0 of 13 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 13 of 13 (100.0%) | 11 of 11 (100.0%) | 0 of 7 (0.0%) | 0 of 24 (0.0%) |
+| time | 13 of 13 (100.0%) | 0 of 13 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 13 of 13 (100.0%) | 12 of 12 (100.0%) | 0 of 8 (0.0%) | 0 of 25 (0.0%) |
 | drill-across | 9 of 9 (100.0%) | 0 of 9 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 9 of 9 (100.0%) | 5 of 5 (100.0%) | 0 of 1 (0.0%) | 0 of 14 (0.0%) |
 | paths | 32 of 32 (100.0%) | 0 of 32 (0.0%) | 7 of 8 (87.5%) | 0 of 8 (0.0%) | 32 of 32 (100.0%) | 19 of 20 (95.0%) | 0 of 12 (0.0%) | 0 of 52 (0.0%) |
 | query structure | 5 of 10 (50.0%) | 0 of 10 (0.0%) | 7 of 7 (100.0%) | 0 of 8 (0.0%) | 5 of 5 (100.0%) | 7 of 7 (100.0%) | 0 of 1 (0.0%) | 6 of 18 (33.3%) |
 
 | Difficulty | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| level 1 | 64 of 68 (94.1%) | 0 of 68 (0.0%) | 27 of 28 (96.4%) | 0 of 31 (0.0%) | 64 of 64 (100.0%) | 45 of 46 (97.8%) | 0 of 20 (0.0%) | 6 of 116 (5.2%) |
+| level 1 | 64 of 68 (94.1%) | 0 of 68 (0.0%) | 27 of 28 (96.4%) | 0 of 31 (0.0%) | 64 of 64 (100.0%) | 46 of 47 (97.9%) | 0 of 21 (0.0%) | 6 of 117 (5.1%) |
 | level 2 | 10 of 11 (90.9%) | 0 of 11 (0.0%) | 0 of 0 | 0 of 0 | 10 of 10 (100.0%) | 5 of 5 (100.0%) | 0 of 5 (0.0%) | 1 of 16 (6.2%) |
 | level 3 | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 0 | 0 of 0 | 1 of 1 (100.0%) | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 2 (0.0%) |
 
 | Support | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
 | supported | 75 of 80 (93.8%) | 0 of 80 (0.0%) | 27 of 28 (96.4%) | 0 of 28 (0.0%) | 75 of 75 (100.0%) | 27 of 28 (96.4%) | 0 of 0 | 5 of 108 (4.6%) |
-| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 3 (0.0%) | 0 of 0 | 24 of 24 (100.0%) | 0 of 26 (0.0%) | 2 of 26 (7.7%) |
+| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 3 (0.0%) | 0 of 0 | 25 of 25 (100.0%) | 0 of 27 (0.0%) | 2 of 27 (7.4%) |
 
 | Paths | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
@@ -122,7 +122,7 @@ its own. The first run had 133 cases.
 | Due | got `successful` | got `unsupported` | got `rejected` | got `error` | got `empty` |
 |---|---|---|---|---|---|
 | `successful` | 70 | 0 | 0 | 5 | 0 |
-| `unsupported` | 0 | 24 | 0 | 2 | 0 |
+| `unsupported` | 0 | 25 | 0 | 2 | 0 |
 | `rejected` | 0 | 1 | 27 | 0 | 0 |
 | `empty` | 0 | 0 | 0 | 0 | 5 |
 
