@@ -27,10 +27,8 @@ from sqldim.core.query.dgm._query_helpers import (
     _check_having_pred,
     _check_qualify_pred,
     _validate_bands,
-    _build_select_list,
     _build_from_joins,
     _semi_additive_expr,
-    rendered_aggregates,
 )
 
 
@@ -368,6 +366,11 @@ class DGMQuery:
             from sqldim.core.query.dgm._drill_across import drill_across_sql
 
             return drill_across_sql(self)
+        from sqldim.core.query.dgm._query_helpers import (
+            _build_select_list,
+            rendered_aggregates,
+        )
+
         aggregates = rendered_aggregates(self)
         windows, outputs = window_band(aggregates, self._window_exprs)
         select_parts = _build_select_list(self, aggregates, windows)
