@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 
+from sqldim.core.query.dgm.annotations import Additivity
+from sqldim.core.query.dgm.model import AnnotationNotDeclared, DGMModel, EdgeKind
 from sqldim.core.query.dgm.nl.pipeline._schemas import (
     EntityResolutionResult,
     QueryCandidate,
@@ -27,8 +29,15 @@ from sqldim.core.query.dgm.runtime._periods import (
     stated_filters,
 )
 from sqldim.core.query.dgm.runtime._relations import declared_labels, roots
+from sqldim.core.query.dgm.runtime._values import occurs
 
-__all__ = ["explained", "says_something", "supported", "unused_words"]
+__all__ = [
+    "explained",
+    "is_of_several_facts",
+    "says_something",
+    "supported",
+    "unused_words",
+]
 
 PLAIN = frozenset(
     """a an the of by per for each every in on at to with and all is are was were
@@ -78,6 +87,55 @@ def says_something(relation: RelationMention, terms: Mapping[str, str]) -> bool:
     return (
         bool(said - _GRAMMAR) or whole or bool(declared_labels(relation.words, terms))
     )
+
+
+def _name_of(model: DGMModel, fact: str) -> set[str]:
+    """The roots of the words that name *fact*: those of its type, and of the
+    relations that connect it to a dimension ("returned" for a return)."""
+    verbs = (e for e in model.edge_types if e.kind is EdgeKind.VERB)
+    labels = [e.label for e in verbs if fact in (e.source, e.target)]
+    parts = re.findall(r"[A-Z]?[a-z]+|[A-Z]+|\d+", fact)
+    return roots(" ".join([*parts, *labels])) - _GRAMMAR
+
+
+def _with_measure(model: DGMModel, name: str) -> set[str]:
+    try:
+        return {a.fact for a in model.annotations(Additivity) if a.key == name}
+    except AnnotationNotDeclared:
+        return set()  # the lattice refuses the question for that
+
+
+def _others(
+    model: DGMModel, measured: tuple[str, str], beside: Collection[str]
+) -> list[str]:
+    """The other facts with that measure that are related to every type of *beside*."""
+    fact, measure = measured
+    pairs = {frozenset((e.source, e.target)) for e in model.edge_types}
+    others = _with_measure(model, measure) - {fact}
+    return [o for o in others if all(frozenset((o, t)) in pairs for t in beside)]
+
+
+def is_of_several_facts(
+    utterance: str,
+    model: DGMModel,
+    measured: tuple[str, str],  # (fact, measure)
+    beside: Collection[str],
+    terms: Mapping[str, str],
+) -> bool:
+    """Whether another fact has the measure too, and no word says which is meant.
+
+    Only the user's word for the measure is looked at, and only if it is the name of
+    it.  Another fact counts if it is related to every one of *beside*, the types
+    that the result is grouped or filtered by: a longer way needs words (D65).
+    """
+    fact, measure = measured
+    if not occurs(measure.replace("_", " "), utterance):
+        return False
+    others = _others(model, measured, beside)
+    own = _name_of(model, fact) - set().union(*(_name_of(model, o) for o in others))
+    labels = {e.label for e in model.edge_types if fact in (e.source, e.target)}
+    named = roots(utterance) & own or declared_labels(utterance, terms) & labels
+    return bool(others) and not named
 
 
 def _is_vague(
