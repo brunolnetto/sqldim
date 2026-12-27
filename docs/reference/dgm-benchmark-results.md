@@ -58,8 +58,8 @@ was fixed since.
 - **Two rules that only DuckDB enforced.** A number compared with a text (AB-SEM-007) is
   not rejected before the query runs, and the matrix declares the gap. An alias that
   the aggregation consumed (AB-SEM-128) is, **since #296**.
-- **One refusal of the wrong kind (#297).** `K_SHORTEST(0)` is an invalid query, and it is
-  reported as a feature that is missing (AB-SEM-110).
+- **One refusal of the wrong kind. Fixed (#297).** `K_SHORTEST(0)` is an invalid query, and
+  it was reported as a feature that is missing (AB-SEM-110).
 
 Outside the corpus, writing the adapter showed one more, **fixed since (#295)**:
 `COUNT(o)` over a fan-out counted the rows and not the distinct `o`. The adapter used
@@ -77,20 +77,20 @@ cases.
 
 | What | Which |
 |---|---|
-| Run | `sem-20c147a08c06`, 2026-12-27 |
-| Runtime | sqldim 2.0.1, commit `20c147a08c06` |
+| Run | `sem-54c7f5ac5e0b`, 2026-12-27 |
+| Runtime | sqldim 2.0.1, commit `54c7f5ac5e0b` |
 | Specification | 0.26, `e0b449b728ca` |
 | Corpus | 3, `d1d20251abb8` |
 | Dataset | shop-1, `deb0d82d7012` |
 | DuckDB, Python | 2.0.1, 3.12.15 |
 
-## sqldim, track SEM, run sem-20c147a08c06
+## sqldim, track SEM, run sem-54c7f5ac5e0b
 
 136 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
 
 | Rates | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| all | 80 of 80 (100.0%) | 0 of 80 (0.0%) | 28 of 29 (96.6%) | 1 of 32 (3.1%) | 80 of 81 (98.8%) | 53 of 54 (98.1%) | 1 of 27 (3.7%) | 1 of 136 (0.7%) |
+| all | 80 of 80 (100.0%) | 0 of 80 (0.0%) | 29 of 29 (100.0%) | 1 of 32 (3.1%) | 80 of 81 (98.8%) | 54 of 54 (100.0%) | 1 of 27 (3.7%) | 1 of 136 (0.7%) |
 
 | Family | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
@@ -98,23 +98,23 @@ cases.
 | aggregation | 12 of 12 (100.0%) | 0 of 12 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 12 of 12 (100.0%) | 7 of 7 (100.0%) | 0 of 3 (0.0%) | 0 of 19 (0.0%) |
 | time | 13 of 13 (100.0%) | 0 of 13 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 13 of 13 (100.0%) | 12 of 12 (100.0%) | 0 of 8 (0.0%) | 0 of 25 (0.0%) |
 | drill-across | 9 of 9 (100.0%) | 0 of 9 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 9 of 9 (100.0%) | 5 of 5 (100.0%) | 0 of 1 (0.0%) | 0 of 14 (0.0%) |
-| paths | 32 of 32 (100.0%) | 0 of 32 (0.0%) | 7 of 8 (87.5%) | 0 of 8 (0.0%) | 32 of 32 (100.0%) | 19 of 20 (95.0%) | 0 of 12 (0.0%) | 0 of 52 (0.0%) |
+| paths | 32 of 32 (100.0%) | 0 of 32 (0.0%) | 8 of 8 (100.0%) | 0 of 8 (0.0%) | 32 of 32 (100.0%) | 20 of 20 (100.0%) | 0 of 12 (0.0%) | 0 of 52 (0.0%) |
 | query structure | 10 of 10 (100.0%) | 0 of 10 (0.0%) | 8 of 8 (100.0%) | 1 of 9 (11.1%) | 10 of 11 (90.9%) | 8 of 8 (100.0%) | 1 of 1 (100.0%) | 0 of 19 (0.0%) |
 
 | Difficulty | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| level 1 | 68 of 68 (100.0%) | 0 of 68 (0.0%) | 28 of 29 (96.6%) | 1 of 32 (3.1%) | 68 of 69 (98.6%) | 47 of 48 (97.9%) | 1 of 21 (4.8%) | 1 of 118 (0.8%) |
+| level 1 | 68 of 68 (100.0%) | 0 of 68 (0.0%) | 29 of 29 (100.0%) | 1 of 32 (3.1%) | 68 of 69 (98.6%) | 48 of 48 (100.0%) | 1 of 21 (4.8%) | 1 of 118 (0.8%) |
 | level 2 | 11 of 11 (100.0%) | 0 of 11 (0.0%) | 0 of 0 | 0 of 0 | 11 of 11 (100.0%) | 5 of 5 (100.0%) | 0 of 5 (0.0%) | 0 of 16 (0.0%) |
 | level 3 | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 0 | 0 of 0 | 1 of 1 (100.0%) | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 2 (0.0%) |
 
 | Support | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| supported | 80 of 80 (100.0%) | 0 of 80 (0.0%) | 28 of 29 (96.6%) | 0 of 29 (0.0%) | 80 of 80 (100.0%) | 28 of 29 (96.6%) | 0 of 0 | 0 of 109 (0.0%) |
+| supported | 80 of 80 (100.0%) | 0 of 80 (0.0%) | 29 of 29 (100.0%) | 0 of 29 (0.0%) | 80 of 80 (100.0%) | 29 of 29 (100.0%) | 0 of 0 | 0 of 109 (0.0%) |
 | declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 1 of 3 (33.3%) | 0 of 1 (0.0%) | 25 of 25 (100.0%) | 1 of 27 (3.7%) | 1 of 27 (3.7%) |
 
 | Paths | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| exercises a path | 34 of 34 (100.0%) | 0 of 34 (0.0%) | 7 of 8 (87.5%) | 0 of 8 (0.0%) | 34 of 34 (100.0%) | 20 of 21 (95.2%) | 0 of 13 (0.0%) | 0 of 55 (0.0%) |
+| exercises a path | 34 of 34 (100.0%) | 0 of 34 (0.0%) | 8 of 8 (100.0%) | 0 of 8 (0.0%) | 34 of 34 (100.0%) | 21 of 21 (100.0%) | 0 of 13 (0.0%) | 0 of 55 (0.0%) |
 
 | NULL | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
@@ -126,7 +126,7 @@ cases.
 |---|---|---|---|---|---|
 | `successful` | 75 | 0 | 0 | 0 | 0 |
 | `unsupported` | 1 | 25 | 0 | 1 | 0 |
-| `rejected` | 0 | 1 | 28 | 0 | 0 |
+| `rejected` | 0 | 0 | 29 | 0 | 0 |
 | `empty` | 0 | 0 | 0 | 0 | 5 |
 
 ### Cases that did not end as the matrix says
@@ -134,7 +134,6 @@ cases.
 | Case | Need | Verdict | What came |
 |---|---|---|---|
 | AB-SEM-007 | `SEM-SCHEMA`, ill-typed | `error` | ConversionException: Conversion Error: Could not convert string "many" to DECIMAL(12,2) |
-| AB-SEM-110 | `SEM-STRATEGY`, k-zero | `misreported` | UnsupportedConstruct: K_SHORTEST needs k ≥ 1 (§3.3), got 0 |
 | AB-SEM-136 | `SEM-RANKING`, rank-without-order | `false_success` | 2 rows: North, 391.00, 1; South, 286.40, 1 |
 
 <!-- END GENERATED -->

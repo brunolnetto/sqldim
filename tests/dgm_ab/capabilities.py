@@ -728,7 +728,7 @@ SEMANTIC: tuple[Capability, ...] = (
         _P,
         (
             f"cases:PP-STR-*@{_IR}",
-            _IDS + "TestStrategies::test_k_must_be_positive",
+            _IDS + "TestStrategies::test_k_is_a_positive_number",
         ),
         (_IDS + "TestStrategies::test_min_weight_needs_declared_weights",),
         "MIN_WEIGHT over a weighted bridge is refused",

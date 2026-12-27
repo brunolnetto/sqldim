@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR 0026).
 
 ### Changed
+- `K_SHORTEST(k)` with a `k` that is not a whole number of at least 1 raises
+  `InvalidQuery`, which names §3.3. It raised `UnsupportedConstruct`, as if another
+  backend could answer it (#297).
 - **Behaviour change:** in Having, Window and Qualify, a bare name that the query
   defines is its output, whatever columns the tables have. DuckDB preferred a column of
   the same name: `RANK() OVER (ORDER BY revenue)` over `revenue = SUM(o.revenue)`

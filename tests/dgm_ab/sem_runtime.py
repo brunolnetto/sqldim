@@ -95,6 +95,7 @@ RULE_OF: tuple[tuple[str, str], ...] = (
     (r"node_resolution=STRICT rejects", "STRICT rejects a missing version"),
     (r"state node_resolution=", "a missing version needs a stated policy"),
     (r"C ∩ L ≠ ∅ is rejected", "a path alias is not an alias of the context"),
+    (r"K_SHORTEST needs a whole k ≥ 1", "K_SHORTEST k ≥ 1"),
     (r"NULL is not a literal", "NULL is not a literal"),
     (r"is not a time-ordered edge type", "a past mode needs a time-ordered path"),
     (

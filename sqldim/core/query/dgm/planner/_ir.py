@@ -88,7 +88,7 @@ class UnsupportedConstruct(PlanIRError):
 
 
 class InvalidQuery(PlanIRError):
-    """The declared model makes the query one the specification rejects.
+    """The specification rejects the query, by itself or over the declared model.
 
     *rule* names the rule, e.g. ``"AD3"``.  A query whose validity the model
     cannot decide raises :class:`UnsupportedConstruct` instead.
