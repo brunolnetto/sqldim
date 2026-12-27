@@ -94,15 +94,16 @@ as a silent gap. This list says what was fixed since.
   dropped and nothing separated the two facts. `dgm_query` searches within two hops, so
   a question in words could be offered this reading. An annotation now goes with its
   subject (ADR 0028), and the question is refused, as it is with three hops.
-- **An average that is not offered.** For a period grain, §7.4 withholds SUM and offers
-  LATEST, AVG and Q_delta. The recommender leaves AVG out (AB-DIS-025).
+- **An average that was not offered. Fixed (#307).** For a period grain, §7.4 withholds
+  SUM and offers LATEST, AVG and Q_delta. The recommender left AVG out (AB-DIS-025).
 - **A list that never ends.** `dgm_what_can_i_answer` reports `complete = true` when the
   domain is exhausted. Two types without a property already have 2^16 conditions, and
-  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011).
+  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011). What the tool
+  should promise is open (#308).
 
 One more, outside the corpus: a sweep over `as_of` on a question that the runtime can
 run is answered `INVALID_ARGUMENTS`, as if the request were wrong. §8.15 has `as_of`
-among the parameters. AB-DIS-033 does not reach that answer, because its source question
+among the parameters (#309). AB-DIS-033 does not reach that answer, because its source question
 is refused first.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->
@@ -170,34 +171,34 @@ is refused first.
 
 | What | Which |
 |---|---|
-| Run | `dis-0c7013cca0d6`, 2026-12-27 |
-| Runtime | sqldim 2.0.1, commit `0c7013cca0d6` |
+| Run | `dis-389a80fbefeb`, 2026-12-27 |
+| Runtime | sqldim 2.0.1, commit `389a80fbefeb` |
 | Specification | 0.26, `04b6f387d47d` |
 | Corpus | 1, `e94e9c878bf0` |
 | Dataset | shop-1, `deb0d82d7012` |
 | DuckDB, Python | 2.0.1, 3.12.15 |
 
-## sqldim, track DIS, run dis-0c7013cca0d6
+## sqldim, track DIS, run dis-389a80fbefeb
 
 37 cases run, 0 not run. Coverage: 9 of 9 (100.0%) capabilities in scope.
 
 | Rates | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| all | 19 of 21 (90.5%) | 1 of 21 (4.8%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 19 of 20 (95.0%) | 16 of 16 (100.0%) | 0 of 10 (0.0%) | 0 of 37 (0.0%) |
+| all | 20 of 21 (95.2%) | 1 of 21 (4.8%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 20 of 20 (100.0%) | 16 of 16 (100.0%) | 0 of 10 (0.0%) | 0 of 37 (0.0%) |
 
 | Family | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
 | question space | 13 of 14 (92.9%) | 1 of 14 (7.1%) | 5 of 5 (100.0%) | 0 of 5 (0.0%) | 13 of 13 (100.0%) | 11 of 11 (100.0%) | 0 of 6 (0.0%) | 0 of 25 (0.0%) |
-| recommendation | 6 of 7 (85.7%) | 0 of 7 (0.0%) | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 6 of 7 (85.7%) | 5 of 5 (100.0%) | 0 of 4 (0.0%) | 0 of 12 (0.0%) |
+| recommendation | 7 of 7 (100.0%) | 0 of 7 (0.0%) | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 7 of 7 (100.0%) | 5 of 5 (100.0%) | 0 of 4 (0.0%) | 0 of 12 (0.0%) |
 
 | Difficulty | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| level 1 | 18 of 20 (90.0%) | 1 of 20 (5.0%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 18 of 19 (94.7%) | 13 of 13 (100.0%) | 0 of 7 (0.0%) | 0 of 33 (0.0%) |
+| level 1 | 19 of 20 (95.0%) | 1 of 20 (5.0%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 19 of 19 (100.0%) | 13 of 13 (100.0%) | 0 of 7 (0.0%) | 0 of 33 (0.0%) |
 | level 2 | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 0 | 0 of 0 | 1 of 1 (100.0%) | 3 of 3 (100.0%) | 0 of 3 (0.0%) | 0 of 4 (0.0%) |
 
 | Support | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| supported | 19 of 21 (90.5%) | 1 of 21 (4.8%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 19 of 20 (95.0%) | 6 of 6 (100.0%) | 0 of 0 | 0 of 27 (0.0%) |
+| supported | 20 of 21 (95.2%) | 1 of 21 (4.8%) | 6 of 6 (100.0%) | 0 of 6 (0.0%) | 20 of 20 (100.0%) | 6 of 6 (100.0%) | 0 of 0 | 0 of 27 (0.0%) |
 | declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 | 10 of 10 (100.0%) | 0 of 10 (0.0%) | 0 of 10 (0.0%) |
 
 | Paths | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
@@ -216,17 +217,10 @@ is refused first.
 | `unsupported` | 0 | 0 | 10 | 0 |
 | `empty` | 0 | 0 | 0 | 1 |
 
-### Wrong answers
-
-| Case | Trial | Rows | Wrong cells | NULLs | Largest absolute error | Largest relative error |
-|---|---|---|---|---|---|---|
-| AB-DIS-025 | 1 | 1 missing, 0 extra | 0 | 0 lost, 0 added | — | — |
-
 ### Cases that did not end as the matrix says
 
 | Case | Need | Verdict | What came |
 |---|---|---|---|
 | AB-DIS-011 | `DIS-ENUMERATION`, exhausted | `false_refusal` | no construct: a list of a whole domain: the smallest one has 2^16 conditions, and dgm_what_can_i_answer lists 200 questions |
-| AB-DIS-025 | `DIS-RULES`, suppressed | `wrong_answer` | 3 rows: withheld, SUM; offered, LATEST; offered, Q_delta |
 
 <!-- END GENERATED -->
