@@ -190,6 +190,12 @@ class TestUnusedWords:
         ("revenue", [("SUM", "total")], [], "does not occur"),
         ("mean revenue", [("SUM", "mean")], [], "'mean' alone states AVG, not SUM"),
         ("mean revenue", [], [], "was not used"),
+        ("How many units each", [("SUM", "units")], [], None),  # #340
+        ("number of units", [("SUM", "units")], [], None),
+        ("total freight", [("SUM", "freight")], [], None),
+        ("total freight", [("AVG", "freight")], [], "'total' is in the utterance"),
+        ("how many big units", [("SUM", "units")], [], "was not used"),
+        ("how many prices", [("AVG", "prices")], [], "was not used"),
     ],
 )
 def test_the_words_state_the_function(

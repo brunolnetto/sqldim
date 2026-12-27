@@ -413,6 +413,42 @@ async def test_a_term_given_up_without_a_lookup_goes_back_once() -> None:
     assert len(await _entity_turns(SAID, lost, lost)) == 2
 
 
+async def test_a_term_that_is_used_and_unresolved_goes_back_once() -> None:
+    """#340: the agent says whether the word computes or ranks."""
+    both = GOOD | {"unresolved": ["total"]}
+    _, (retry, _) = await _entity_turns(SAID, both, GOOD)
+    assert "['total'] are used in functions and listed as unresolved" in retry
+    # the model insists: the term is asked to the user, and the turn does not fail
+    assert len(await _entity_turns(SAID, both, both)) == 2
+
+
+@pytest.mark.parametrize(
+    ("said", "sent_back", "asked"),
+    [
+        ("which region placed the highest turnover", 0, ["highest"]),
+        ("the highest turnover placed by region", 1, []),
+    ],
+)
+async def test_a_word_that_may_rank_is_asked(
+    said: str, sent_back: int, asked: list[str]
+) -> None:
+    """The region with the highest turnover is not the highest of each region."""
+    top = {"fn": "MAX", "alias": "s", "prop": "revenue", "words": "highest"}
+    region = {"alias": "c", "prop": "region"}
+    sure = GOOD | {"functions": [top], "node_aliases": {}}
+    sure |= {"resolved": [region, *GOOD["resolved"]]}
+    unsure = sure | {"unresolved": ["highest"]}
+    assert (await _entity_run(said, sure))[0].unresolved == asked
+    _, told = await _entity_run(said, unsure, unsure, unsure)
+    assert sum("are used in functions" in t for t, _ in told) == sent_back
+
+
+async def test_the_highest_of_all_needs_no_group() -> None:
+    top = {"fn": "MAX", "alias": "s", "prop": "revenue", "words": "highest"}
+    out, _ = await _entity_run("highest turnover placed", GOOD | {"functions": [top]})
+    assert out.unresolved == []
+
+
 async def test_a_term_unresolved_after_a_lookup_is_accepted() -> None:
     seen = []
 

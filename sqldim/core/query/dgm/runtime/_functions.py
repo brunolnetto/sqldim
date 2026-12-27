@@ -14,6 +14,7 @@ is no such word.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
@@ -31,6 +32,7 @@ __all__ = [
     "GroundedFunction",
     "function_problems",
     "is_additive",
+    "may_rank",
     "refuse_function",
 ]
 
@@ -50,6 +52,10 @@ AGG_TERMS: Mapping[str, str] = {
 }
 
 
+_EXTREMES = ("MIN", "MAX")
+_GROUP = re.compile(r"\b(?:each|every|per|by)\b", re.IGNORECASE)
+
+
 @dataclass(frozen=True)
 class GroundedFunction:
     """``fn`` over ``alias.prop``, or the count of the records of ``alias``."""
@@ -60,6 +66,16 @@ class GroundedFunction:
     words: str
 
 
+def _leads(term: str, fn: str, functions: Iterable[tuple[str, str]], text: str) -> bool:
+    """Whether *term* stands right before the words of a function that it states,
+    as in "how many units" for the total of a quantity whose words are "units"."""
+    return any(
+        (stated == fn or (stated, fn) == ("SUM", "COUNT"))
+        and occurs(f"{term} {words}", text)
+        for stated, words in functions
+    )
+
+
 def function_problems(
     utterance: str,
     functions: Iterable[tuple[str, str]],  # (fn, words)
@@ -67,7 +83,7 @@ def function_problems(
     terms: Mapping[str, str],
 ) -> list[str]:
     """What is wrong with the stated *functions*; *quoted* are the other terms."""
-    problems, said = [], list(quoted)
+    problems, said, functions = [], list(quoted), list(functions)
     known = {term.casefold(): fn for term, fn in terms.items()}
     for fn, words in functions:
         said.append(words)
@@ -79,10 +95,25 @@ def function_problems(
                 f"{words!r} alone states {stated}, not {fn}; if the user's phrase "
                 "is longer, quote all of it"
             )
-    for term in known:
-        if occurs(term, utterance) and not any(occurs(term, w) for w in said):
+    for term, fn in known.items():
+        used = not occurs(term, utterance) or any(occurs(term, w) for w in said)
+        if not used and not _leads(term, fn, functions, utterance):
             problems.append(f"{term!r} is in the utterance and was not used")
     return problems
+
+
+def may_rank(utterance: str, functions: Iterable[tuple[str, str]]) -> list[str]:
+    """The words that state MIN or MAX, or that rank the results.
+
+    "The highest sale of each shop" is a MAX.  With no word that names a group,
+    "highest" may as well pick the one shop.  Only words of ``AGG_TERMS`` count:
+    the group words are English too.
+    """
+    extremes = {fn: [t for t, f in AGG_TERMS.items() if f == fn] for fn in _EXTREMES}
+    if _GROUP.search(utterance):
+        return []
+    stated = ((words, extremes.get(fn, ())) for fn, words in functions)
+    return [words for words, terms in stated if any(occurs(t, words) for t in terms)]
 
 
 def is_additive(space: Space, type_: str, prop: str) -> bool:
