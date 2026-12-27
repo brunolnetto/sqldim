@@ -314,7 +314,8 @@ class TestRefused:
         fine = ask("r", "Customer.id", "Customer.region", "Refund")
         refused(correlate(ask(*self.SOLD), fine, ["Customer.id"]), "DA2")
         fine_too = ask("s", "Customer.id", "Customer.region", "Sale.revenue")
-        refused(correlate(fine_too, fine, ["Customer.id"]), "DA2")
+        coarser = correlate(fine_too, fine, ["Customer.id"])
+        refused(coarser, "DA2", CallStatus.REJECTED)  # both have the same two keys
 
     def test_a_dimension_not_conformed_for_both_facts(self) -> None:
         visits = ask("v", "Customer.id", "Visit.minutes")
