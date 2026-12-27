@@ -55,6 +55,10 @@ class GroundedValue:
     words: str
     value: Scalar
 
+    @property
+    def ref(self) -> str:
+        return f"{self.alias}.{self.prop}"
+
 
 # ---------------------------------------------------------------------------
 # The words

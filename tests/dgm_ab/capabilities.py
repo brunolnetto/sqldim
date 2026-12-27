@@ -1348,25 +1348,25 @@ LANGUAGE: tuple[Capability, ...] = (
         _P,
         (
             _PIPE + "TestTerms::test_the_meaning_continues_the_same_question",
+            _PIPE + "TestPeriods::test_the_dates_continue_the_same_question",
             _FUNCTIONS + "test_an_additive_measure_is_summed_and_this_is_said",
         ),
         (
             _OUT + "a_turn_cannot_end_as_ambiguous_or_underspecified",
             _FUNCTIONS + "test_a_price_has_no_default",
         ),
-        f"{_SCRIPTED}. A part is asked only if the question has words for it, "
-        "such as “the period”, and only when a user is there",
+        f"{_SCRIPTED}. A period without dates is named as what is missing. Any other "
+        "part is asked only if the question has words for it and a user is there",
         (
             _ok(
                 "authorised-default",
                 "“the freight cost of each warehouse”: the total, by a default that is "
                 "disclosed",
             ),
-            _gap(
+            Need(
                 "missing-period",
                 "“sales in the period” without a user, no period given",
-                _REFUSED,
-                expects="underspecified",
+                "underspecified",
             ),
             _gap(
                 "missing-measure",

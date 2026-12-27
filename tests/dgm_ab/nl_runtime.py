@@ -133,11 +133,12 @@ def _broke(kind: str, message: str, context: Mapping[str, Any]) -> Error:
 def _refused(kind: ToolErrorKind, message: str, context: Mapping[str, Any]) -> Any:
     """The outcome of a call that gives no answer and asks for no choice."""
     cause = context.get("cause")
+    if cause == Refusal.UNDERSPECIFIED:
+        parts = context.get("missing") or [context.get("rule") or message]
+        return Underspecified(missing=tuple(parts))
     terms = tuple(context.get("unresolved") or ())
     if terms or cause == Refusal.UNINTERPRETABLE:
         return Uninterpretable(terms=tuple(dict.fromkeys(terms)) or (message,))
-    if cause == Refusal.UNDERSPECIFIED:
-        return Underspecified(missing=(context.get("rule") or message,))
     if kind in _NOT_BUILT or cause == Refusal.UNSUPPORTED:
         return UnsupportedOutcome(feature=message, error_type=kind.value)
     if cause == Refusal.REJECTED or context.get("rule"):
@@ -393,6 +394,8 @@ def _with_a_user(fixture: Fixture, question: QuestionInput, model: Any) -> Told:
         return told._replace(readings=taken, others=(*others, *told.others))
     if end["type"] == "term":
         return Told(Uninterpretable(terms=(end["term"], *end["other_terms"])))
+    if end["type"] == "missing":
+        return Told(Underspecified(missing=tuple(end["missing"])))
     if end["type"] == "clarifications":
         return Told(_broke("OVER_BUDGET", "the reading picked is too expensive", {}))
     names = (*found, *(f"other-{i}" for i in range(1, 3)))

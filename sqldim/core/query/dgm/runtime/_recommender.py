@@ -68,7 +68,12 @@ from sqldim.core.query.dgm.runtime._spec import (
     encode_spec,
     spec_hash,
 )
-from sqldim.core.query.dgm.runtime._values import GroundedValue
+from sqldim.core.query.dgm.runtime._periods import (
+    HOW_TO_STATE,
+    stated_filters,
+    undated_period,
+)
+from sqldim.core.query.dgm.runtime._values import GroundedValue, occurs
 
 __all__ = [
     "Grounding",
@@ -293,6 +298,28 @@ def _stated(entity: object, name: str) -> Sequence[object]:
     return (get(name) if get else getattr(entity, name, None)) or ()
 
 
+def _refuse_unknown(
+    unresolved: list[str], temporal: object, values: Iterable[GroundedValue]
+) -> None:
+    """Refuse a term that nothing explains, and a period without dates (D67).
+
+    The entity agent may list the words of that period too: they are explained.
+    """
+    period = undated_period(temporal, stated_filters(values))
+    unknown = [t for t in unresolved if period is None or not occurs(t, period)]
+    if unknown:
+        raise NoCandidates(
+            f"terms {unknown} are unresolved; they are asked back, not guessed",
+            Refusal.UNINTERPRETABLE,
+        )
+    if period is not None:
+        raise NoCandidates(
+            f"{period!r} has no dates; {HOW_TO_STATE}",
+            Refusal.UNDERSPECIFIED,
+            missing=("period",),
+        )
+
+
 def _grounding(
     entity: object, temporal: object, compositional: object, use_defaults: bool
 ) -> Grounding:
@@ -309,18 +336,13 @@ def _grounding(
         raise InvalidRuntimeArgument(
             f"grounding results are of different utterance versions {sorted(versions)}"
         )
-    unresolved = list(_field(entity, "unresolved"))
-    if unresolved:
-        raise NoCandidates(
-            f"terms {unresolved} are unresolved; they are asked back, not guessed",
-            Refusal.UNINTERPRETABLE,
-        )
+    values = tuple(_value(v) for v in _field(entity, "values"))
+    _refuse_unknown(list(_field(entity, "unresolved")), temporal, values)
     resolved = tuple(
         (str(_field(r, "alias")), str(_field(r, "prop")))
         for r in _field(entity, "resolved")
     )
     aliases = dict(_field(entity, "node_aliases"))
-    values = tuple(_value(v) for v in _field(entity, "values"))
     return Grounding(
         versions.pop(),
         resolved,

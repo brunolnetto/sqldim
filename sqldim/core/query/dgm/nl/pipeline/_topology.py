@@ -213,6 +213,11 @@ def route_after_entities(s: m.NLInterfaceState) -> str:
     return "ask" if s.entity_result.unresolved and not s.use_defaults else "resolved"
 
 
+def route_after_time(s: m.NLInterfaceState) -> str:
+    """A period without dates is asked, if somebody is there to answer."""
+    return "ask" if n.missing_period(s) and not s.use_defaults else "stated"
+
+
 def route_after_term(s: m.NLInterfaceState) -> str:
     if s.entity_result is None:  # the new text has not been read yet
         return "reresolve"
@@ -248,7 +253,6 @@ def route_after_rewrite(s: m.NLInterfaceState) -> str:
 
 #: Unconditional successors (``None`` ends the turn).
 EDGES: dict[str, str | None] = {
-    "temporal_classification": "compositional_detection",
     "compositional_detection": "candidate_generation",
     "candidate_generation": "candidate_ranking",
     "candidate_ranking": "confirmation_loop",
@@ -264,6 +268,10 @@ BRANCHES: dict[str, tuple[Router, dict[str, str]]] = {
     "entity_resolution": (
         route_after_entities,
         {"resolved": "temporal_classification", "ask": "term_clarification"},
+    ),
+    "temporal_classification": (
+        route_after_time,
+        {"stated": "compositional_detection", "ask": "term_clarification"},
     ),
     "term_clarification": (
         route_after_term,

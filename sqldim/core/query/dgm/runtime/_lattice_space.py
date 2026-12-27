@@ -63,6 +63,11 @@ from sqldim.core.query.dgm.runtime._errors import (
     UnsupportedOperation,
 )
 from sqldim.core.query.dgm.runtime._functions import is_additive, refuse_function
+from sqldim.core.query.dgm.runtime._periods import (
+    is_dated,
+    period_words,
+    stated_filters,
+)
 from sqldim.core.query.dgm.runtime._recommender import (
     Grounding,
     Listing,
@@ -467,6 +472,9 @@ def _refuse_intents(g: Grounding) -> None:
         return [v for v in found if v is not None]
 
     temporal = stated(g.temporal, "mode", "property_", "window_type")
+    period = period_words(g.temporal)
+    if period is not None and is_dated(period, stated_filters(g.values)):
+        temporal = []  # its dates are filters, and each option names them (D67)
     if temporal:
         raise UnsupportedOperation(
             f"the question lattice has no lowering for a time pattern or window "

@@ -43,7 +43,6 @@ def misread(message: str, *grounding: Any, **parts: Any) -> dict[str, Any]:
 MISREPORTED = {
     "AB-NL-012": "uninterpretable",  # no measure is named, and none is offered
     "AB-NL-014": "uninterpretable",  # a word is of one measure or of none
-    "AB-NL-016": "uninterpretable",  # it cannot ask for a period
 }
 
 
@@ -62,7 +61,7 @@ def _first_trial(seen: tuple[Any, Any]) -> tuple[Any, int, Any]:
 
 def test_every_supported_case_can_be_answered(ideal_run: dict[str, CaseResult]) -> None:
     ends = {i: ideal_run[i].verdict for i in SUPPORTED}
-    assert len(ends) == 17 and set(ends.values()) == {"correct"}, ends
+    assert len(ends) == 18 and set(ends.values()) == {"correct"}, ends
 
 
 def test_every_gap_ends_as_it_is_known_to(ideal_run: dict[str, CaseResult]) -> None:
@@ -78,6 +77,9 @@ def test_what_was_heard_of_an_ideal_reader(ideal_run: dict[str, CaseResult]) -> 
     assert route.questions == 1 and route.settled.kind == "successful"
     same = ideal_run["AB-NL-011"].heard
     assert same is not None and same.agree is True and same.questions == 0
+    period = ideal_run["AB-NL-016"].heard  # one type alone is still a gap (022)
+    assert period is not None and period.settled is not None
+    assert period.settled.kind == "unsupported"
     default = ideal_run["AB-NL-015"].heard
     assert default is not None and len(default.assumed) == 1
 

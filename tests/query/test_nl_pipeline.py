@@ -206,6 +206,46 @@ def _terms(*unknown: str) -> Any:
     return entity
 
 
+class TestPeriods:
+    """A period without dates is asked; the answer takes its place (D67)."""
+
+    WORDS = {"window_type": "PERIOD", "words": "in the period", "confidence": 1.0}
+
+    def _script(self) -> Script:
+        nothing = {"confidence": 0.0}
+        return Script(
+            temporal=lambda p: self.WORDS if "in the period" in p else nothing
+        )
+
+    async def test_the_dates_continue_the_same_question(self) -> None:
+        c = Conversation(world(), self._script())
+        asked = await c.ask("customers in the period")
+        assert (asked["type"], asked["reason"]) == ("missing", "MISSING_PART")
+        assert (asked["about"], asked["missing"]) == ("period", ["period"])
+        assert (asked["term"], asked["question"]) == (
+            "in the period",
+            "customers in the period",
+        )
+        assert (await c.state()).outcome is TurnOutcome.PENDING
+        shown = await c.answer(action="explain", text="of 2024")
+        assert (shown["type"], shown["question"]) == ("candidates", "customers of 2024")
+
+    async def test_another_question_may_be_asked_instead(self) -> None:
+        c = Conversation(world(), self._script())
+        await c.ask("customers in the period")
+        shown = await c.answer(action="refine", text="all customers")
+        assert (shown["type"], shown["question"]) == ("candidates", "all customers")
+
+    async def test_an_invalid_answer_does_not_advance(self) -> None:
+        c = Conversation(world(), self._script())
+        await c.ask("customers in the period")
+        again = await c.answer(action="more")
+        assert again["missing"] == ["period"] and "not valid" in again["error"]
+        await c.answer(action="more")
+        s = await c.answer(action="more")
+        assert s.outcome is TurnOutcome.ABANDONED and s.options is None
+
+
 class TestTerms:
     async def test_the_meaning_continues_the_same_question(self) -> None:
         c = Conversation(world(), Script(entity=_terms("churn")))

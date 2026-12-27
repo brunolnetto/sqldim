@@ -28,12 +28,14 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     TemporalClassificationResult,
     ValueMention,
 )
+from sqldim.core.query.dgm.runtime._periods import period_words
 from sqldim.core.query.dgm.runtime import (
     GroundedEntityRegistry,
     InvalidValue,
     NotConfigured,
     UnknownIdentifier,
     function_problems,
+    occurs,
     read_value,
     relation_problems,
 )
@@ -174,6 +176,19 @@ def _declared_key(
     return out
 
 
+def _quoted_time(
+    ctx: Ctx, out: TemporalClassificationResult
+) -> TemporalClassificationResult:
+    """Send back words that are not in the question, and a period without any."""
+    needed = period_words(out) or out.words
+    if needed and not occurs(out.words, str(ctx.prompt or "")):
+        raise ModelRetry(
+            f"words: {out.words!r} does not occur in the utterance. Quote the user's "
+            "exact words for the time"
+        )
+    return out
+
+
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
 
@@ -284,8 +299,10 @@ _ENTITY = (
 )
 _TEMPORAL = (
     "Classify temporal intent. Map to exactly one of: mode, property_ or "
-    "window_type. If there is no temporal intent, leave all of them null with "
-    "confidence 0."
+    "window_type. PERIOD is a stretch of time that the user names, with dates "
+    "('from March to May') or without ('in the period'). Give the user's exact "
+    "words for it in words. If there is no temporal intent, leave all of them "
+    "null with confidence 0."
 )
 _COMPOSITIONAL = (
     "Detect multi-question composition. UNION='or'; INTERSECT='and both'; "
@@ -303,7 +320,8 @@ _EXPLANATION = (
     "unless a job ticket is present, or that a result exists unless one is "
     "supplied. You are not given the rows: never state a value of the result. "
     "Repeat every warning. If there is an error, say what failed; if "
-    "terms are unresolved, ask the user what they mean."
+    "terms are unresolved, ask the user what they mean. If a part is missing, ask "
+    "for it."
 )
 
 
@@ -330,11 +348,13 @@ def build_agents(model: Any) -> NLAgents:
     entity.output_validator(_declared_entities)
     compositional = _agent(model, CompositionalDetectionResult, _COMPOSITIONAL)
     compositional.output_validator(_declared_key)
+    temporal = _agent(model, TemporalClassificationResult, _TEMPORAL)
+    temporal.output_validator(_quoted_time)
     explanation = _agent(model, ExplanationRenderResult, _EXPLANATION)
     explanation.output_validator(_only_supplied_numbers)
     return NLAgents(
         entity=entity,
-        temporal=_agent(model, TemporalClassificationResult, _TEMPORAL),
+        temporal=temporal,
         compositional=compositional,
         ranking=_agent(model, CandidateRankingResult, _RANKING),
         explanation=explanation,

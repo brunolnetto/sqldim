@@ -233,7 +233,8 @@ def _asked(
 
 def _unused(s: NLInterfaceState) -> list[str]:
     assert s.selected is not None and s.entity_result is not None
-    return unused_words(s.utterance, s.entity_result, [s.selected.description])
+    described = [s.selected.description]
+    return unused_words(s.utterance, s.entity_result, described, s.temporal_result)
 
 
 def _filled(s: NLInterfaceState) -> list[str]:

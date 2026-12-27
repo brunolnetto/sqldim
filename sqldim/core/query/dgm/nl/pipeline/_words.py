@@ -17,6 +17,12 @@ from collections.abc import Collection, Iterable, Iterator, Sequence
 from sqldim.core.query.dgm.nl.pipeline._schemas import (
     EntityResolutionResult,
     QueryCandidate,
+    TemporalClassificationResult,
+)
+from sqldim.core.query.dgm.runtime._periods import (
+    is_dated,
+    period_words,
+    stated_filters,
 )
 
 __all__ = ["explained", "supported", "unused_words"]
@@ -102,11 +108,26 @@ def explained(utterance: str, term: str, meaning: str) -> str:
     return text if term.strip() and found else f"{utterance}, {meaning}"
 
 
+def _of_a_dated_period(
+    e: EntityResolutionResult, temporal: TemporalClassificationResult | None
+) -> set[str]:
+    period = period_words(temporal) or ""
+    dated = is_dated(period, stated_filters(e.values))
+    return {"period"} if dated and "period" in period.casefold() else set()
+
+
 def unused_words(
-    utterance: str, e: EntityResolutionResult, descriptions: Collection[str]
+    utterance: str,
+    e: EntityResolutionResult,
+    descriptions: Collection[str],
+    temporal: TemporalClassificationResult | None = None,
 ) -> list[str]:
-    """The words of *utterance* that no question described uses, in order."""
+    """The words of *utterance* that no question described uses, in order.
+
+    The word "period" is used if the words of the period give it its dates.
+    """
     used = {_stem(w) for v in e.values for w in _COMPARES[v.op].split()}
+    used |= _of_a_dated_period(e, temporal)
     used |= {w for d in descriptions for w in _named(d)}
     text = re.sub(r"['’]s\b", "", utterance.casefold())
     quoted = [*_quoted(e), *_stated_relations(e, descriptions)]
@@ -115,16 +136,22 @@ def unused_words(
 
 
 def _accounting(
-    utterance: str, e: EntityResolutionResult, readings: list[QueryCandidate]
+    utterance: str,
+    e: EntityResolutionResult,
+    readings: list[QueryCandidate],
+    temporal: TemporalClassificationResult | None,
 ) -> list[QueryCandidate]:
     """Those with a route that the words name, if they account for every word."""
     said = [r for r in readings if not r.unsaid]
-    unused = unused_words(utterance, e, [r.description for r in said])
+    unused = unused_words(utterance, e, [r.description for r in said], temporal)
     return said if said and not unused else readings
 
 
 def supported(
-    utterance: str, e: EntityResolutionResult, readings: Sequence[QueryCandidate]
+    utterance: str,
+    e: EntityResolutionResult,
+    readings: Sequence[QueryCandidate],
+    temporal: TemporalClassificationResult | None = None,
 ) -> tuple[list[QueryCandidate], list[QueryCandidate]]:
     """The *readings* that the words support, and those that they do not (D65).
 
@@ -133,6 +160,7 @@ def supported(
     aside only if another reading accounts for every word: a word that is left
     over may be the one that names it.
     """
-    kept = _accounting(utterance, e, [r for r in readings if _uses(e, r)])
+    using = [r for r in readings if _uses(e, r)]
+    kept = _accounting(utterance, e, using, temporal)
     kept = kept or list(readings)
     return kept, [r for r in readings if r not in kept]

@@ -43,8 +43,13 @@ from sqldim.core.query.dgm.runtime import (
     RuntimeAPIError,
     UnsupportedOperation,
 )
+from sqldim.core.query.dgm.runtime._periods import (
+    HOW_TO_STATE,
+    stated_filters,
+    undated_period,
+)
 
-__all__ = ["MAX_GATE_ROUNDS", "PAGE_K", "NodeContext"]
+__all__ = ["MAX_GATE_ROUNDS", "PAGE_K", "NodeContext", "missing_period"]
 
 MAX_GATE_ROUNDS = 5
 """Budget-gate evaluations per conversation turn."""
@@ -243,27 +248,51 @@ def _restart(s: NLInterfaceState, utterance: str) -> Update:
     }
 
 
-async def term_clarification(s: NLInterfaceState, c: NodeContext) -> Update:
-    """Ask what one term means and wait; the rest of the question is kept.
+def missing_period(s: NLInterfaceState) -> str | None:
+    """The words of a period that has no dates (D67)."""
+    if s.temporal_result is None or s.entity_result is None:
+        return None
+    return undated_period(s.temporal_result, stated_filters(s.entity_result.values))
 
-    The meaning takes the place of the term, and the question is read again, so
+
+def _unknown_word(term: str, others: list[str]) -> Update:
+    return {
+        "type": "term",
+        "reason": "UNKNOWN_WORD",
+        "about": "word",
+        "term": term,
+        "other_terms": others,
+        "prompt": f"What does {term!r} mean here? Explain it in words of the "
+        "data, or refine with a new question.",
+    }
+
+
+def _missing_dates(term: str) -> Update:
+    return {
+        "type": "missing",
+        "reason": "MISSING_PART",
+        "about": "period",
+        "term": term,
+        "missing": ["period"],
+        "prompt": f"Which dates are {term!r}? {HOW_TO_STATE.capitalize()}. Or refine "
+        "with a new question.",
+    }
+
+
+async def term_clarification(s: NLInterfaceState, c: NodeContext) -> Update:
+    """Ask what one term means, or which dates a period has, and wait.
+
+    The answer takes the place of the words, and the question is read again, so
     whatever the user explains is checked like any words of theirs.
     """
     assert s.entity_result is not None
-    term, *others = s.entity_result.unresolved
-    answer = interrupt(
-        {
-            "type": "term",
-            "reason": "UNKNOWN_WORD",
-            "about": "word",
-            "term": term,
-            "other_terms": others,
-            "question": s.utterance,
-            "error": s.selection_error,
-            "prompt": f"What does {term!r} mean here? Explain it in words of the "
-            "data, or refine with a new question.",
-        }
-    )
+    period = missing_period(s)
+    if period is None:
+        term, *others = s.entity_result.unresolved
+        asks = _unknown_word(term, others)
+    else:
+        term, asks = period, _missing_dates(period)
+    answer = interrupt({**asks, "question": s.utterance, "error": s.selection_error})
     sel = _read_selection(answer, ("explain", "refine"))
     if isinstance(sel, str):
         return {"selection_error": sel, "invalid_picks": s.invalid_picks + 1}
@@ -325,7 +354,9 @@ async def confirmation_loop(s: NLInterfaceState, c: NodeContext) -> Update:
             "total": options.total,
             "complete": options.complete,
             "ranking_discarded": options.ranking_discarded,
-            "unused_words": unused_words(s.utterance, e, described) if e else [],
+            "unused_words": unused_words(s.utterance, e, described, s.temporal_result)
+            if e
+            else [],
             "error": s.selection_error,
             "prompt": "Pick one by candidate_id, send new text to refine, "
             "or ask for more.",
