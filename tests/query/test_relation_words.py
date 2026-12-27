@@ -52,6 +52,25 @@ def test_whose_meaning_is_known(words: str, labels: str, vague: bool) -> None:
     assert _is_vague(mention, TERMS) is vague
 
 
+@pytest.mark.parametrize(
+    ("words", "labels", "vague"),
+    [
+        ("the date on the order", "ordered_on", True),
+        ("the date on the Orders", "ordered_on", True),
+        ("ordered", "ordered_on", False),
+        ("the day the order was ordered", "ordered_on", False),
+        ("scan", "reports", False),  # the schema declares it
+        ("of", "ordered_in", False),
+    ],
+)
+def test_the_name_of_a_record_is_no_name_of_a_relation(
+    words: str, labels: str, vague: bool
+) -> None:
+    """ "Order" and "ordered" have one root, and only the form tells them apart."""
+    mention = RelationMention(labels=labels.split(), words=words)
+    assert _is_vague(mention, TERMS, {"order", "line", "scan"}) is vague
+
+
 def test_the_forms_of_a_verb_have_one_root() -> None:
     for forms in (
         "carry carries carried",

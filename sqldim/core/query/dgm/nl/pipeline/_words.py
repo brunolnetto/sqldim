@@ -62,24 +62,35 @@ def _route(description: str) -> str:
     return description.rpartition("; through ")[2]
 
 
-def _is_vague(relation: RelationMention, terms: Mapping[str, str]) -> bool:
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text.casefold())
+
+
+def _is_vague(
+    relation: RelationMention, terms: Mapping[str, str], records: Collection[str] = ()
+) -> bool:
     """Whether only the language model says what the words of *relation* mean.
 
     They are not the name of the relation ("carry" for ``carries``), and the
     schema does not declare them for it.  Words of the grammar alone, such as
     "of", state nothing that could be another relation.
+
+    *records* are words that name a kind of record.  In "the date on the order"
+    the order is one, and not the relation ``ordered_on``; "ordered" is.
     """
     said = roots(relation.words) - _GRAMMAR
+    others = (w for w in _words(relation.words) if _stem(w) not in records)
     named = set().union(*map(roots, relation.labels)) - _GRAMMAR
     declared = declared_labels(relation.words, terms) & {*relation.labels}
-    return bool(said) and not said & named and not declared
+    return bool(said) and not roots(" ".join(others)) & named and not declared
 
 
 def _certain(
     e: EntityResolutionResult, terms: Mapping[str, str]
 ) -> list[RelationMention]:
     """The relations whose meaning does not come from the language model alone."""
-    return [r for r in e.relations if not _is_vague(r, terms)]
+    records = {_stem(w) for term in e.node_aliases for w in _words(term)}
+    return [r for r in e.relations if not _is_vague(r, terms, records)]
 
 
 def _uses(relations: Iterable[RelationMention], reading: QueryCandidate) -> bool:
@@ -135,7 +146,7 @@ def _named(description: str) -> Iterator[str]:
     """The words of a description, without its filter: values are quoted."""
     computed, *_ = description.split(";")
     for part in (computed, _route(description)):
-        yield from (_stem(w) for w in re.findall(r"[^\W_]+", part.casefold()))
+        yield from map(_stem, _words(part))
 
 
 def _pattern(term: str) -> str:

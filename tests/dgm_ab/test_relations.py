@@ -189,6 +189,22 @@ class TestAWordLeftOver:
         assert len(aside) == 3
         assert all("does not use the relation in 'the date" in a for a in aside)
 
+    @pytest.mark.parametrize("term", ["order", "Orders", "order lines"])
+    def test_the_name_of_a_record_does_not_state_a_relation(self, term: str) -> None:
+        """The agent leaves the other date out, and "order" is a record (#351)."""
+        reading = by_month(("going by the date on the order", "ordered_on"))
+        result = ask(MONTH, reading | {"node_aliases": {term: "t_order_line"}})
+        assert result.error is not None
+        assert result.error.kind is ToolErrorKind.NEEDS_CLARIFICATION
+        said = " ".join(o["description"] for o in result.error.context["options"])
+        assert "ordered_on" in said and "promised_on" in said
+
+    def test_the_verb_states_it_beside_the_record(self) -> None:
+        text = "What was the total revenue of the orders by month it was ordered?"
+        reading = by_month(("ordered", "ordered_on"))
+        result = ask(text, reading | {"node_aliases": {"orders": "t_order_line"}})
+        assert rows(result) == expected("AB-NL-013", "ordered")
+
     def test_it_brings_back_a_type_that_no_word_names(self) -> None:
         """No relation is stated: "going" could be about a shipment."""
         result = ask(MONTH, by_month())

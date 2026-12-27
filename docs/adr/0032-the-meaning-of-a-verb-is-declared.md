@@ -33,3 +33,4 @@ ADR 0029 foresaw this and left its frequency to be measured. The model was wrong
 - Forms of a word are compared by an English root ("scanned", "scans"). An irregular form, such as "sent" for `sends`, has to be declared.
 - A language model that quotes the verb inside another term, "carrier handle" for a carrier, hides it: no relation is stated and no word is left over, so the question is answered.
 - The name of a relation is trusted as before: if "ordered" could also mean another relation and the model leaves that out, the other one is set aside and named.
+- A word that names a kind of record in the same question is not the name of a relation, although the roots are the same (#351): "the date on the order" does not state `ordered_on`, and "ordered" does. This rests on the agent naming the record.
