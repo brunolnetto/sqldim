@@ -193,7 +193,8 @@ def _hops_at(p: PathExists, visible: frozenset[str]) -> PathExists:
     now = _CTX.get().instant
     if now is None:
         return p
-    names, hops = set(visible) | set(_path_aliases(p.hops)), []
+    names = set(visible) | set(_path_aliases(p.hops))
+    hops: list[PathHop | PathRepeat] = []
     plain = p.mode is None and p.strategy == "ALL"
     for h in p.hops:
         out: list[PathHop] = []
@@ -202,7 +203,10 @@ def _hops_at(p: PathExists, visible: frozenset[str]) -> PathExists:
             read, now = _hop_at(b, now)
             out += read
         if len(out) == len(body):
-            hops += [replace(h, body=tuple(out))] if isinstance(h, PathRepeat) else out
+            if isinstance(h, PathRepeat):
+                hops.append(replace(h, body=tuple(out)))
+            else:
+                hops += out
             continue
         if isinstance(h, PathRepeat) or not plain:
             raise UnsupportedConstruct(
