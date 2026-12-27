@@ -31,6 +31,7 @@ from sqldim.core.query.dgm.planner._ir import (
     Disj,
     DrillAcross,
     Fragment,
+    InvalidQuery,
     Join,
     Literal,
     Neg,
@@ -357,7 +358,7 @@ def _strategy(pp: "PathPred") -> tuple[str, int | None]:
     if isinstance(s, K_SHORTEST):
         k = s.k
         if isinstance(k, bool) or not isinstance(k, int) or k < 1:
-            raise UnsupportedConstruct(f"K_SHORTEST needs k ≥ 1 (§3.3), got {k!r}")
+            raise InvalidQuery("§3.3", f"K_SHORTEST needs a whole k ≥ 1, got {k!r}")
         return "K_SHORTEST", k
     if isinstance(s, (SHORTEST, MIN_WEIGHT)):
         return type(s).__name__, None

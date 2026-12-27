@@ -456,9 +456,14 @@ class TestStrategies:
         with pytest.raises(UnsupportedConstruct, match="to_sql"):
             _placed(SHORTEST()).to_sql()
 
-    def test_k_must_be_positive(self) -> None:
-        with pytest.raises(UnsupportedConstruct, match="k ≥ 1"):
-            planner(model()).plan_query(_placed(K_SHORTEST(0)))
+    @pytest.mark.parametrize("k", [0, -1, 1.5, "2", True, None])
+    def test_k_is_a_positive_number(self, k: object) -> None:
+        """The query is invalid (§3.3): no backend could answer it (#297)."""
+        q = _placed(K_SHORTEST(k))  # type: ignore[arg-type]
+        for declared in (planner(model()), planner()):
+            with pytest.raises(InvalidQuery, match="k ≥ 1") as caught:
+                declared.plan_query(q)
+            assert caught.value.rule == "§3.3"
 
     def test_strategy_selects_before_the_mode(self) -> None:
         # #183: SHORTEST selects c1's sale s1 (300) first; EF reads only it

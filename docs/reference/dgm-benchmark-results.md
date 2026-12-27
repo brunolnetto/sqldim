@@ -58,8 +58,8 @@ was fixed since.
 - **Two rules that only DuckDB enforced.** A number compared with a text (AB-SEM-007) is
   not rejected before the query runs, and the matrix declares the gap. An alias that
   the aggregation consumed (AB-SEM-128) is, **since #296**.
-- **One refusal of the wrong kind (#297).** `K_SHORTEST(0)` is an invalid query, and it is
-  reported as a feature that is missing (AB-SEM-110).
+- **One refusal of the wrong kind. Fixed (#297).** `K_SHORTEST(0)` is an invalid query, and
+  it was reported as a feature that is missing (AB-SEM-110).
 
 Outside the corpus, writing the adapter showed one more, **fixed since (#295)**:
 `COUNT(o)` over a fan-out counted the rows and not the distinct `o`. The adapter used
