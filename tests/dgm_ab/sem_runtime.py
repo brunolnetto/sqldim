@@ -537,6 +537,12 @@ BUILDERS["VALIDITY/missing-strict"] = _missing(node_resolution="STRICT")
 BUILDERS["VALIDITY/missing-unstated"] = _missing()
 
 
+@asks("VALIDITY/path-condition")
+def _(f: Fixture, at: str) -> Any:
+    by_f1 = PathPred("p", SUPPLIED, is_("f.supplier_id", "=", "F1"), quantifier=SOME)
+    return of("dim_product", "p").as_of(at).where(by_f1).group_by("p.product_id")
+
+
 @asks("VALIDITY/undated-hop")
 def _(f: Fixture, at: str) -> Any:
     q = customer_of_line(line_parcels(), mode="AS_IS", node_resolution="LAX").as_of(at)

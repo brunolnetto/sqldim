@@ -2241,3 +2241,22 @@ def _(s: Shop, t: datetime) -> Any:
     cheap = {r["customer_id"] for r in rows if r["unit_price"] < 1}
     tote = {r["customer_id"] for r in rows if r["unit_price"] == 30}
     return [(c,) for c in sorted(cheap & tote)]
+
+
+# --------------------------------------------------------------------------
+# Added after the first run
+# --------------------------------------------------------------------------
+
+
+@case(
+    134, "VALIDITY/path-condition", "2.6 5.1", "Product Supplier supplied_by",
+    "product_id:text", keys="product_id",
+    query="""Anchor(Product, p)
+Where: PathPred(p, BridgeHop(Product, 'supplied_by', Supplier, node_alias = f),
+         EXISTS, ALL, ScalarPred(PropRef(f.supplier_id), (= 'F1')))
+GroupBy: [ p.product_id ]""",
+    why="F1 supplied P1 until April. At τ that edge is not valid, so it is no path, and "
+    "only P2 has F1 as a supplier (#300).",
+)  # fmt: skip
+def _(s: Shop, t: datetime) -> Any:
+    return [(p,) for p, f in supplied(s, t) if f == "F1"]

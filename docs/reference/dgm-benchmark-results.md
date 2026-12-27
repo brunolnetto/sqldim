@@ -5,7 +5,7 @@ rates mean, and what counts as evidence, is in the [protocol](dgm-benchmark.md).
 
 **Read these limits first.**
 
-- **One track.** Only SEM has a corpus: 133 formal queries, one for each need of
+- **One track.** Only SEM has a corpus: 134 formal queries, one for each need of
   the matrix. DIS has none yet, and NL is closed. Nothing here says how well a
   question in words is understood.
 - **A small dataset.** The queries run on the
@@ -51,9 +51,9 @@ was fixed since.
   called `revenue`, like the column it sums. In a window, DuckDB then reads the
   column and not the aggregate. The same queries are right when the aggregate has a
   name that no column has.
-- **An instant over tables without validity.** AB-SEM-041 and AB-SEM-062 fail in
-  DuckDB, because the validity columns are asked of a fact that has none. Both are
-  gaps that the matrix declares.
+- **An instant over tables without validity. Fixed (#300).** AB-SEM-041 and AB-SEM-062
+  failed in DuckDB, because the validity columns were asked of a fact that has none.
+  Both were gaps that the matrix declared.
 - **Two rules that only DuckDB enforces.** A number compared with a text
   (AB-SEM-007) and an alias that the aggregation consumed (AB-SEM-128) are not
   rejected before the query runs. The matrix declares both gaps.
@@ -64,6 +64,10 @@ Outside the corpus, writing the adapter showed one more, **fixed since (#295)**:
 `COUNT(o)` over a fan-out counted the rows and not the distinct `o`. The adapter used
 `COUNT(o.order_line_id)` in the first run. AB-SEM-016 and AB-SEM-018 now use the
 literal form.
+
+The corpus itself missed one: `as_of(τ)` was ignored inside a `PathPred`, so an edge
+that had ended still satisfied a condition. **Fixed (#300)**, and AB-SEM-134 was added
+for it. The first run had 133 cases.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->
 

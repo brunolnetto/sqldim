@@ -30,4 +30,14 @@ Reading one version has a second effect. A fact can store the key of the version
 
 - A query with `as_of` that starts at a dimension with history returns fewer rows, and the right ones. Its plan hash changes.
 - `DGMQuery.to_sql()` reads no model, so it still reads every version of the anchor.
-- A path join to a table without validity columns still fails under `as_of`, because the condition is added to every joined table. DGM-AB declares it as a gap (AB-SEM-041, AB-SEM-062).
+- A path join to a table without validity columns still failed under `as_of`. See the amendment.
+
+## Amendment (2026-12-26, issue #300)
+
+The same rule now covers every hop, of a path join and of a `PathPred`, also in a `Repeat` inside it:
+
+- **Over a declared model, a hop follows only what is valid at τ**, by the window that the model declares for its table. A `PathPred` had no condition at all, so an edge that had ended still satisfied it, with no warning.
+- **A table with no declared window is valid at every instant** (§2.6), so it gets no condition. The query failed in DuckDB before.
+- **A node reached through a version key that the near end stores is read as it is** (§2.5, AS_WAS): the fact chose the version.
+- **A dimension with versions and no declared window is refused** on a hop, as it is at the anchor.
+- **Without a model**, a path join still takes `valid_from` and `valid_to` as the columns, and a `PathPred` has no condition.
