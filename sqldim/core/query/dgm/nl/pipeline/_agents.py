@@ -216,6 +216,12 @@ _LOOK_UP = (
 )
 
 
+def _told(ctx: Ctx, text: str) -> bool:
+    """Whether the model was sent back with *text* before in this question."""
+    parts = [part for message in ctx.messages for part in message.parts]
+    return any(isinstance(p, RetryPromptPart) and text in str(p.content) for p in parts)
+
+
 def _given_up(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     """The terms left unresolved without looking any property up.
 
@@ -226,12 +232,31 @@ def _given_up(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
         isinstance(p, ToolReturnPart) and p.tool_name == get_valid_prop_refs.__name__
         for p in parts
     )
-    told = any(
-        isinstance(p, RetryPromptPart) and _LOOK_UP in str(p.content) for p in parts
-    )
-    if looked or told or not out.unresolved:
+    if looked or _told(ctx, _LOOK_UP) or not out.unresolved:
         return []
     return [f"no property was looked up for {out.unresolved}"]
+
+
+_USED = (
+    "A word that a function uses is not unresolved: take it out of one of the two. If "
+    "it only ranks or picks results, it is no function"
+)
+_GROUPS = re.compile(r"\b(?:each|every|per|by)\b", re.IGNORECASE)
+
+
+def _contradictions(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """The terms that a function uses and that are unresolved too.  It is said once:
+    a model that insists has them asked back to the user.
+
+    With no group in the question, "highest" may pick one of the results.  That
+    doubt of the agent is right, and is left to the user.
+    """
+    doubtful = () if _GROUPS.search(str(ctx.prompt or "")) else ("MIN", "MAX")
+    said = [f.words for f in out.functions if f.fn not in doubtful]
+    both = [t for t in out.unresolved if any(occurs(t, w) for w in said)]
+    if not both or _told(ctx, _USED):
+        return []
+    return [f"{both} are used in functions and listed as unresolved"]
 
 
 def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutionResult:
@@ -246,6 +271,7 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
         "Quote the user's exact words for a relation and give the label alone, such as "
         "'ships', or leave the relation out": _relation_problems(ctx, out),
         _LOOK_UP: _given_up(ctx, out),
+        _USED: _contradictions(ctx, out),
     }
     problems = _reference_problems(ctx.deps.entity_registry, out)
     problems += [f"{'; '.join(p)}. {remedy}" for remedy, p in advice.items() if p]
@@ -395,8 +421,9 @@ _ENTITY = (
     "'handled', in relations: the user's exact words, and in labels every "
     "declared relation they could mean, not only the likeliest. "
     "Never supply a relation the user did not state. "
-    "A word such as 'highest' that ranks the results is not a function: list it "
-    "as unresolved. "
+    "A word such as 'highest' that ranks the results, as in 'which shop has the "
+    "highest sales', is not a function: list it as unresolved. In 'the highest sale "
+    "of each shop' it is MAX. "
     "Mark anything not found as unresolved — do not guess."
 )
 _TEMPORAL = (

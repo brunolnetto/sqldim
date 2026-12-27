@@ -408,6 +408,25 @@ async def test_a_term_given_up_without_a_lookup_goes_back_once() -> None:
     assert len(await _entity_turns(SAID, lost, lost)) == 2
 
 
+async def test_a_term_that_is_used_and_unresolved_goes_back_once() -> None:
+    """#340: the agent says whether the word computes or ranks."""
+    both = GOOD | {"unresolved": ["total"]}
+    _, (retry, _) = await _entity_turns(SAID, both, GOOD)
+    assert "['total'] are used in functions and listed as unresolved" in retry
+    # the model insists: the term is asked to the user, and the turn does not fail
+    assert len(await _entity_turns(SAID, both, both)) == 2
+
+
+async def test_a_word_that_may_rank_stays_unresolved() -> None:
+    """``Which customers had the highest turnover`` is asked, and not computed."""
+    top = {"fn": "MAX", "alias": "s", "prop": "revenue", "words": "highest"}
+    both = GOOD | {"functions": [top], "unresolved": ["highest"]}
+    for text, sent_back in (("which customers placed the {}", 0), ("{} by region", 1)):
+        said = text.format("highest turnover") + " placed"
+        _, *told = await _entity_turns(said, both, both, both)
+        assert sum("are used in functions" in t for t, _ in told) == sent_back
+
+
 async def test_a_term_unresolved_after_a_lookup_is_accepted() -> None:
     seen = []
 
