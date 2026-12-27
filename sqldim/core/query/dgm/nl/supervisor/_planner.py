@@ -20,6 +20,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, Field, model_validator
 
 from sqldim.core.query.dgm.nl.supervisor._types import (
+    CallStatus,
     OpenQuestion,
     SupervisorPlan,
     ToolCallRequest,
@@ -95,8 +96,9 @@ Rules:
   store".  What was measured, grouped and filtered stays.  Add nothing that the
   user did not say.  If the message can stand alone and asks for something else,
   plan the message.
-- When replanning, keep every SUCCEEDED step unchanged with its call_id and
-  do not repeat a rejected call unchanged.  If only the user can say which
+- When replanning, give only the steps that still have to run.  The SUCCEEDED
+  steps are kept for you with their results: refer to them by call_id, and do
+  not write them again.  Do not repeat a rejected call unchanged.  If only the user can say which
   reading of the question is meant, do not pick one: set refused.
 """
 
@@ -181,7 +183,8 @@ def _render_previous(view: PlannerView) -> list[str]:
         why = f" {r.error.kind.value}: {r.error.message}" if r.error else ""
         lines.append(f"  result {r.call_id}: {r.status.value}{why}")
         lines += [f"    option: {text}" for text in r.offered]
-    lines.append(f"Remaining budget fraction: {view.remaining_fraction:.4f}")
+    left = int(view.remaining_fraction * 100) / 100  # rounded up, it would not fit
+    lines.append(f"Remaining budget fraction: {left:.2f}")
     return lines
 
 
@@ -222,6 +225,26 @@ def _continued(view: PlannerView, asked: OpenQuestion, reply: _Reply) -> Supervi
         confidence=reply.confidence,
         reasoning="The message was taken as the answer to the question asked back.",
     )
+
+
+def _answered(view: PlannerView) -> list[ToolCallRequest]:
+    """The steps of the current plan that have a result."""
+    done = {r.call_id for r in view.results if r.status is CallStatus.SUCCEEDED}
+    steps = view.previous.steps if view.previous is not None else []
+    return [s for s in steps if s.call_id in done]
+
+
+def _with_answered(
+    view: PlannerView, steps: list[ToolCallRequest]
+) -> list[ToolCallRequest]:
+    """*steps* after the answered ones, which code keeps as they were (D73).
+
+    What a planner writes under the ``call_id`` of an answered step is left out.  A
+    plan without steps refuses, and stays so.
+    """
+    kept = _answered(view) if steps else []
+    names = {s.call_id for s in kept}
+    return [*kept, *(s for s in steps if s.call_id not in names)]
 
 
 def _render_view(view: PlannerView) -> str:
@@ -268,20 +291,21 @@ class LLMPlanner:
         out: _PlanResult = self._run(
             _PlanResult, _PLANNER_SYSTEM_PROMPT, _render_view(view)
         )
+        steps = [
+            ToolCallRequest(
+                call_id=s.call_id,
+                tool_name=s.tool_name,
+                arguments=s.arguments,
+                depends_on=s.depends_on,
+                budget_fraction=s.budget_fraction,
+            )
+            for s in out.steps
+        ]
         return SupervisorPlan(
             plan_id=view.plan_id,
             version=view.version,
             goal=view.goal,
-            steps=[
-                ToolCallRequest(
-                    call_id=s.call_id,
-                    tool_name=s.tool_name,
-                    arguments=s.arguments,
-                    depends_on=s.depends_on,
-                    budget_fraction=s.budget_fraction,
-                )
-                for s in out.steps
-            ],
+            steps=_with_answered(view, steps),
             confidence=min(max(out.confidence, 0.0), 1.0),
             reasoning=out.reasoning,
         )

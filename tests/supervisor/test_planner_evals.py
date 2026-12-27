@@ -18,6 +18,10 @@ from sqldim.core.query.dgm.nl.supervisor._planner import (
 )
 from sqldim.core.query.dgm.nl.supervisor._tools import build_registry
 from sqldim.core.query.dgm.nl.supervisor._types import (
+    CallStatus,
+    SupervisorPlan,
+    ToolCallRequest,
+    ToolCallResult,
     ToolError,
     ToolErrorKind,
 )
@@ -79,6 +83,64 @@ class TestLLMPlanner:
             with pytest.raises(RuntimeError, match="api down"):
                 LLMPlanner(MagicMock()).propose(_view("How many orders?"))
 
+    @staticmethod
+    def _replan(*given: _PlannerStep, refused: bool = False) -> SupervisorPlan:
+        """A new plan after ``q1`` was answered and ``c1`` was rejected."""
+        first = {"dataset": "commerce", "utterance": "revenue"}
+        done = ToolCallRequest(
+            call_id="q1", tool_name="dgm_query", arguments=first, budget_fraction=0.5
+        )
+        wrong = done.model_copy(update={"call_id": "c1", "tool_name": "dgm_correlate"})
+        previous = SupervisorPlan(
+            plan_id="p1", version=1, goal="g", steps=[done, wrong], confidence=1.0
+        )
+        results = (
+            ToolCallResult(
+                call_id="q1",
+                tool_name="dgm_query",
+                status=CallStatus.SUCCEEDED,
+                data={},
+                attempts=1,
+            ),
+            ToolCallResult.failure(
+                wrong, CallStatus.REJECTED, ToolErrorKind.INVALID_ARGUMENTS, "wrong"
+            ),
+        )
+        out = _PlanResult(
+            steps=list(given), refused=refused, confidence=1.0, reasoning=""
+        )
+        view = _view(previous=previous, results=results, version=2)
+        with patch("pydantic_ai.Agent", return_value=_agent_returning(out)):
+            return LLMPlanner(MagicMock()).propose(view)
+
+    def test_a_new_plan_keeps_the_answered_calls(self) -> None:
+        """D73: the model leaves them out, or writes them in other words."""
+        right = _PlannerStep(
+            call_id="c2",
+            tool_name="dgm_correlate",
+            arguments={"left": "q1"},
+            depends_on=["q1"],
+            budget_fraction=0.5,
+        )
+        other = _PlannerStep(
+            call_id="q1",
+            tool_name="dgm_query",
+            arguments={"dataset": "commerce", "utterance": "revenue by Shop.name"},
+            budget_fraction=0.3,
+        )
+        for given in ((right,), (other, right)):
+            steps = self._replan(*given).steps
+            assert [s.call_id for s in steps] == ["q1", "c2"]
+            assert steps[0].arguments["utterance"] == "revenue"
+
+    def test_a_new_plan_that_refuses_keeps_nothing(self) -> None:
+        assert self._replan(refused=True).steps == []
+
+    def test_the_budget_left_is_not_rounded_up(self) -> None:
+        plan = self._replan(refused=True)
+        text = _render_view(_view(previous=plan, remaining_fraction=0.999973))
+        assert "Remaining budget fraction: 0.99" in text
+
     def test_empty_plan_is_kept_empty(self) -> None:
         out = _PlanResult(
             steps=[], refused=True, confidence=0.2, reasoning="cannot answer"
@@ -110,7 +172,7 @@ class TestLLMPlanner:
         )
         assert "Current plan (version 1)" in text
         assert "P3: unknown tool 'x'" in text
-        assert "0.2500" in text
+        assert "0.25" in text
 
 
 @pytest.mark.parametrize("refused", [True, False])
