@@ -78,10 +78,13 @@ async def run_agent(
 # ---------------------------------------------------------------------------
 
 
+def _declared_refs(reg: GroundedEntityRegistry) -> set[str]:
+    """``alias.prop`` for every bound alias."""
+    return {p for t in set(reg.alias_types.values()) for p in reg.prop_refs(t)}
+
+
 def _undeclared(reg: GroundedEntityRegistry, refs: list[PropRefModel]) -> list[str]:
-    known = {
-        p for t in set(reg.alias_types.values()) for p in reg.prop_refs(t)
-    }  # alias.prop for every bound alias
+    known = _declared_refs(reg)
     return [str(r) for r in refs if str(r) not in known]
 
 
@@ -91,10 +94,14 @@ def _declared_type(reg: GroundedEntityRegistry, ref: PropRefModel) -> PropType:
     return node.properties[ref.prop]
 
 
-def _read_values(ctx: Ctx, mentions: list[ValueMention]) -> list[ValueMention]:
-    """Each value as its words state it; one that is not there is sent back."""
+def _read_values(
+    ctx: Ctx, mentions: list[ValueMention]
+) -> tuple[list[ValueMention], list[str]]:
+    """Each value as its words state it, and what is wrong with the others."""
     read, problems = [], []
     for m in mentions:
+        if _undeclared(ctx.deps.entity_registry, [m.ref]):
+            continue  # reported with the other references
         declared = _declared_type(ctx.deps.entity_registry, m.ref)
         try:
             value = read_value(declared, m.op, m.words, m.value, str(ctx.prompt or ""))
@@ -102,69 +109,101 @@ def _read_values(ctx: Ctx, mentions: list[ValueMention]) -> list[ValueMention]:
             problems.append(f"{m.ref}: {exc}")
         else:
             read.append(m.model_copy(update={"value": value}))
-    if problems:
-        raise ModelRetry(
-            f"{'; '.join(problems)}. Quote the user's exact words, or list them "
-            "as unresolved"
-        )
-    return read
+    return read, problems
 
 
-def _check_functions(ctx: Ctx, out: EntityResolutionResult) -> None:
-    """Send back a function the words do not state, or one that was left out.
+def _function_problems(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """A function the words do not state, or one that was left out.
 
     With an unresolved term no question is built, so there is nothing to check.
     """
     if out.unresolved:
-        return
+        return []
+    reg = ctx.deps.entity_registry
+    # the words of a map given the wrong way round are quoted too: it is sent
+    # back for that, not for leaving them out
+    known = _declared_refs(reg) | set(reg.alias_types)
+    given = (*out.prop_terms.values(), *out.node_aliases.values())
     values = (v.words for v in out.values)
-    quoted = (*out.prop_terms, *out.node_aliases, *values)
+    turned = (w for w in given if w not in known)
+    quoted = (*out.prop_terms, *out.node_aliases, *values, *turned)
     stated = [(f.fn, f.words) for f in out.functions]
-    terms = ctx.deps.entity_registry.agg_terms
-    problems = function_problems(str(ctx.prompt or ""), stated, quoted, terms)
-    if problems:
-        raise ModelRetry(
-            f"{'; '.join(problems)}. State it in functions, or quote it in the "
-            "term it belongs to, or list it as unresolved"
-        )
+    terms = reg.agg_terms
+    return function_problems(str(ctx.prompt or ""), stated, quoted, terms)
 
 
-def _check_relations(ctx: Ctx, out: EntityResolutionResult) -> None:
-    """Send back a relation that is not declared or that no word states."""
+def _relation_problems(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """A relation that is not declared or that no word states."""
     declared = {label for _, label, _ in ctx.deps.entity_registry.relations}
     stated = [(r.labels, r.words) for r in out.relations]
-    problems = relation_problems(str(ctx.prompt or ""), stated, declared)
-    if problems:
-        raise ModelRetry(
-            f"{'; '.join(problems)}. Quote the user's exact words for a relation "
-            "and use only declared ones, or leave it out"
-        )
+    return relation_problems(str(ctx.prompt or ""), stated, declared)
 
 
-def _named_refs(out: EntityResolutionResult) -> list[PropRefModel]:
-    """Every property the result names, wherever it does."""
-    terms = (term.partition(".") for term in out.prop_terms.values())
-    return [
+def _turned(given: dict[str, str], known: set[str]) -> dict[str, str]:
+    """The entries of a map with the reference where the words belong, corrected."""
+    return {v: k for k, v in given.items() if k in known and v not in known}
+
+
+def _unknown_refs(
+    reg: GroundedEntityRegistry, out: EntityResolutionResult
+) -> list[str]:
+    """Every property and alias that the result names and that is not declared."""
+    refs = [
         *out.resolved,
         *(m.ref for m in out.values),
         *(PropRefModel(alias=f.alias, prop=f.prop) for f in out.functions if f.prop),
-        *(PropRefModel(alias=alias, prop=prop) for alias, _, prop in terms),
     ]
+    known = _declared_refs(reg)
+    aliases = {f.alias for f in out.functions} | set(out.node_aliases.values())
+    unknown = [
+        *_undeclared(reg, refs),
+        *(r for r in out.prop_terms.values() if r not in known),
+        *sorted(aliases - set(reg.alias_types)),
+    ]
+    return list(dict.fromkeys(unknown))
+
+
+def _reference_problems(
+    reg: GroundedEntityRegistry, out: EntityResolutionResult
+) -> list[str]:
+    """What stands in the wrong place of the two maps, and what is not declared."""
+    refs, aliases = _declared_refs(reg), set(reg.alias_types)
+    terms = _turned(out.prop_terms, refs)
+    nodes = _turned(out.node_aliases, aliases)
+    kinds = {w: a for w, a in out.prop_terms.items() if a in aliases}
+    props = {w: r for w, r in out.node_aliases.items() if r in refs}
+    turned = "is the wrong way round: the user's words come first and"
+    told = (
+        (terms, f"prop_terms {turned} alias.prop second, so write {terms}"),
+        (nodes, f"node_aliases {turned} an alias second, so write {nodes}"),
+        (kinds, f"{kinds} are kinds of records: move them to node_aliases"),
+        (props, f"{props} are properties: move them to prop_terms"),
+    )
+    problems = [problem for found, problem in told if found]
+    explained = {*terms, *nodes, *kinds.values(), *props.values()}
+    if left := [u for u in _unknown_refs(reg, out) if u not in explained]:
+        problems.append(
+            f"{left} are not declared; use only values the tools return and "
+            "list the terms they stand for as unresolved, and in no other field"
+        )
+    return problems
 
 
 def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutionResult:
-    reg = ctx.deps.entity_registry
-    unknown = _undeclared(reg, _named_refs(out))
-    unknown += sorted({f.alias for f in out.functions} - set(reg.alias_types))
-    unknown += sorted(set(out.node_aliases.values()) - set(reg.alias_types))
-    if unknown:
-        raise ModelRetry(
-            f"{unknown} are not declared; use only values the tools return and "
-            "list the terms they stand for as unresolved"
-        )
-    _check_functions(ctx, out)
-    _check_relations(ctx, out)
-    return out.model_copy(update={"values": _read_values(ctx, out.values)})
+    """Send back an output with every problem that it has, each with its remedy."""
+    read, invalid = _read_values(ctx, out.values)
+    advice = {
+        "Quote the user's exact words for a value, or list them as unresolved": invalid,
+        "State it in functions, or quote it in the term it belongs to, or list it as "
+        "unresolved": _function_problems(ctx, out),
+        "Quote the user's exact words for a relation and give the label alone, such as "
+        "'ships', or leave the relation out": _relation_problems(ctx, out),
+    }
+    problems = _reference_problems(ctx.deps.entity_registry, out)
+    problems += [f"{'; '.join(p)}. {remedy}" for remedy, p in advice.items() if p]
+    if problems:
+        raise ModelRetry(". ".join(problems))
+    return out.model_copy(update={"values": read})
 
 
 def _declared_key(
@@ -242,14 +281,20 @@ def _declared_aliases(ctx: Ctx) -> str:
 
 def _declared_relations(ctx: Ctx) -> str:
     """Every relation that the user's words could mean, with its two ends."""
-    edges = (" ".join(edge) for edge in ctx.deps.entity_registry.relations)
-    return f"Declared relations: {', '.join(edges)}."
+    edges = ctx.deps.entity_registry.relations
+    told = ", ".join(f"{label} ({a} to {b})" for a, label, b in edges)
+    return f"Declared relations, each as its label and its two ends: {told}."
+
+
+def _type_of(ctx: Ctx, name: str) -> str:
+    """The node type that *name* is, or that it is an alias of."""
+    return ctx.deps.entity_registry.alias_types.get(name, name)
 
 
 def get_valid_prop_refs(ctx: Ctx, node_type: str) -> list[str]:
-    """Every valid 'alias.prop' for the aliases bound to the given node type."""
+    """Every valid 'alias.prop' of a node type, given by its name or its alias."""
     try:
-        return ctx.deps.entity_registry.prop_refs(node_type)
+        return ctx.deps.entity_registry.prop_refs(_type_of(ctx, node_type))
     except UnknownIdentifier as exc:
         raise _known_types(ctx, exc) from exc
 
@@ -264,8 +309,9 @@ def get_value_type(ctx: Ctx, alias: str, prop: str) -> str:
 
 def get_verb_labels(ctx: Ctx, from_type: str, to_type: str) -> list[str]:
     """Verb labels of the edges declared from one node type to another."""
+    pair = (_type_of(ctx, from_type), _type_of(ctx, to_type))
     try:
-        return list(ctx.deps.entity_registry.verb_labels[(from_type, to_type)])
+        return list(ctx.deps.entity_registry.verb_labels[pair])
     except UnknownIdentifier as exc:
         raise _known_types(ctx, exc) from exc
 

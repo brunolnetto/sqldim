@@ -114,7 +114,11 @@ class ValueMention(_Contract):
 
     ref: PropRefModel
     op: Literal["=", "!=", "<", "<=", ">", ">="]
-    words: str = Field(min_length=1, pattern=r"\S")
+    words: str = Field(
+        min_length=1,
+        pattern=r"\S",
+        description="the user's exact words for the value alone, such as 'Lyon'",
+    )
     value: bool | int | float | str
 
 
@@ -128,7 +132,11 @@ class FunctionMention(_Contract):
     fn: Literal["SUM", "AVG", "MIN", "MAX", "COUNT"]
     alias: str
     prop: str | None = None
-    words: str = Field(min_length=1, pattern=r"\S")
+    words: str = Field(
+        min_length=1,
+        pattern=r"\S",
+        description="the user's exact words for the function alone, such as 'average'",
+    )
 
     @model_validator(mode="after")
     def _counts_records(self) -> FunctionMention:
@@ -146,21 +154,45 @@ class RelationMention(_Contract):
     declared relation that they could mean.
     """
 
-    labels: list[str] = Field(min_length=1)
-    words: str = Field(min_length=1, pattern=r"\S")
+    labels: list[str] = Field(
+        min_length=1,
+        description="every declared relation that the words could mean, each by its "
+        "label alone, without its two ends",
+    )
+    words: str = Field(
+        min_length=1,
+        pattern=r"\S",
+        description="the user's exact words for the relation, such as 'handled'",
+    )
 
 
 class EntityResolutionResult(_Contract):
     """Agent 1.  ``unresolved`` terms are asked back, never guessed."""
 
     utterance_version: Stamp = UNSTAMPED
-    resolved: list[PropRefModel]
-    values: list[ValueMention]
-    unresolved: list[str]
-    node_aliases: dict[str, str]  # NL term → alias
-    prop_terms: dict[str, str] = {}  # NL term → alias.prop
-    functions: list[FunctionMention] = []
-    relations: list[RelationMention] = []
+    resolved: list[PropRefModel] = Field(
+        description="the properties that are measured or grouped by"
+    )
+    values: list[ValueMention] = Field(description="the filters that the user states")
+    unresolved: list[str] = Field(
+        description="the user's words that stand for nothing the tools return"
+    )
+    node_aliases: dict[str, str] = Field(
+        description="from the user's words for a kind of record to its alias: the "
+        "words are the key, such as {'customers': 'c'}"
+    )
+    prop_terms: dict[str, str] = Field(
+        default={},
+        description="from the user's words for a property to its alias.prop: the "
+        "words are the key, such as {'turnover': 's.revenue'}",
+    )
+    functions: list[FunctionMention] = Field(
+        default=[], description="the functions that the user states"
+    )
+    relations: list[RelationMention] = Field(
+        default=[],
+        description="the words that say how two kinds of records are connected",
+    )
 
 
 class TemporalClassificationResult(_Contract):
