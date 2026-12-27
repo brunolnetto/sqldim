@@ -134,6 +134,7 @@ from sqldim.core.query.dgm.runtime._values import (  # noqa: F401
     InvalidValue,
     occurs,
     read_value,
+    squash,
 )
 from sqldim.core.query.dgm.runtime._lattice_space import (  # noqa: F401
     LatticeQuestionSpace,

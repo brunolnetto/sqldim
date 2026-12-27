@@ -41,6 +41,7 @@ from sqldim.core.query.dgm.runtime import (
     occurs,
     read_value,
     relation_problems,
+    squash,
 )
 
 __all__ = ["AGENT_TIMEOUT_S", "OUTPUT_RETRIES", "NLAgents", "build_agents", "run_agent"]
@@ -165,6 +166,30 @@ def _turned(given: dict[str, str], known: set[str]) -> dict[str, str]:
     return {v: k for k, v in given.items() if k in known and v not in known}
 
 
+def _echoes(given: dict[str, str], known: set[str]) -> dict[str, str]:
+    """The entries that map the user's words to themselves and name nothing."""
+    same = {w: r for w, r in given.items() if squash(w) == squash(r)}
+    return {w: r for w, r in same.items() if r not in known}
+
+
+def _without_empty_entries(
+    reg: GroundedEntityRegistry, out: EntityResolutionResult
+) -> EntityResolutionResult:
+    """*out* without the entries that say only what ``unresolved`` says already."""
+    asked = set(map(squash, out.unresolved))
+    known = _declared_refs(reg) | set(reg.alias_types)
+
+    def kept(given: dict[str, str]) -> dict[str, str]:
+        empty = {w for w in _echoes(given, known) if squash(w) in asked}
+        return {w: r for w, r in given.items() if w not in empty}
+
+    maps = {
+        "prop_terms": kept(out.prop_terms),
+        "node_aliases": kept(out.node_aliases),
+    }
+    return out.model_copy(update=maps)
+
+
 def _unknown_refs(
     reg: GroundedEntityRegistry, out: EntityResolutionResult
 ) -> list[str]:
@@ -193,15 +218,21 @@ def _reference_problems(
     nodes = _turned(out.node_aliases, aliases)
     kinds = {w: a for w, a in out.prop_terms.items() if a in aliases}
     props = {w: r for w, r in out.node_aliases.items() if r in refs}
+    echoes = _echoes({**out.prop_terms, **out.node_aliases}, refs | aliases)
     turned = "is the wrong way round: the user's words come first and"
     told = (
         (terms, f"prop_terms {turned} alias.prop second, so write {terms}"),
         (nodes, f"node_aliases {turned} an alias second, so write {nodes}"),
         (kinds, f"{kinds} are kinds of records: move them to node_aliases"),
         (props, f"{props} are properties: move them to prop_terms"),
+        (
+            echoes,
+            f"{list(echoes)} stand for themselves: give what the tools return for "
+            "them, or leave the entry out and list the words as unresolved",
+        ),
     )
     problems = [problem for found, problem in told if found]
-    explained = {*terms, *nodes, *kinds.values(), *props.values()}
+    explained = {*terms, *nodes, *kinds.values(), *props.values(), *echoes.values()}
     if left := [u for u in _unknown_refs(reg, out) if u not in explained]:
         problems.append(
             f"{left} are not declared; use only values the tools return and "
@@ -236,6 +267,7 @@ def _given_up(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
 
 def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutionResult:
     """Send back an output with every problem that it has, each with its remedy."""
+    out = _without_empty_entries(ctx.deps.entity_registry, out)
     values = _read_values(ctx, out.values)
     advice = {
         "Quote the user's exact words for a value and keep the comparison that they "
