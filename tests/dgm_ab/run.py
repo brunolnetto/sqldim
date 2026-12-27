@@ -1,11 +1,11 @@
 """One run of a track: every case observed, judged and reported (AB-07, #207).
 
-    PYTHONPATH=. python -m tests.dgm_ab.run SEM
+    PYTHONPATH=. python -m tests.dgm_ab.run SEM DIS
 
-writes ``reports/sem.json``, and the page ``docs/reference/dgm-benchmark-results.md``
+writes ``reports/sem.json`` and ``reports/dis.json``, and the page ``docs/reference/dgm-benchmark-results.md``
 from it.  A run is of a commit: it is refused while a tracked file is modified.
 
-Only the SEM track has a corpus.  Tracks are never merged.
+The NL track has no corpus yet.  Tracks are never merged.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from tests.dgm_ab import corpus, evidence, fixtures, metrics, sem_runtime
+from tests.dgm_ab import corpus, dis_runtime, evidence, fixtures, metrics, sem_runtime
 from tests.dgm_ab.capabilities import coverage
 from tests.dgm_ab.page import _table
 from tests.dgm_ab.schema import Case, CaseResult, Manifest, Rates, Report
@@ -33,8 +33,13 @@ REPORTS = Path(__file__).parent / "reports"
 
 ENTRY = {
     "SEM": "DGMPlanner(model=…).plan_query(q) for SQL_DUCKDB on DuckDB; "
-    "QuestionAlgebra.to_sql; dgm_validate_invariant"
+    "QuestionAlgebra.to_sql; dgm_validate_invariant",
+    "DIS": "the contract tools of §12.3 through execute_tool; QuestionLattice; "
+    "LatticeQuestionSpace on DuckDB; DGMRecommender.run_annotation_rules. The "
+    "language model of dgm_query is scripted",
 }
+OBSERVE = {"SEM": sem_runtime.observe, "DIS": dis_runtime.observe}
+"""The adapter of each track that has a corpus."""
 AS_DUE = frozenset({"correct", "declared_gap"})
 """The verdicts of a runtime that does what the matrix says of it."""
 
@@ -63,7 +68,7 @@ def manifest(track: str) -> Manifest:
         runtime_commit=_git("rev-parse", "HEAD"),
         runtime_dirty=False,
         entry_point=ENTRY[track],
-        corpus_version=corpus.CORPUS_VERSION,
+        corpus_version=corpus.VERSION[track],
         corpus_sha256=corpus.sha256(track),
         dataset_version=fixtures.DATASET_VERSION,
         dataset_sha256=fixtures.dataset_sha256(),
@@ -76,7 +81,7 @@ def manifest(track: str) -> Manifest:
 
 
 def results(cases: Sequence[Case]) -> list[CaseResult]:
-    return [metrics.judge(c, sem_runtime.observe(c)) for c in cases]
+    return [metrics.judge(c, OBSERVE[c.track](c)) for c in cases]
 
 
 def run(track: str) -> Report:
@@ -169,9 +174,8 @@ def page_block(track: str) -> str:
 def page_text() -> str:
     text = PAGE.read_text("utf-8")
     head, rest = text.split(_BEGIN, 1)
-    return (
-        head + _BEGIN + "\n" + page_block("SEM") + "\n" + _END + rest.split(_END, 1)[1]
-    )
+    blocks = "\n".join(map(page_block, OBSERVE))
+    return head + _BEGIN + "\n" + blocks + "\n" + _END + rest.split(_END, 1)[1]
 
 
 def main(argv: Sequence[str]) -> int:

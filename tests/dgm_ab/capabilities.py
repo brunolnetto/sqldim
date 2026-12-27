@@ -1063,12 +1063,20 @@ DISCOVERY: tuple[Capability, ...] = (
             _SPACE + "TestLoweringRefusals::test_constellation_needs_drill_across",
         ),
         "one fact and unversioned dimensions; a versioned dimension, two facts, a "
-        "path condition or Band 3 is refused",
+        "path condition or Band 3 is refused. Two facts are joined row to row, "
+        "without a warning, when their shared dimension is also declared for a fact "
+        "outside the hop bound",
         (
             _ok("measure-by-key", "a measure by a key, under a filter"),
             _ok("shared-instance", "an instance reached twice counts once"),
             _gap("versioned", "a question over a versioned customer", _REFUSED),
             _gap("two-facts", "a question over sales and returns", _REFUSED),
+            _gap(
+                "two-facts-near",
+                "the same, when the shared dimension is also declared for a fact "
+                "outside the hop bound",
+                Gap.SILENT,
+            ),
         ),
     ),
     Capability(

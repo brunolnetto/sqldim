@@ -5,9 +5,10 @@ rates mean, and what counts as evidence, is in the [protocol](dgm-benchmark.md).
 
 **Read these limits first.**
 
-- **One track.** Only SEM has a corpus: 136 formal queries, one for each need of
-  the matrix. DIS has none yet, and NL is closed. Nothing here says how well a
-  question in words is understood.
+- **Two tracks.** SEM has 136 cases and DIS has 37, one for each need of the
+  matrix. They are never added up. NL is closed. Nothing here says how well a
+  question in words is understood: where a tool of DIS starts from a result of
+  `dgm_query`, the language model is scripted.
 - **A small dataset.** The queries run on the
   [hand-written shop](dgm-benchmark-data.md), which has eight order lines. It is
   made of difficult situations and shows whether an answer is right. It says
@@ -27,6 +28,11 @@ library only. The runtime has no parser for the notation of §5.1, so
 `sqldim`. The adapter does not read what is expected, says `unsupported` when no
 construct states the query, and turns a message into the name of a rule by one
 table that does not know the case.
+
+In DIS the expected answer comes from `tests/dgm_ab/space.py`, which describes the
+declared model a second time, by hand, and computes anchor sets, vocabularies and
+moves from it. `tests/dgm_ab/dis_runtime.py` calls the contract tools and reads a
+table out of each result; the case names its columns.
 
 A case that ends badly stays as it was written, and so does its row of the matrix.
 
@@ -72,6 +78,30 @@ for it. AB-SEM-135 was added with it, as a declared gap: a join read at an insta
 its own. AB-SEM-136 came with #296, also as a declared gap: `RANK() OVER ()` states no
 order, and gives 1 to every row instead of being rejected. The first run had 133
 cases.
+
+## What the first run of DIS found
+
+Three cases ended badly: two that the matrix calls supported, and one that it declares
+as a silent gap. None of them is fixed.
+
+- **Two facts joined row to row, without a warning.** AB-DIS-037 asks for the revenue
+  and the refunds of each brand. Product is conformed for both facts, so each must be
+  summed on its own (§5.2.2). The answer leaves out the lines of a product that nobody
+  returned: 90.00 instead of 90.30 for one brand. The declaration of Product also names
+  a third fact, `InventorySnapshot`, which is outside `N_𝒜` within two hops. §3.4.6
+  keeps an annotation only if every type it names is inside, so the declaration is
+  dropped and nothing separates the two facts. `dgm_query` searches within two hops, so
+  a question in words can be offered this reading.
+- **An average that is not offered.** For a period grain, §7.4 withholds SUM and offers
+  LATEST, AVG and Q_delta. The recommender leaves AVG out (AB-DIS-025).
+- **A list that never ends.** `dgm_what_can_i_answer` reports `complete = true` when the
+  domain is exhausted. Two types without a property already have 2^16 conditions, and
+  the tool lists 200 questions at most, so it cannot happen (AB-DIS-011).
+
+One more, outside the corpus: a sweep over `as_of` on a question that the runtime can
+run is answered `INVALID_ARGUMENTS`, as if the request were wrong. §8.15 has `as_of`
+among the parameters. AB-DIS-033 does not reach that answer, because its source question
+is refused first.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/run.py report -->
 

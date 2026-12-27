@@ -1,4 +1,4 @@
-"""The SEM corpus: complete, reproducible and independent of the runtime (#205, #206)."""
+"""The corpora: complete, reproducible and independent of the runtime (#205, #206)."""
 
 from __future__ import annotations
 
@@ -9,13 +9,14 @@ from typing import Any
 
 import pytest
 
-from tests.dgm_ab import corpus, fixtures, oracle, sem_cases
+from tests.dgm_ab import corpus, dis_cases, fixtures, oracle, sem_cases, space
 from tests.dgm_ab.capabilities import CAPABILITIES, case_problems
 from tests.dgm_ab.matching import matches
 from tests.dgm_ab.schema import Case, Column, Empty, Successful
 
-CORPUS = corpus.load("SEM")
-CASE = {c.id: c for c in CORPUS}
+CORPORA = {track: corpus.load(track) for track in corpus.CASES}
+CASE = {c.id: c for cases in CORPORA.values() for c in cases}
+TRACKS = pytest.mark.parametrize("track", CORPORA)
 
 
 def _number(case: Case) -> int:
@@ -27,29 +28,35 @@ def _number(case: Case) -> int:
 # --------------------------------------------------------------------------
 
 
-def test_the_file_is_what_the_definitions_give() -> None:
+@TRACKS
+def test_the_file_is_what_the_definitions_give(track: str) -> None:
     """``PYTHONPATH=. python -m tests.dgm_ab.corpus --write``"""
-    assert corpus.dumps(corpus.build()) == corpus.path("SEM").read_text("utf-8")
+    assert corpus.dumps(corpus.build(track)) == corpus.path(track).read_text("utf-8")
 
 
-def test_every_need_has_one_case() -> None:
-    needs = [(c.id, n.slug) for c in CAPABILITIES if c.track == "SEM" for n in c.needs]
-    assert sorted((c.capability, c.need) for c in CORPUS) == sorted(needs)
+@TRACKS
+def test_every_need_has_one_case(track: str) -> None:
+    cases = CORPORA[track]
+    needs = [(c.id, n.slug) for c in CAPABILITIES if c.track == track for n in c.needs]
+    assert sorted((c.capability, c.need) for c in cases) == sorted(needs)
     # a need added later takes the next number, wherever the matrix lists it
-    assert [_number(c) for c in CORPUS] == list(range(1, len(needs) + 1))
+    assert [_number(c) for c in cases] == list(range(1, len(needs) + 1))
 
 
 def test_every_case_says_what_the_matrix_says() -> None:
-    assert {c.id: p for c in CORPUS if (p := case_problems(c))} == {}
+    assert {c.id: p for c in CASE.values() if (p := case_problems(c))} == {}
 
 
-def test_a_rejection_names_a_rule_of_the_list() -> None:
-    named = {c.expected.rule for c in CORPUS if c.expected.kind == "rejected"}
-    assert named == set(sem_cases.RULES)
+@pytest.mark.parametrize(
+    ("track", "rules"), [("SEM", sem_cases.RULES), ("DIS", dis_cases.RULES)]
+)
+def test_a_rejection_names_a_rule_of_the_list(track: str, rules: Any) -> None:
+    found = [c.expected for c in CORPORA[track]]
+    assert {e.rule for e in found if e.kind == "rejected"} == set(rules)
 
 
 def test_an_answer_comes_from_the_oracle() -> None:
-    for c in CORPUS:
+    for c in CASE.values():
         ruled = c.expected.kind == "rejected"
         assert c.expected_from == ("specification" if ruled else "oracle")
 
@@ -72,15 +79,25 @@ def _imports(module: Any) -> set[str]:
 
 
 def test_the_oracle_and_the_cases_know_no_runtime() -> None:
-    """The standard library only; the cases also import the oracle."""
-    for module, own in ((oracle, set()), (sem_cases, {"tests"})):
-        assert not _imports(module) & {"sqldim", "duckdb", "sqlglot"}
-        assert _imports(module) & {"tests"} == own
-    text = Path(sem_cases.__file__).read_text("utf-8")
-    assert set(re.findall(r"from (tests\S*) import (.*)", text)) == {
-        ("tests.dgm_ab", "oracle as o"),
-        ("tests.dgm_ab.oracle", "Row, Shop, compare"),
+    """The standard library only; the cases also import the oracle and each other."""
+    own = "tests.dgm_ab"
+    allowed = {
+        oracle: set(),
+        space: set(),
+        sem_cases: {(own, "oracle as o"), (f"{own}.oracle", "Row, Shop, compare")},
+        dis_cases: {
+            (own, "oracle as o"),
+            (own, "sem_cases as sem"),
+            (own, "space"),
+            (f"{own}.oracle", "Shop"),
+            (f"{own}.sem_cases", "Answer, Definition"),
+            (f"{own}.space", "SHOP, Question"),
+        },
     }
+    for module, known in allowed.items():
+        assert not _imports(module) & {"sqldim", "duckdb", "sqlglot"}
+        text = Path(module.__file__).read_text("utf-8")
+        assert set(re.findall(r"from (tests\S*) import (.*)", text)) == known
 
 
 # --------------------------------------------------------------------------
@@ -226,10 +243,13 @@ BY_HAND: dict[int, tuple[Any, ...]] = {
 
 @pytest.mark.parametrize("number", BY_SQL)
 def test_plain_sql_gives_the_same_answer(number: int) -> None:
-    case = CASE[f"AB-SEM-{number:03}"]
+    _confirm(CASE[f"AB-SEM-{number:03}"], BY_SQL[number])
+
+
+def _confirm(case: Case, sql: str) -> None:
     columns = case.expected.columns  # type: ignore[union-attr]
     with fixtures.build(case.fixture).con as con:
-        rows = con.execute(BY_SQL[number]).fetchall()
+        rows = con.execute(sql).fetchall()
     cells = [
         [corpus.cell(c.type, v) for c, v in zip(columns, r, strict=True)] for r in rows
     ]
@@ -247,5 +267,72 @@ def _two_thirds(value: Any) -> Any:
 
 
 def test_a_case_that_asks_for_no_rows_still_has_columns() -> None:
-    empty = [c.expected for c in CORPUS if isinstance(c.expected, Empty)]
+    empty = [c.expected for c in CASE.values() if isinstance(c.expected, Empty)]
     assert empty and all(isinstance(e.columns[0], Column) for e in empty)
+
+
+# --------------------------------------------------------------------------
+# The discovery track
+# --------------------------------------------------------------------------
+
+_BRANDS = """SELECT brand, sold, refunded FROM
+    (SELECT brand, SUM(revenue) AS sold FROM fact_order_line
+     JOIN dim_product USING (product_id) GROUP BY 1)
+    FULL JOIN (SELECT brand, SUM(refund) AS refunded FROM fact_return_line
+     JOIN dim_product USING (product_id) GROUP BY 1) USING (brand)"""
+DIS_BY_SQL: dict[int, str] = {
+    23: """SELECT region, SUM(revenue) FROM fact_order_line o JOIN dim_customer c
+        ON c.customer_id = o.customer_id AND c.valid_from <= o.ordered_at
+        AND (c.valid_to IS NULL OR c.valid_to > o.ordered_at) GROUP BY 1""",
+    24: _BRANDS,
+    28: "SELECT order_number, COUNT(*)::INT FROM fact_order_line GROUP BY 1",
+    33: """SELECT i, region, SUM(revenue) FROM fact_order_line o
+        CROSS JOIN (VALUES (TIMESTAMP '2024-05-31'), (TIMESTAMP '2024-06-15'),
+                           (TIMESTAMP '2024-06-30')) v(i)
+        JOIN dim_customer c ON c.customer_id = o.customer_id AND c.valid_from <= i
+        AND (c.valid_to IS NULL OR c.valid_to > i) GROUP BY 1, 2""",
+    37: _BRANDS,
+}  # fmt: skip
+"""The discovery answers with rows of the shop that the runtime does not confirm."""
+
+
+@pytest.mark.parametrize("number", DIS_BY_SQL)
+def test_plain_sql_gives_the_same_discovery_answer(number: int) -> None:
+    _confirm(CASE[f"AB-DIS-{number:03}"], DIS_BY_SQL[number])
+
+
+def test_the_second_description_of_the_shop_is_the_declared_model() -> None:
+    from tests.dgm_ab.model import build_model
+
+    m = build_model()
+    said = {t: dict(held) for t, held in space.SHOP.types.items()}
+    assert said == {
+        n.name: {p: str(k).partition("(")[0] for p, k in n.properties.items()}
+        for n in m.node_types
+    }
+    assert set(space.SHOP.edges) == {
+        (e.source, e.label, e.target) for e in m.edge_types
+    }
+    assert len(space.SHOP.edges) == len(m.edge_types)
+    kinds = {f"{a.fact}.{a.key}": a.kind.name for a in m.sigma
+             if type(a).__name__ == "Additivity"}  # fmt: skip
+    assert space.SHOP.additivity == kinds
+
+
+def test_a_walk_goes_both_ways_and_a_loop_needs_an_edge() -> None:
+    line = space.Schema(
+        {"A": {}, "B": {}, "C": {}}, (("A", "x", "B"), ("C", "y", "B")), {}
+    )
+    assert space.distance(line, "A") == {"A": 0, "B": 1, "C": 2}
+    assert space.scope(line, ("A", "C"), 1) == set()
+    assert space.scope(line, ("A", "C"), 2) == {"A", "B", "C"}
+    # {A,B} {B,C} {A,C}, and B twice, under its two labels
+    assert space.anchor_sets(line, 2, 2) == 4
+    assert space.anchor_sets(line._replace(edges=()), 2, 2) == 0
+
+
+def test_a_question_is_as_far_as_the_moves_that_change_it() -> None:
+    a = space.Question("SUM", "ShipmentLine.freight_cost", "Carrier.name")
+    b = a._replace(fn="AVG", filters=frozenset({"ShipmentLine.quantity >"}))
+    assert (space.distance_of(a, a), space.distance_of(a, b)) == (0, 2)
+    assert space.distance_of(b, a) == 2

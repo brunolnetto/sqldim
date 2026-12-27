@@ -32,7 +32,7 @@ class Definition:
     spec: str
     elements: str
     query: str | dict[str, Any]
-    """A formal query, or the arguments of ``dgm_validate_invariant``."""
+    """A formal query, or the arguments of ``tool``."""
     why: str
     columns: str = ""
     """``name:type`` of each column; ``~`` adds the tolerance of a real."""
@@ -42,6 +42,7 @@ class Definition:
     """The rule a rejected query breaks, by the name in ``RULES``."""
     at: str = "2024-06-30"
     fixture: str = "base"
+    tool: str = "dgm_validate_invariant"
     answer: Answer | None = None
 
 

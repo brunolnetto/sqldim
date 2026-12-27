@@ -19,6 +19,13 @@ from typing import Any
 
 import duckdb
 
+from sqldim.core.query.dgm.annotations import (
+    BridgeSemantics,
+    MedallionLayer,
+    MedallionLayerKind,
+    RolePlaying,
+    WeightConstraint,
+)
 from sqldim.core.query.dgm.model import DGMModel, Reference, RelationTable
 from tests.dgm_ab import edge_data, model
 from tests.dgm_ab.oracle import Row
@@ -49,6 +56,35 @@ def _dated_parents(m: DGMModel) -> DGMModel:
     return dataclasses.replace(m, edge_types=tuple(map(dated, m.edge_types)))
 
 
+def _with_currency(m: DGMModel) -> DGMModel:
+    """One more dimension.  The spaces are computed from the declaration alone, so it
+    has no table."""
+    currency = dataclasses.replace(
+        next(n for n in m.node_types if n.name == "Campaign"),
+        name="Currency", properties={"code": m.node("Campaign").properties["name"]},
+    )  # fmt: skip
+    layer = MedallionLayer("Currency", MedallionLayerKind.SILVER)
+    return dataclasses.replace(
+        m, node_types=(*m.node_types, currency), sigma=(*m.sigma, layer)
+    )
+
+
+def _without_edges(m: DGMModel) -> DGMModel:
+    """The annotations of an edge type go with it, and so do the roles of Date."""
+    of_edges = (BridgeSemantics, WeightConstraint, RolePlaying)
+    kept = tuple(a for a in m.sigma if not isinstance(a, of_edges))
+    return dataclasses.replace(m, edge_types=(), sigma=kept)
+
+
+def _without_properties(m: DGMModel) -> DGMModel:
+    def bare(n: Any) -> Any:
+        if n.name not in ("Product", "Category"):
+            return n
+        return dataclasses.replace(n, properties={})
+
+    return dataclasses.replace(m, node_types=tuple(map(bare, m.node_types)))
+
+
 @dataclass(frozen=True)
 class Variant:
     text: str
@@ -70,6 +106,13 @@ VARIANTS: dict[str, Variant] = {
             "('K3', 'K2', NULL, NULL), ('K5', 'K1', NULL, NULL), "
             "('K4', 'K5', NULL, '2024-03-01'), ('K4', 'K3', '2024-03-01', NULL)",
         ),
+    ),
+    "unconnected": Variant(
+        "one more dimension, `Currency`, that no edge type reaches", _with_currency
+    ),
+    "no-edges": Variant("the same types without any edge type", _without_edges),
+    "no-properties": Variant(
+        "`Product` and `Category` declare no property", _without_properties
     ),
 }
 
