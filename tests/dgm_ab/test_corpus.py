@@ -9,10 +9,19 @@ from typing import Any
 
 import pytest
 
-from tests.dgm_ab import corpus, dis_cases, fixtures, oracle, sem_cases, space
+from tests.dgm_ab import (
+    corpus,
+    dis_cases,
+    fixtures,
+    interpretation,
+    nl_cases,
+    oracle,
+    sem_cases,
+    space,
+)
 from tests.dgm_ab.capabilities import CAPABILITIES, case_problems
 from tests.dgm_ab.matching import matches
-from tests.dgm_ab.schema import Case, Column, Empty, Successful
+from tests.dgm_ab.schema import Case, Column, Empty, QuestionInput, Reading, Successful
 
 CORPORA = {track: corpus.load(track) for track in corpus.CASES}
 CASE = {c.id: c for cases in CORPORA.values() for c in cases}
@@ -48,7 +57,12 @@ def test_every_case_says_what_the_matrix_says() -> None:
 
 
 @pytest.mark.parametrize(
-    ("track", "rules"), [("SEM", sem_cases.RULES), ("DIS", dis_cases.RULES)]
+    ("track", "rules"),
+    [
+        ("SEM", sem_cases.RULES),
+        ("DIS", dis_cases.RULES),
+        ("NL", nl_cases.RULES),
+    ],
 )
 def test_a_rejection_names_a_rule_of_the_list(track: str, rules: Any) -> None:
     found = [c.expected for c in CORPORA[track]]
@@ -57,7 +71,7 @@ def test_a_rejection_names_a_rule_of_the_list(track: str, rules: Any) -> None:
 
 def test_an_answer_comes_from_the_oracle() -> None:
     for c in CASE.values():
-        ruled = c.expected.kind == "rejected"
+        ruled = c.expected.kind in ("rejected", "underspecified", "uninterpretable")
         assert c.expected_from == ("specification" if ruled else "oracle")
 
 
@@ -92,6 +106,12 @@ def test_the_oracle_and_the_cases_know_no_runtime() -> None:
             (f"{own}.oracle", "Shop"),
             (f"{own}.sem_cases", "Answer, Definition"),
             (f"{own}.space", "SHOP, Question"),
+        },
+        nl_cases: {
+            (own, "oracle as o"),
+            (own, "sem_cases as sem"),
+            (f"{own}.oracle", "Row, Shop"),
+            (f"{own}.sem_cases", "Answer"),
         },
     }
     for module, known in allowed.items():
@@ -246,14 +266,17 @@ def test_plain_sql_gives_the_same_answer(number: int) -> None:
     _confirm(CASE[f"AB-SEM-{number:03}"], BY_SQL[number])
 
 
-def _confirm(case: Case, sql: str) -> None:
-    columns = case.expected.columns  # type: ignore[union-attr]
+def _confirm(case: Case, sql: str, expected: Any = None) -> None:
+    expected = expected or case.expected
+    columns = expected.columns
     with fixtures.build(case.fixture).con as con:
         rows = con.execute(sql).fetchall()
     cells = [
         [corpus.cell(c.type, v) for c, v in zip(columns, r, strict=True)] for r in rows
     ]
-    assert matches(case.expected, Successful(columns=columns, rows=cells))
+    given = Successful if cells else Empty
+    found = given(columns=columns, **({"rows": cells} if cells else {}))
+    assert matches(expected, found)
 
 
 @pytest.mark.parametrize("number", BY_HAND)
@@ -336,3 +359,160 @@ def test_a_question_is_as_far_as_the_moves_that_change_it() -> None:
     b = a._replace(fn="AVG", filters=frozenset({"ShipmentLine.quantity >"}))
     assert (space.distance_of(a, a), space.distance_of(a, b)) == (0, 2)
     assert space.distance_of(b, a) == 2
+
+
+# --------------------------------------------------------------------------
+# The questions in words
+# --------------------------------------------------------------------------
+
+_SHIPPED = """fact_shipment_line s JOIN dim_warehouse w USING (warehouse_id)"""
+_BOOKED = """fact_shipment_line s JOIN dim_carrier x USING (carrier_id)"""
+_SEEN = """(SELECT DISTINCT shipment_line_id, carrier_id FROM fact_delivery_event) e
+    JOIN fact_shipment_line s USING (shipment_line_id)
+    JOIN dim_carrier x ON x.carrier_id = e.carrier_id"""
+_LINES = "fact_order_line o JOIN dim_product p USING (product_id)"
+_BACK = "fact_return_line r JOIN dim_product p USING (product_id)"
+
+
+def _each(key: str, value: str, source: str) -> str:
+    return f"SELECT {key}, {value} FROM {source} GROUP BY 1"
+
+
+_FREIGHT = _each("w.name", "SUM(s.freight_cost)", _SHIPPED)
+_AVERAGE = _each("w.name", "AVG(s.freight_cost)", _SHIPPED)
+_QUARTER = "SELECT SUM(revenue) FROM fact_order_line WHERE quarter(ordered_at) = 2"
+
+NL_BY_SQL: dict[tuple[int, str], str] = {
+    (1, "average"): _AVERAGE,
+    (2, "total"): _FREIGHT,
+    (3, "total"): _each("w.name", "SUM(s.freight_cost)", f"{_SHIPPED} "
+                        "WHERE s.freight_cost > 1000"),
+    (6, "average"): _each("p.brand", "AVG(o.unit_price)", _LINES),
+    (7, "main"): f"SELECT SUM(s.freight_cost) FROM {_SHIPPED} WHERE w.name = 'Main'",
+    (8, "either"): f"SELECT SUM(s.freight_cost) FROM {_SHIPPED} "
+    "WHERE w.name IN ('Main', 'Port')",
+    (9, "highest"): _each("w.name", "MAX(s.freight_cost)", _SHIPPED),
+    (10, "carried"): _each("x.name", "SUM(s.quantity)::INT", _BOOKED),
+    (10, "scanned"): _each("x.name", "SUM(s.quantity)::INT", _SEEN),
+    (11, "carried"): _each("x.name", "SUM(s.freight_cost)", _BOOKED),
+    (11, "scanned"): _each("x.name", "SUM(s.freight_cost)", _SEEN),
+    (12, "revenue"): _each("customer_id", "SUM(revenue)", "fact_order_line"),
+    (12, "orders"): _each("customer_id", "COUNT(DISTINCT order_number)::INT",
+                          "fact_order_line"),
+    (12, "refunds"): _each("customer_id", "SUM(refund)",
+                           "fact_return_line JOIN dim_customer "
+                           "USING (customer_version_id)"),
+    (13, "ordered"): _each("strftime(ordered_on, '%Y-%m')", "SUM(revenue)",
+                           "fact_order_line"),
+    (13, "promised"): _each("strftime(promised_on, '%Y-%m')", "SUM(revenue)",
+                            "fact_order_line WHERE promised_on IS NOT NULL"),
+    (14, "ordered"): _each("p.name", "SUM(o.quantity)::INT", _LINES),
+    (14, "returned"): _each("p.name", "SUM(r.quantity)::INT", _BACK),
+    (14, "shipped"): _each("p.name", "SUM(s.quantity)::INT",
+                           f"{_LINES} JOIN fact_shipment_line s USING (order_line_id)"),
+    (15, "total"): _FREIGHT,
+    (16, "period"): _QUARTER,
+    (17, "south"): """SELECT SUM(o.revenue) FROM fact_order_line o JOIN dim_customer c
+        ON c.customer_id = o.customer_id AND c.region = 'South'
+        AND o.ordered_at >= c.valid_from
+        AND o.ordered_at < coalesce(c.valid_to, TIMESTAMP '9999-01-01')""",
+    (18, "ytd"): "SELECT SUM(revenue) FROM fact_order_line "
+    "WHERE ordered_at BETWEEN '2024-01-01' AND '2024-04-30'",
+    (19, "globally"): """SELECT shipment_line_id FROM fact_shipment_line
+        WHERE shipment_line_id NOT IN (
+            SELECT shipment_line_id FROM fact_delivery_event WHERE NOT on_time)
+        AND shipment_line_id IN (SELECT shipment_line_id FROM fact_delivery_event)""",
+    (20, "both"): f"SELECT p.name FROM {_LINES} INTERSECT SELECT p.name FROM {_BACK}",
+    (21, "sold"): _each("p.brand", "SUM(o.revenue)", _LINES),
+    (22, "at-tau"): f"SELECT COUNT(*)::INT FROM {NOW}",
+    (23, "aligned"): _BRANDS,
+    (25, "aligned"): """SELECT name, SUM(quantity)::INT, (SELECT COUNT(*)::INT
+        FROM fact_inventory_snapshot i WHERE i.warehouse_id = w.warehouse_id)
+        FROM fact_shipment_line s JOIN dim_warehouse w USING (warehouse_id)
+        GROUP BY name, w.warehouse_id""",
+    (26, "invariant"): """SELECT COUNT(*) = 0 FROM dim_customer a JOIN dim_customer b
+        ON a.customer_id = b.customer_id AND a.customer_version_id < b.customer_version_id
+        AND a.valid_from < coalesce(b.valid_to, TIMESTAMP '9999-01-01')
+        AND b.valid_from < coalesce(a.valid_to, TIMESTAMP '9999-01-01')""",
+    (27, "first-half"): _FREIGHT,
+    (28, "aligned"): f"""SELECT name, ordered, returned FROM
+        (SELECT p.name, SUM(o.quantity)::INT AS ordered FROM {_LINES} GROUP BY 1)
+        LEFT JOIN (SELECT p.name, SUM(r.quantity)::INT AS returned
+                   FROM {_BACK} GROUP BY 1) USING (name)""",
+    (29, "average"): _AVERAGE,
+    (30, "as-was"): """SELECT region, SUM(revenue) FROM fact_order_line o
+        JOIN dim_customer c ON c.customer_id = o.customer_id
+        AND c.valid_from <= o.ordered_at
+        AND (c.valid_to IS NULL OR o.ordered_at < c.valid_to) GROUP BY 1""",
+}  # fmt: skip
+"""Every answer of the NL track, asked again in plain SQL: each reading that can run,
+and what is meant by a question that lacks something."""
+
+
+def _question(case: Case) -> QuestionInput:
+    assert isinstance(case.input, QuestionInput)
+    return case.input
+
+
+def _answers(case: Case) -> dict[str, Any]:
+    asked = _question(case)
+    out = {r.id: r.result for r in asked.readings if r.result}
+    if asked.intent:
+        out[asked.intent.reading] = asked.intent.result
+    return out
+
+
+def test_every_reading_with_an_answer_is_asked_again() -> None:
+    answered = {(_number(c), r) for c in CORPORA["NL"] for r in _answers(c)}
+    assert set(NL_BY_SQL) == answered
+
+
+@pytest.mark.parametrize(("number", "reading"), NL_BY_SQL)
+def test_plain_sql_gives_the_same_reading(number: int, reading: str) -> None:
+    case = CASE[f"AB-NL-{number:03}"]
+    _confirm(case, NL_BY_SQL[number, reading], _answers(case)[reading])
+
+
+_HOP = re.compile(r"(?:VerbHop|BridgeHop)(⁻¹)?\((\w+), '(\w+)', (\w+)")
+
+
+def _undeclared(reading: Reading) -> set[tuple[str, str, str]]:
+    """The hops of a reading that the model does not have."""
+    hops = {
+        (b, label, a) if back else (a, label, b)
+        for back, a, label, b in _HOP.findall(reading.query)
+    }
+    return hops - set(space.SHOP.edges)
+
+
+def test_a_reading_walks_the_declared_model() -> None:
+    for c in CORPORA["NL"]:
+        for r in _question(c).readings:
+            assert _undeclared(r) == set(), f"{c.id} {r.id}"
+
+
+def test_a_question_says_in_which_situation_it_is_put() -> None:
+    for c in CORPORA["NL"]:
+        assert set(c.parameters) == {"user_present", "queued_answers"}
+    queued = [c.need for c in CORPORA["NL"] if c.parameters["queued_answers"]]
+    assert queued == ["one-is-a-job"]
+
+
+def test_a_question_back_comes_with_the_reply_that_settles_it() -> None:
+    for c in CORPORA["NL"]:
+        if c.expected.kind in ("ambiguous", "underspecified"):
+            assert _question(c).intent is not None, c.id
+
+
+def test_the_words_never_name_the_model() -> None:
+    """A person says “unit price”, not ``unit_price`` or ``OrderLine``."""
+    for c in CORPORA["NL"]:
+        words = set(re.findall(r"\w+", _question(c).utterance))
+        assert not words & set(space.SHOP.types) - {"Date"}, c.id
+        assert not [w for w in words if "_" in w], c.id
+
+
+def test_the_only_default_is_the_one_of_the_contract() -> None:
+    assert nl_cases.SUM_DEFAULT == interpretation.SUM_DEFAULT
+    for c in CORPORA["NL"]:
+        assert _question(c).authorised_defaults == (nl_cases.SUM_DEFAULT,)

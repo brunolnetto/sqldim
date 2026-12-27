@@ -8,8 +8,8 @@ how a run is recorded and read.
 
 **The SEM and DIS tracks have been measured**, on the small hand-written shop of the
 [data contract](dgm-benchmark-data.md): see the [results](dgm-benchmark-results.md).
-The realistic dataset (#204) and the cases of NL do not exist yet. This page
-contains no result.
+The cases of NL are written and have not been run: that needs a language model. The
+realistic dataset (#204) does not exist yet. This page contains no result.
 
 It is not the performance suite of
 [`architecture/benchmark-suite.md`](../architecture/benchmark-suite.md), which
@@ -420,7 +420,7 @@ corpus is therefore data that needs neither Python nor `sqldim`.
 | `capability`, `need`, `also` | the row and need of the matrix, and the other capabilities it exercises |
 | `difficulty` | computed from `also` |
 | `spec`, `model_elements`, `rationale` | the sections, the elements of the model, and why the answer is what it is |
-| `fixture`, `reference_instant`, `parameters` | the data, τ, and bound values |
+| `fixture`, `reference_instant`, `parameters` | the data, τ, and bound values. In NL the parameters are the situation: `user_present`, and `queued_answers`, the number of answers that the host runs as a job |
 | `input` | a formal query in the notation of §5.1, a request to a tool of §12.3, or a question with its readings |
 | `input.intent` | NL, optional: the reading the person means, the reply they give when asked, and its answer |
 | `supported` | what the matrix claims, kept apart from what is expected |
@@ -510,13 +510,13 @@ Cases by family:
 | DIS · question space | 13 | 5 | 7 | 0 | 25 |
 | DIS · recommendation | 7 | 1 | 4 | 0 | 12 |
 | **DIS** | 20 | 6 | 11 | 0 | 37 |
-| NL · reading | 5 | 1 | 5 | 0 | 11 |
+| NL · reading | 5 | 1 | 6 | 0 | 12 |
 | NL · dialogue | 4 | 0 | 5 | 0 | 9 |
 | NL · agentic | 5 | 1 | 3 | 0 | 9 |
-| **NL** | 14 | 2 | 13 | 0 | 29 |
-| **All** | 114 | 38 | 48 | 3 | 203 |
+| **NL** | 14 | 2 | 14 | 0 | 30 |
+| **All** | 114 | 38 | 49 | 3 | 204 |
 
-Cases by difficulty: 179 of level 1, 21 of level 2, 3 of level 3.
+Cases by difficulty: 180 of level 1, 21 of level 2, 3 of level 3.
 
 <!-- END GENERATED -->
 
@@ -589,7 +589,7 @@ expect a question back.
 
 | Capability | Family | What it is | Specification | Status | Evaluated | Limit, behaviour or reason | Evidence |
 |---|---|---|---|---|---|---|---|
-| `NL-GROUNDING` | reading | The words of a question are mapped to the model | §11.3, §11.8, §2.4 | **partial** | not yet: track closed | evidence with scripted agents only: that a name outside the model is refused is shown, that the right name is chosen is not | `test_nl_pipeline.py::TestFailures::test_invalid_agent_output_ends_the_turn`<br>`test_nl_pipeline.py::TestTerms::test_the_meaning_continues_the_same_question`<br>outside: `test_lattice_space.py::TestQuestions::test_a_numeric_attribute_is_a_measure_or_a_key` |
+| `NL-GROUNDING` | reading | The words of a question are mapped to the model | §11.3, §11.8, §2.4 | **partial** | not yet: track closed | evidence with scripted agents only: that a name outside the model is refused is shown, that the right name is chosen is not | `test_nl_pipeline.py::TestFailures::test_invalid_agent_output_ends_the_turn`<br>`test_nl_pipeline.py::TestTerms::test_the_meaning_continues_the_same_question`<br>outside: `test_lattice_space.py::TestQuestions::test_a_numeric_attribute_is_a_measure_or_a_key`; `test_lattice_space.py::TestLoweringRefusals::test_mapping` |
 | `NL-VALUES` | reading | A filter value comes from the words of the user | §11.3, §11.8 | **partial** | not yet: track closed | evidence with scripted agents only. The value is read by code, but the agent says which words are a value | `test_lattice_space.py::TestReadValue::test_read`<br>`test_lattice_space.py::TestThroughThePipeline::test_the_filter_is_shown_then_applied`<br>`test_lattice_space.py::TestThroughThePipeline::test_a_value_the_user_did_not_state_fails`<br>outside: `test_lattice_space.py::TestReadValue::test_refused` |
 | `NL-CONFIRMATION` | dialogue | Nothing runs before the user picks a reading | §11.5, §11.10 | **supported** | not yet: track closed | — | `test_nl_pipeline.py::TestConfirmation::test_nothing_runs_before_the_user_picks`<br>`test_nl_pipeline.py::TestConfirmation::test_stale_version_and_unknown_id_are_rejected`<br>`test_nl_pipeline.py::TestDelivery::test_no_rows_is_empty_not_failed` |
 | `NL-AMBIGUITY` | dialogue | Readings with different answers are told apart and asked about | §11.6 | **partial** | not yet: track closed | evidence with scripted agents only. Only the readings that the code builds are compared: the routes between the types and the functions of a measure. A word that could name two properties is settled by the agent, and nobody is told | `test_nl_audit.py::TestSeveralReadings::test_different_answers_are_asked_back`<br>`test_nl_audit.py::TestSeveralReadings::test_equal_answers_are_an_answer`<br>outside: `test_nl_audit.py::TestSeveralReadings::test_a_reading_that_is_not_listed_is_not_compared`; `test_nl_audit.py::TestSeveralReadings::test_an_open_grain_or_measure_is_not_asked_about` |
@@ -795,28 +795,29 @@ the runtime does today with a declared gap.
 | `NL-GROUNDING` | `unknown-term` | a question about something the model lacks | `uninterpretable` | — | — |
 | `NL-GROUNDING` | `forbidden-sum` | “total unit price”: a price cannot be summed | `rejected` | — | — |
 | `NL-GROUNDING` | `average-price` | “average unit price”: valid, and this build does not offer it | `successful` | refused with a typed error | — |
+| `NL-GROUNDING` | `versioned-dimension` | “revenue by region”: the region belongs to a versioned dimension | `successful` | refused with a typed error | — |
 | `NL-VALUES` | `stated-value` | a value that is stated is applied and shown | `successful` | — | — |
-| `NL-VALUES` | `two-values` | “North or South”: two values for one property | `successful` | refused with a typed error | — |
+| `NL-VALUES` | `two-values` | “Main or Port”: two values for one property | `successful` | refused with a typed error | — |
 | `NL-CONFIRMATION` | `picked` | the option picked is the one that runs | `successful` | — | — |
-| `NL-AMBIGUITY` | `route` | “revenue by region”: of who bought, or of who paid | `ambiguous` | — | — |
+| `NL-AMBIGUITY` | `route` | “units each carrier handled”: of who carried, or of who scanned | `ambiguous` | — | — |
 | `NL-AMBIGUITY` | `same-answer` | two readings with the same answer | `successful` | — | — |
 | `NL-AMBIGUITY` | `measure` | “how are customers doing”: several measures | `ambiguous` | no construct | — |
-| `NL-AMBIGUITY` | `role` | “by date”: ordered or shipped | `ambiguous` | no construct | — |
+| `NL-AMBIGUITY` | `role` | “the date on the order”: ordered or promised | `ambiguous` | no construct | — |
 | `NL-AMBIGUITY` | `fact` | a question that two facts answer | `ambiguous` | no construct | — |
-| `NL-UNDERSPECIFIED` | `authorised-default` | “revenue by region”: the total, by a default that is disclosed | `successful` | — | — |
+| `NL-UNDERSPECIFIED` | `authorised-default` | “the freight cost of each warehouse”: the total, by a default that is disclosed | `successful` | — | — |
 | `NL-UNDERSPECIFIED` | `missing-period` | “sales in the period” without a user, no period given | `underspecified` | refused with a typed error | — |
 | `NL-UNDERSPECIFIED` | `missing-measure` | “and in the South?”: no word stands for the measure | `underspecified` | no construct | — |
 | `NL-TEMPORAL` | `year-to-date` | “this year” | `successful` | refused with a typed error | — |
 | `NL-TEMPORAL` | `always` | “has always been on time” | `successful` | refused with a typed error | — |
-| `NL-COMPOSED` | `and-also` | customers who bought and also returned | `successful` | refused with a typed error | — |
+| `NL-COMPOSED` | `and-also` | products that sold and were also returned | `successful` | refused with a typed error | — |
 | `NL-QUERY-TOOL` | `one-question` | a clear question to the tool | `successful` | — | — |
 | `NL-QUERY-TOOL` | `one-type` | “how many customers are there” | `successful` | refused with a typed error | — |
 | `NL-CORRELATE` | `two-answers` | sales and returns, asked apart and joined | `successful` | — | — |
-| `NL-CORRELATE` | `not-conformed` | sales and visits joined by a dimension they do not share | `rejected` | — | — |
+| `NL-CORRELATE` | `not-conformed` | units carried and scans reported, by a carrier that is not conformed for both | `rejected` | — | — |
 | `NL-CORRELATE` | `one-is-a-job` | two answers, one of which runs as a job | `successful` | refused with a typed error | — |
 | `NL-PLAN` | `available-tools` | a question that the available tools answer | `successful` | — | — |
 | `NL-PLAN` | `one-step-fails` | two steps, one of which fails: a partial answer that says so | `successful` | — | `NL-QUERY-TOOL` |
 | `NL-PLAN` | `joined-steps` | two questions whose answers a third step joins | `successful` | — | `NL-QUERY-TOOL`, `NL-CORRELATE` |
-| `NL-PLAN` | `follow-suggestion` | a question, and then the cheapest question suggested from it | `successful` | no construct | — |
+| `NL-PLAN` | `follow-suggestion` | a question, and then a question suggested from it | `successful` | no construct | — |
 
 <!-- END GENERATED -->

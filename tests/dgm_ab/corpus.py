@@ -1,8 +1,9 @@
 """The corpus as data: ``corpora/<track>.jsonl``, one case per line (AB-06, #206).
 
-The definitions of ``sem_cases.py`` and ``dis_cases.py`` say what is asked and why.  This module adds
-what the capability matrix says of each need, computes the expected answers with
-the oracle and writes the file.  Regenerate it with::
+The definitions of ``sem_cases.py``, ``dis_cases.py`` and ``nl_cases.py`` say what is
+asked and why.  This module adds what the capability matrix says of each need,
+computes the expected answers with the oracle and writes the file.  The outcome of a
+question in words is never stated: it is what its readings call for.  Regenerate it with::
 
     PYTHONPATH=. python -m tests.dgm_ab.corpus --write
 
@@ -21,14 +22,19 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from tests.dgm_ab import dis_cases, fixtures, sem_cases
+from tests.dgm_ab import dis_cases, fixtures, nl_cases, sem_cases
 from tests.dgm_ab.capabilities import CAPABILITIES, Need
-from tests.dgm_ab.schema import Case, Column
-from tests.dgm_ab.sem_cases import Definition
+from tests.dgm_ab.nl_cases import Asked, Meaning, Meant
+from tests.dgm_ab.schema import ANSWERS, Case, Column, Reading, expected_kind
+from tests.dgm_ab.sem_cases import Answer, Definition
 
 CORPORA = Path(__file__).parent / "corpora"
-CASES = {"SEM": sem_cases.CASES, "DIS": dis_cases.CASES}
-VERSION = {"SEM": "4", "DIS": "2"}
+CASES: dict[str, Sequence[Definition | Asked]] = {
+    "SEM": sem_cases.CASES,
+    "DIS": dis_cases.CASES,
+    "NL": nl_cases.CASES,
+}
+VERSION = {"SEM": "4", "DIS": "2", "NL": "1"}
 """Rises when a case is added, withdrawn or gets a new revision, and when what the
 specification promises about one changes."""
 
@@ -64,30 +70,117 @@ def _rows(fixture: str) -> dict[str, list[Any]]:
         return fixtures.rows(con)
 
 
-def _expected(d: Definition) -> dict[str, Any]:
-    if d.answer is None:
-        return {"kind": "rejected", "rule": d.rule}
-    columns = [column(c) for c in d.columns.split()]
-    found = d.answer(_rows(d.fixture), datetime.fromisoformat(d.at))
+def _answered(
+    d: Definition | Asked, answer: Answer, names: str, keys: list[str]
+) -> dict[str, Any]:
+    """What the oracle answers, over the data and at the instant of *d*."""
+    columns = [column(c) for c in names.split()]
+    found = answer(_rows(d.fixture), datetime.fromisoformat(d.at))
     out: dict[str, Any] = {"columns": [c.model_dump() for c in columns]}
     cells = [[cell(c.type, v) for c, v in zip(columns, r, strict=True)] for r in found]
     if not cells:
         return out | {"kind": "empty"}
     cells.sort(key=str)  # no question here fixes the order
-    return out | {"kind": "successful", "rows": cells, "keys": d.keys.split()}
+    return out | {"kind": "successful", "rows": cells, "keys": keys}
 
 
-def build_case(d: Definition) -> Case:
-    need = _NEEDS[d.capability, d.need]
-    track = d.capability[:3]
-    ident = f"AB-{track}-{d.number:03}"
+def _formal(d: Definition) -> dict[str, Any]:
+    """The input of a query or of a request, and what is expected of it."""
     asked = (
         {"kind": "formal", "query": d.query}
         if isinstance(d.query, str)
         else {"kind": "request", "tool": d.tool, "arguments": d.query}
     )
+    if d.answer is None:
+        expected: dict[str, Any] = {"kind": "rejected", "rule": d.rule}
+    else:
+        expected = _answered(d, d.answer, d.columns, d.keys.split())
+    return {"input": asked, "expected": expected}
+
+
+# --------------------------------------------------------------------------
+# Questions in words
+# --------------------------------------------------------------------------
+
+
+def _table_of(d: Asked, of: Meaning | Meant) -> dict[str, Any] | None:
+    if of.answer is None:
+        return None
+    names = [c.partition(":")[0] for c in of.columns.split()]
+    # one number has no key; in a table the first column tells the rows apart
+    return _answered(d, of.answer, of.columns, names[:1] if len(names) > 1 else [])
+
+
+def _reading(d: Asked, m: Meaning) -> Reading:
+    return Reading.model_validate(
+        {
+            "id": m.id,
+            "query": m.query,
+            "because": m.because,
+            "violates": m.violates,
+            "missing": m.missing,
+            "assumptions": m.assumes,
+            "result": _table_of(d, m),
+        }
+    )
+
+
+def _called_for(d: Asked, readings: Sequence[Reading]) -> dict[str, Any]:
+    """The outcome that the readings of *d* call for."""
+    kind = expected_kind(readings)
+    admissible = [r for r in readings if r.violates is None]
+    said: dict[str, Any] = {
+        "rejected": {"rule": next((r.violates for r in readings), None)},
+        "uninterpretable": {"terms": d.unknown},
+        "underspecified": {"missing": [m for r in admissible for m in r.missing]},
+        "ambiguous": {"readings": [r.id for r in admissible]},
+    }
+    if kind in ANSWERS:
+        return next(r.result for r in admissible if r.result).model_dump()
+    return {"kind": kind, **said[kind]}
+
+
+def _question(d: Asked) -> dict[str, Any]:
+    readings = [_reading(d, m) for m in d.readings]
+    intent = None
+    if d.meant is not None:
+        own = next(r.result for r in readings if r.id == d.meant.reading)
+        intent = {
+            "reading": d.meant.reading,
+            "reply": d.meant.reply,
+            "result": own.model_dump() if own else _table_of(d, d.meant),
+        }
+    return {
+        "input": {
+            "kind": "question",
+            "utterance": d.utterance,
+            "context": d.context,
+            "authorised_defaults": [nl_cases.SUM_DEFAULT],
+            "readings": [r.model_dump() for r in readings],
+            "intent": intent,
+        },
+        "parameters": {
+            "user_present": d.user_present,
+            "queued_answers": d.queued_answers,
+        },
+        "expected": _called_for(d, readings),
+    }
+
+
+FROM_THE_ORACLE = ANSWERS | {"ambiguous"}
+"""The outcomes that rest on computed answers: readings are ambiguous because
+their answers differ.  The specification alone gives the others."""
+
+
+def build_case(d: Definition | Asked) -> Case:
+    need = _NEEDS[d.capability, d.need]
+    track = d.capability.partition("-")[0]
+    ident = f"AB-{track}-{d.number:03}"
+    said = _question(d) if isinstance(d, Asked) else _formal(d)
+    computed = said["expected"]["kind"] in FROM_THE_ORACLE
     return Case.model_validate(
         {
+            **said,
             "schema_version": "1",
             "id": ident,
             "revision": REVISIONS.get(ident, 1),
@@ -100,10 +193,8 @@ def build_case(d: Definition) -> Case:
             "model_elements": d.elements.split(),
             "fixture": d.fixture,
             "reference_instant": f"{datetime.fromisoformat(d.at).isoformat()}Z",
-            "input": asked,
             "supported": need.gap is None,
-            "expected": _expected(d),
-            "expected_from": "specification" if d.answer is None else "oracle",
+            "expected_from": "oracle" if computed else "specification",
             "rationale": d.why,
         }
     )

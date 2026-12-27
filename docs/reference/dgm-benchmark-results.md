@@ -6,7 +6,7 @@ rates mean, and what counts as evidence, is in the [protocol](dgm-benchmark.md).
 **Read these limits first.**
 
 - **Two tracks.** SEM has 136 cases and DIS has 37, one for each need of the
-  matrix. They are never added up. NL is closed. Nothing here says how well a
+  matrix. They are never added up. NL is closed: its 30 cases are written and have not been run. Nothing here says how well a
   question in words is understood: where a tool of DIS starts from a result of
   `dgm_query`, the language model is scripted.
 - **A small dataset.** The queries run on the
