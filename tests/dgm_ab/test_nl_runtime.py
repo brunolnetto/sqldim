@@ -7,6 +7,7 @@ do not show how well a real model reads: the track stays closed.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -123,6 +124,31 @@ def test_an_answer_with_a_missing_part_must_say_so() -> None:
     assert seen.observed.kind == "successful" and not seen.observed.partial
     assert seen.verdict == "wrong_answer"
     assert judged("027").observed.partial  # type: ignore[union-attr]
+
+
+def test_a_user_stops_when_no_new_option_is_shown() -> None:
+    """The reading they mean is not there, and the host promises more than it has."""
+
+    class Host:
+        asked = 0
+
+        async def ask(self, _: str) -> Any:
+            return self.shown()
+
+        async def answer(self, action: str) -> Any:
+            assert action == "more"
+            self.asked += 1
+            return self.shown()
+
+        def shown(self) -> Any:
+            option = {"candidate_id": "c", "description": "Something else"}
+            return {"type": "candidates", "options": [option], "total": 9}
+
+    host = Host()
+    question: Any = CASES["AB-NL-009"].input
+    shown, texts = asyncio.run(nl_runtime._picked(host, question))
+    assert shown["type"] == "candidates" and texts == ("Something else",)
+    assert host.asked == 1
 
 
 def test_two_tables_are_not_one_answer() -> None:

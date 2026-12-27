@@ -44,6 +44,7 @@ from sqldim.core.query.dgm.nl.supervisor._graph import make_runtime, run_supervi
 from sqldim.core.query.dgm.nl.supervisor._tools_query import ContractQueryTool
 from sqldim.core.query.dgm.nl.supervisor._types import (
     CallStatus,
+    Outcome,
     SupervisorState,
     ToolCallRequest,
     ToolCallResult,
@@ -336,7 +337,7 @@ async def _picked(session: Any, question: QuestionInput) -> tuple[Any, tuple[str
     shown = await session.ask(question.utterance)
     texts: dict[str, None] = {}
     while isinstance(shown, dict) and "options" in shown:
-        options = shown["options"]
+        options, before = shown["options"], len(texts)
         texts |= dict.fromkeys(o["description"] for o in options)
         for option in options:
             found, _ = _listed(question.readings, [option["description"]])
@@ -347,8 +348,8 @@ async def _picked(session: Any, question: QuestionInput) -> tuple[Any, tuple[str
                     candidate_id=option["candidate_id"],
                 )
                 return end, tuple(texts)
-        if len(texts) >= (shown["total"] or 0):
-            break
+        if len(texts) == before or len(texts) >= (shown["total"] or 0):
+            break  # there is nothing more to see
         shown = await session.answer(action="more")
     return shown, tuple(texts)
 
@@ -460,10 +461,11 @@ def _concluded(state: SupervisorState, question: QuestionInput) -> Told:
     tables = [t for s in answers if (t := _table_of(state, s)) is not None]
     if not tables:
         return Told(_no_rows(state, answers))
+    partial = state.outcome is Outcome.PARTIAL  # what the system says, not a count
     if len(tables) == 1:
-        return _answer(question.readings, tables[0], partial=bool(failed))
+        return _answer(question.readings, tables[0], partial)
     # several tables are not the one answer that the question asks for
-    told = _answer((), tables[0], partial=bool(failed))
+    told = _answer((), tables[0], partial)
     return told._replace(others=tuple(map(_shown, tables)))
 
 
