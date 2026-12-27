@@ -336,7 +336,8 @@ def _validate_node(
 ) -> Callable[[SupervisorState], dict[str, Any]]:
     def validate(state: SupervisorState) -> dict[str, Any]:
         assert state.plan is not None
-        check = validate_plan(state.plan, runtime.registry, runtime.auth)
+        done = [c for c, s in state.statuses.items() if s is CallStatus.SUCCEEDED]
+        check = validate_plan(state.plan, runtime.registry, runtime.auth, done)
         violations = list(check.violations)
         if state.executed_plan is not None:
             violations += check_replan(

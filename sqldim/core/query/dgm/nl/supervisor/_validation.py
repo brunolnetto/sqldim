@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -249,8 +249,9 @@ def _check_p4(
     return out
 
 
-def _check_p5(plan: SupervisorPlan) -> list[ToolError]:
-    total = plan.total_budget_fraction
+def _check_p5(plan: SupervisorPlan, answered: Collection[str]) -> list[ToolError]:
+    """What an answered call cost is spent already; its fraction reserves nothing."""
+    total = sum(s.budget_fraction for s in plan.steps if s.call_id not in answered)
     if total <= 1.0 + _BUDGET_EPSILON:
         return []
     return [
@@ -318,8 +319,12 @@ def validate_plan(
     plan: SupervisorPlan,
     registry: Mapping[str, "BaseTool"],
     auth: AuthContext,
+    answered: Collection[str] = (),
 ) -> PlanCheck:
-    """Bind *plan* and check P1–P6 against *registry* and *auth* (§12.2)."""
+    """Bind *plan* and check P1–P6 against *registry* and *auth* (§12.2).
+
+    *answered* are the calls that a new plan keeps with their results (§12.5).
+    """
     p3 = [v for v in (_check_p3(s, registry) for s in plan.steps) if v is not None]
     p3_calls = {v.context.get("call_id") for v in p3}
     bound, bind_errors = bind_plan(plan)
@@ -328,7 +333,7 @@ def validate_plan(
         + _check_p2(plan)
         + p3
         + _check_p4(plan, registry)
-        + _check_p5(plan)
+        + _check_p5(plan, answered)
         + [e for e in bind_errors if e.context.get("call_id") not in p3_calls]
         + _check_p6(bound, auth, p3_calls)
     )

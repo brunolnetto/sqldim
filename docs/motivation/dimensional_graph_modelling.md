@@ -4537,6 +4537,8 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 
 **D72** — A `dgm_correlate` that names the keys wrongly is planned again (issue #342). The planner writes the keys before the questions are answered and sees only the names of the datasets. If both questions have the same GroupBy keys, the call is REJECTED with these keys in the message, and a new plan may use them; the answers are kept. Code does not put them in, and any other fault of the call stays FAILED. Recorded in `docs/adr/0036-wrong-keys-are-planned-again.md`.
 
+**D73** — In a new plan the language model gives only the calls that still have to run (issue #356). Code adds the calls that succeeded, and leaves out what the model writes under their `call_id`. The checks of §12.5 hold for the whole plan, as before. Copying the calls was left to the model, which changed them or left them out. Recorded in `docs/adr/0037-code-keeps-the-answered-calls.md`.
+
 ### 10.5  References
 
 [1] Chen, C., et al. (2008). Graph OLAP: Towards Online Analytical Processing on Graphs. *ICDM 2008*. https://doi.org/10.1109/ICDM.2008.45
@@ -5852,7 +5854,7 @@ P1  call_ids are unique.
 P2  every depends_on names an earlier step: the dependency relation is acyclic and respects step order.
 P3  every tool_name is in TOOL_REGISTRY with available = true, and its arguments validate against the tool's input_schema.
 P4  for every dependency d of step s: tool(s) ∈ composable_with(tool(d)).
-P5  Σ budget_fraction ≤ 1.
+P5  Σ budget_fraction ≤ 1, over the calls that still have to run: the cost of an answered call is in `spent` (§12.5).
 P6  every dataset of every step is granted to the principal with the actions the tool needs (§12.10).
 ```
 
@@ -6070,7 +6072,7 @@ Scaling every cost field by the same non-negative factor preserves invariants I1
 When a step is REJECTED, the routing table of §12.4 chooses one of two recoveries. Neither replaces the rejected call by another tool on its own: a different call can only come from a new plan that is validated and recorded like the first (D42; ADR 0012).
 
 1. **Replan.** Call the planner again with the goal, the current plan, every result so far and the rejection. The new plan increments `version` and must satisfy, besides P1–P6:
-   - every SUCCEEDED call is kept with its `call_id`; its result is reused, not recomputed;
+   - every SUCCEEDED call is kept with its `call_id`; its result is reused, not recomputed. A language model gives only the calls that still have to run, and code adds the answered ones as they were (D73);
    - the rejected call does not reappear with the same tool, arguments and budget fraction — a replan has to change something;
    - the fractions of the new and still-pending steps sum to at most `remaining / B.max_estimated_cost`.
    A plan that violates these is invalid and counts as a further replan. At most `MAX_REPLANS` replans per run.
