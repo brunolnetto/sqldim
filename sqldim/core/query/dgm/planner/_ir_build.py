@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from sqldim.core.query.dgm._dim_joins import quote, valid_at
-from sqldim.core.query.dgm._outputs import bands, read_outputs
+from sqldim.core.query.dgm._outputs import read_outputs, window_band
 from sqldim.core.query.dgm.algebra import ComposeOp
 from sqldim.core.query.dgm.planner._ir import (
     BandQuery,
@@ -629,7 +629,10 @@ def _reading(p: Pred | None, names: dict[str, str], s: frozenset[str]) -> Pred |
 
 
 def _band(q: "DGMQuery", anchor: Scan, joins: list, s: frozenset[str]) -> BandQuery:
-    aggregates, windows, outputs = bands(q)
+    from sqldim.core.query.dgm._query_helpers import rendered_aggregates
+
+    aggregates = rendered_aggregates(q)
+    windows, outputs = window_band(aggregates, q._window_exprs)
     return BandQuery(
         anchor=anchor,
         joins=tuple(joins),
