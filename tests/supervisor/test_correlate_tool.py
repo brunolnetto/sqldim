@@ -211,8 +211,10 @@ def rows(result: ToolCallResult) -> list[dict[str, Any]]:
     return CorrelateOutput.model_validate(result.data).rows
 
 
-def refused(result: ToolCallResult, rule: str) -> dict[str, Any]:
-    assert result.status is CallStatus.FAILED
+def refused(
+    result: ToolCallResult, rule: str, status: CallStatus = CallStatus.FAILED
+) -> dict[str, Any]:
+    assert result.status is status
     kind, message = error(result)
     assert kind is ToolErrorKind.INVALID_ARGUMENTS and message.startswith(f"{rule}: ")
     assert result.error is not None and result.error.context["rule"] == rule
@@ -297,11 +299,11 @@ class TestRefused:
             found = refused(correlate(sold, by_region, keys), "DA2")
             assert found["group_by"] == {"s": ["Customer.id"], "r": ["Customer.region"]}
 
-    def test_the_message_names_the_keys_of_both(self) -> None:
-        """A planner sees no question, so it cannot know them (#342)."""
+    def test_a_wrong_name_of_the_keys_can_be_planned_again(self) -> None:
+        """A planner sees no question, so it is told the keys (D72)."""
         a, b = ask(*self.SOLD), ask("r", "Customer.id", "Refund.amount")
         result = correlate(a, b, ["id"])
-        refused(result, "DA2")
+        refused(result, "DA2", CallStatus.REJECTED)
         assert result.error is not None
         assert "s groups by Customer.id and r groups by Customer.id" in (
             result.error.message
