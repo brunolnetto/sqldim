@@ -253,6 +253,12 @@ say so. `unused_words` lists the words that changed nothing.
 | the call cancelled, or its time over | `CANCELLED` or `TIMEOUT`; the query is interrupted |
 | an agent that timed out or could not be reached | `TIMEOUT` or `TOOL_FAILURE`, both retryable |
 
+What was asked back is kept for the user's next message
+([ADR 0034](../adr/0034-an-open-question-is-kept-as-data.md)): a host passes
+`asked_back` of one turn as `open_question` of the next. If the message only
+answers, the same question continues with the user's words, and a reading that is
+picked is not read again by a model.
+
 The gate decides on the call's child budget (§12.5). `cost_actual` is what
 DuckDB counted: the rows every operator produced (`cpu_ops`) and the rows the
 scans read (`io_ops`), the unit of the gate's estimate. It leaves out the

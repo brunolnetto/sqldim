@@ -88,6 +88,37 @@ def _uses(relations: Iterable[RelationMention], reading: QueryCandidate) -> bool
     return all(used & {*r.labels} for r in relations)
 
 
+def picks_another(
+    message: str, picked: str, readings: Collection[str], terms: Mapping[str, str]
+) -> bool:
+    """Whether *message* states a relation of other *readings* and none of *picked*.
+
+    Only the words that the schema declares count (D68), and only for a relation
+    that tells the readings apart.
+    """
+    routes = {r: {*_route(r).split()} for r in readings}
+    shared = set.intersection(*routes.values())
+    said = declared_labels(message, terms) & set().union(*routes.values()) - shared
+    return bool(said) and not said & routes[picked]
+
+
+def _functions(text: str, terms: Mapping[str, str]) -> set[str]:
+    """The functions that *text* names by a word of *terms*."""
+    return {f for w, f in terms.items() if re.search(_pattern(w), text.casefold())}
+
+
+def lacks_function(message: str, picked: str, terms: Mapping[str, str]) -> bool:
+    """Whether *message* names a function, and the reading *picked* has another."""
+    said = _functions(message, terms)
+    return bool(said) and not said & _functions(picked.split(";")[0], terms)
+
+
+def other_numbers(message: str, number: int) -> list[str]:
+    """The numbers in *message*, a year for one, besides that of the reading."""
+    found = re.findall(r"\d[\d.,/:-]*(?<=\d)", message)
+    return [n for n in found if n != str(number)]
+
+
 def _stated_relations(
     e: EntityResolutionResult, descriptions: Collection[str]
 ) -> Iterator[str]:

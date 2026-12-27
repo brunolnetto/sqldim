@@ -20,6 +20,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, Field
 
 from sqldim.core.query.dgm.nl.supervisor._types import (
+    OpenQuestion,
     SupervisorPlan,
     ToolCallRequest,
     ToolCallResult,
@@ -50,6 +51,7 @@ class PlannerView:
     violations: tuple[ToolError, ...] = ()
     rejection: ToolCallResult | None = None
     remaining_fraction: float = 1.0
+    open_question: OpenQuestion | None = None
     tool_names: frozenset[str] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -95,6 +97,26 @@ Rules:
 """
 
 
+_REPLY_SYSTEM_PROMPT = """\
+A user asked a question about data, and was asked something back.  Say what the
+user's next message does.
+
+- answers is true if the message only answers what was asked back.  It is false
+  if the message asks something else, or also changes the question: another
+  measure, another grouping, or another filter.
+- A message that says how the records are related, such as "the customers that
+  returned them", is no filter if a reading relates them in that way: it answers.
+- If numbered readings are shown, reading is the number of the one that the
+  message means.  Leave it out if the message fits none of them, or several.
+"""
+
+
+class _Reply(BaseModel):
+    answers: bool
+    reading: int | None = Field(default=None, ge=1)
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
 class _PlannerStep(BaseModel):
     call_id: str
     tool_name: str
@@ -109,12 +131,26 @@ class _PlanResult(BaseModel):
     reasoning: str
 
 
+#: Arguments that code sets for a message that answers (D70).
+_SET_BY_CODE = frozenset({"continues", "reading"})
+
+
+def _shown_schema(tool: ToolCapabilitySchema) -> dict[str, Any]:
+    """The arguments of *tool* that a planner may write."""
+    schema = tool.input_schema
+    given = schema.get("properties", {})
+    if not _SET_BY_CODE <= set(given):
+        return schema
+    left = {k: v for k, v in given.items() if k not in _SET_BY_CODE}
+    return {**schema, "properties": left, "required": sorted(left)}
+
+
 def _render_tools(view: PlannerView) -> list[str]:
     import json
 
     return [
         f"- {tool.name}: {tool.description}; input schema "
-        f"{json.dumps(tool.input_schema, sort_keys=True)}"
+        f"{json.dumps(_shown_schema(tool), sort_keys=True)}"
         for tool in view.tools
     ]
 
@@ -143,6 +179,37 @@ def _render_question(view: PlannerView) -> list[str]:
     return [f"Earlier question: {said[-1]}", f"Message: {view.goal}"]
 
 
+def _render_reply(asked: OpenQuestion, message: str) -> str:
+    """What was asked back, and what the user says to it."""
+    lines = [f"Question: {asked.utterance}"]
+    if asked.term is not None:
+        lines.append(f"The user was asked what {asked.term!r} means.")
+    else:
+        lines.append("The user was asked which of these readings is meant:")
+        shown = enumerate(asked.readings, 1)
+        lines += [f"  {n}. {r['description']}" for n, r in shown]
+    return "\n".join([*lines, f"Message: {message}"])
+
+
+def _continued(view: PlannerView, asked: OpenQuestion, reply: _Reply) -> SupervisorPlan:
+    """The plan that continues *asked*: code writes it, not the model (D70)."""
+    reading = {} if reply.reading is None else {"reading": reply.reading}
+    step = ToolCallRequest(
+        call_id="q1",
+        tool_name="dgm_query",
+        arguments={"dataset": asked.dataset, "continues": True, **reading},
+        budget_fraction=1.0,
+    )
+    return SupervisorPlan(
+        plan_id=view.plan_id,
+        version=view.version,
+        goal=view.goal,
+        steps=[step],
+        confidence=reply.confidence,
+        reasoning="The message was taken as the answer to the question asked back.",
+    )
+
+
 def _render_view(view: PlannerView) -> str:
     lines = [f"Datasets: {', '.join(view.datasets) or 'none'}", "Tools:"]
     lines += _render_tools(view)
@@ -167,15 +234,26 @@ class LLMPlanner:
             raise ValueError("LLMPlanner needs a model")
         self._model = model
 
-    def propose(self, view: PlannerView) -> SupervisorPlan:
+    def _run(self, output: type[BaseModel], instructions: str, prompt: str) -> Any:
         from pydantic_ai import Agent  # lazy import
 
         agent: Any = Agent(
-            model=self._model,
-            output_type=_PlanResult,
-            system_prompt=_PLANNER_SYSTEM_PROMPT,
+            model=self._model, output_type=output, system_prompt=instructions
         )
-        out: _PlanResult = agent.run_sync(_render_view(view)).output
+        return agent.run_sync(prompt).output
+
+    def propose(self, view: PlannerView) -> SupervisorPlan:
+        """A plan; a message that only answers what was asked back continues that
+        question, and is not planned as one (D70)."""
+        asked = view.open_question
+        if asked is not None and view.version == 1:
+            prompt = _render_reply(asked, view.goal)
+            reply: _Reply = self._run(_Reply, _REPLY_SYSTEM_PROMPT, prompt)
+            if reply.answers:
+                return _continued(view, asked, reply)
+        out: _PlanResult = self._run(
+            _PlanResult, _PLANNER_SYSTEM_PROMPT, _render_view(view)
+        )
         return SupervisorPlan(
             plan_id=view.plan_id,
             version=view.version,

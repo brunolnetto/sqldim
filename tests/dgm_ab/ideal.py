@@ -206,6 +206,13 @@ def query(call: str, utterance: str) -> dict[str, Any]:
     }
 
 
+def proceed(reading: str | int | None = None) -> dict[str, Any]:
+    """The message answers the open question, and picks the reading with these words."""
+    step = query("q", "")
+    more = {} if reading is None else {"reading": reading}
+    return {**step, "arguments": {"dataset": "shop", "continues": True, **more}}
+
+
 def aligned(left: str, right: str, key: str) -> list[dict[str, Any]]:
     """Two questions, and the step that puts their answers side by side."""
     join = {
@@ -254,8 +261,19 @@ PLANS: dict[str, list[dict[str, Any]]] = {
     ],
     "From April to June 2024.": [query("q", _DATED)],
     "The carriers that scanned the parcels.":
-        [query("q", "How many units did each carrier scan?")],
+        [proceed("reports")],
 }  # fmt: skip
+
+
+def _answer(planned: dict[str, Any], prompt: str) -> dict[str, Any]:
+    """Whether the message answers, and the number that the prompt gives to the
+    reading it means."""
+    means = planned.get("reading")
+    if isinstance(means, str):
+        shown = re.findall(r"\n  (\d+)\. (.*)", prompt)
+        means = next(int(n) for n, text in shown if means in text)
+    answers = bool(planned.get("continues"))
+    return {"answers": answers, "reading": means, "confidence": 0.9}
 
 
 def model(
@@ -271,11 +289,15 @@ def model(
 
     async def reply(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         tool = info.output_tools[0]
-        if "steps" not in tool.parameters_json_schema["properties"]:
+        asks = tool.parameters_json_schema["properties"]
+        if not {"steps", "answers"} & set(asks):
             return await agents._reply(messages, info)
         prompt = str(messages[0].parts[-1].content)  # type: ignore[union-attr]
         goal = re.split(r"\n(?:Question|Message): ", prompt)[-1]
         steps = planned.get(goal, [query("q", goal)])
+        if "answers" in asks:
+            said = _answer(steps[0]["arguments"], prompt)
+            return ModelResponse(parts=[ToolCallPart(tool.name, said)])
         plan = {"steps": steps, "confidence": 0.9, "reasoning": "as scripted"}
         return ModelResponse(parts=[ToolCallPart(tool.name, plan)])
 

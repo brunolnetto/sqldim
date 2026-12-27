@@ -57,6 +57,7 @@ from sqldim.core.query.dgm.nl.supervisor._schemas import (
 from sqldim.core.query.dgm.nl.supervisor._kb import tenant_handle
 from sqldim.core.query.dgm.nl.supervisor._tools import BaseTool, build_registry
 from sqldim.core.query.dgm.nl.supervisor._types import (
+    OpenQuestion,
     CallStatus,
     CancelToken,
     Outcome,
@@ -126,7 +127,11 @@ class SupervisorRuntime:
         if demo_tools and not self.demo:
             raise ValueError(f"demo tools {demo_tools} run only in demo mode (D47)")
 
-    def tool_context(self, user_text: tuple[str, ...] = ()) -> ToolContext:
+    def tool_context(
+        self,
+        user_text: tuple[str, ...] = (),
+        open_question: OpenQuestion | None = None,
+    ) -> ToolContext:
         return ToolContext(
             auth=self.auth,
             budget=self.budget,
@@ -136,6 +141,7 @@ class SupervisorRuntime:
             kb=tenant_handle(self.kb, self.auth.tenant_id),
             demo=self.demo,
             user_text=user_text,
+            open_question=open_question,
         )
 
     def available_tools(self) -> tuple[Any, ...]:
@@ -252,6 +258,7 @@ def _view(
         datasets=tuple(runtime.auth.readable_datasets()),
         tools=runtime.available_tools(),
         history=tuple(state.conversation_history),
+        open_question=state.open_question,
         previous=state.plan if version > 1 else None,
         results=tuple(state.results.values()),
         violations=tuple(state.plan_violations),
@@ -452,6 +459,21 @@ def _user_text(state: SupervisorState) -> tuple[str, ...]:
     return (*said, state.utterance)
 
 
+def _asked_back(results: Mapping[str, ToolCallResult]) -> OpenQuestion | None:
+    """The first question that a call asked back.  A later plan may ask it in
+    other words, so the first is the closest to the user's."""
+    asked = (r.open_question for r in results.values())
+    return next((q for q in asked if q is not None), None)
+
+
+def _still_open(state: SupervisorState, outcome: Outcome) -> OpenQuestion | None:
+    """What the reply asks.  An answer leaves only the readings: a later plan may
+    have picked one, and the user did not (D58)."""
+    asked = state.asked_back
+    answered = outcome is Outcome.COMPLETE
+    return None if asked and answered and not asked.readings else asked
+
+
 def _execute_node(
     runtime: SupervisorRuntime,
 ) -> Callable[[SupervisorState], dict[str, Any]]:
@@ -460,7 +482,7 @@ def _execute_node(
         scheduler = Scheduler(
             plan=state.plan,
             registry=runtime.registry,
-            ctx=runtime.tool_context(_user_text(state)),
+            ctx=runtime.tool_context(_user_text(state), state.open_question),
             policy=runtime.policy,
             statuses=dict(state.statuses),
             results=dict(state.results),
@@ -476,6 +498,7 @@ def _execute_node(
             "attempts": scheduler.attempts,
             "spent": scheduler.spent,
             "route": event.route,
+            "asked_back": state.asked_back or _asked_back(scheduler.results),
         }
         if event.route == "replan":
             update["rejection"] = event.rejection
@@ -531,15 +554,20 @@ def _clarification_lines(state: SupervisorState, outcome: Outcome) -> list[str]:
     and the user did not (D58).
     """
     lines = []
+    asked = state.asked_back
     for call_id, options in state.clarifications.items():
         why = state.readings_asked.get(call_id)
         if why is not None:
             lines.append(f"{call_id} was not answered as asked: {why}. The readings:")
-        elif outcome is not Outcome.COMPLETE:
-            lines.append(f"{call_id} was too expensive as asked. You can ask instead:")
-        else:
+            lines += [f"  {n}. {text}" for n, text in enumerate(options, 1)]
             continue
-        lines += [f"  - {text}" for text in options]
+        if outcome is not Outcome.COMPLETE:
+            lines.append(f"{call_id} was too expensive as asked. You can ask instead:")
+            lines += [f"  - {text}" for text in options]
+    if asked and asked.readings and not state.readings_asked:
+        lines.append("The readings are still:")
+        shown = enumerate(asked.readings, 1)
+        lines += [f"  {n}. {r['description']}" for n, r in shown]
     return lines
 
 
@@ -659,7 +687,12 @@ def _respond_node(state: SupervisorState) -> dict[str, Any]:
     history = list(state.conversation_history)
     history.append({"role": "user", "content": state.utterance})
     history.append({"role": "assistant", "content": response})
-    return {"outcome": outcome, "synthesis": response, "conversation_history": history}
+    return {
+        "outcome": outcome,
+        "synthesis": response,
+        "conversation_history": history,
+        "asked_back": _still_open(state, outcome),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -740,13 +773,19 @@ def run_supervisor(
     *,
     thread_id: str = "supervisor",
     history: list[dict[str, str]] | None = None,
+    open_question: OpenQuestion | None = None,
     checkpointer: Any = None,
 ) -> SupervisorState:
-    """Run one supervisor turn; state is keyed by ``(tenant_id, thread_id)``."""
+    """Run one supervisor turn; state is keyed by ``(tenant_id, thread_id)``.
+
+    In a conversation, *history* is the ``conversation_history`` of the turn
+    before and *open_question* its ``asked_back``."""
     graph = build_supervisor_graph(runtime, checkpointer=checkpointer)
     raw = graph.invoke(
         SupervisorState(
-            utterance=utterance, conversation_history=list(history or [])
+            utterance=utterance,
+            conversation_history=list(history or []),
+            open_question=open_question,
         ).model_dump(),
         config={
             "configurable": {
