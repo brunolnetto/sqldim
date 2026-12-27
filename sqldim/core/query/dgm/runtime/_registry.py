@@ -115,6 +115,12 @@ class GroundedEntityRegistry(EntityRegistry):
         self.alias_types: Mapping[str, str] = MappingProxyType(bound)
         self.verb_labels = VerbLabels(vocab)
 
+    @property
+    def relations(self) -> tuple[tuple[str, str, str], ...]:
+        """``(source, label, target)`` of every declared edge type, in order."""
+        edges = self.vocab.model.edge_types
+        return tuple(sorted({(e.source, e.label, e.target) for e in edges}))
+
     def register_node(self, nl_term: str, alias: str) -> None:
         if alias not in self.alias_types:
             raise UnknownIdentifier(f"alias {alias!r} is not bound to a node type")

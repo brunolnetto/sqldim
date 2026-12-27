@@ -119,6 +119,10 @@ from sqldim.core.query.dgm.runtime._functions import (  # noqa: F401
     GroundedFunction,
     function_problems,
 )
+from sqldim.core.query.dgm.runtime._relations import (  # noqa: F401
+    GroundedRelation,
+    relation_problems,
+)
 from sqldim.core.query.dgm.runtime._values import (  # noqa: F401
     GroundedValue,
     InvalidValue,

@@ -8,6 +8,8 @@ is no user to show the options to, so (§12.2):
   equal, that is the answer, and ``readings`` says what else the question could
   mean.  If not, or if one cannot be compared, the call is REJECTED with
   ``NEEDS_CLARIFICATION`` and carries the readings (D58);
+* a question over a route that the words do not support is not run, and
+  ``readings.set_aside`` says which and why (D65);
 * a filter value that the user did not write is disclosed (``unstated_values``);
 * an additive measure with no stated function is summed, and ``assumed`` says so
   (D58);
@@ -135,6 +137,21 @@ def _answered(end: Any) -> bool:
     return not isinstance(end, NLInterfaceState) or end.outcome in _ANSWERS
 
 
+def _others(
+    shown: dict[str, Any], readings: list[QueryCandidate], aside: list[QueryCandidate]
+) -> OtherReadings:
+    """What to say besides the first of *readings*, which all agree."""
+    page = {o["candidate_id"] for o in shown["options"]}
+    return OtherReadings(
+        agree=True if len(readings) > 1 else None,
+        descriptions=[r.description for r in readings[1:] if r.candidate_id in page],
+        total=len(readings),
+        complete=shown["complete"],
+        ranking_discarded=shown["ranking_discarded"],
+        set_aside=[f"{r.description} ({'; '.join(r.unsaid)})" for r in aside],
+    )
+
+
 async def _compared(
     session: Any, utterance: str, ran: list[ExecutedQuery]
 ) -> tuple[Any, OtherReadings]:
@@ -146,26 +163,19 @@ async def _compared(
     shown = await session.ask(utterance, use_defaults=True)
     if isinstance(shown, NLInterfaceState):
         return shown, _NONE
-    readings = await session.readings()
+    readings, set_aside = await session.supported()
     if not shown["complete"]:
-        raise ask_back(AskReason.NOT_COMPARED, readings)
+        raise ask_back(AskReason.NOT_COMPARED, [*readings, *set_aside])
     several = len(readings) > 1
     equal = await run_readings(session.runtime, readings, ran) if several else []
-    first, *others = shown["options"]
     end = await session.answer(
         action="select",
         option_set_version=shown["option_set_version"],
-        candidate_id=first["candidate_id"],
+        candidate_id=readings[0].candidate_id,
     )
     if several and _answered(end):
         _check_agreement(end, readings, equal)
-    return end, OtherReadings(
-        agree=True if several else None,
-        descriptions=[o["description"] for o in others],
-        total=shown["total"] or len(shown["options"]),
-        complete=shown["complete"],
-        ranking_discarded=shown["ranking_discarded"],
-    )
+    return end, _others(shown, readings, set_aside)
 
 
 async def _trace(session: Any, ran: list[ExecutedQuery]) -> dict[str, Any] | None:
@@ -193,6 +203,9 @@ def _said(r: OtherReadings) -> list[str]:
         more = f"; and {unnamed} more" if unnamed > 0 else ""
         named = "; ".join(r.descriptions)
         parts.append(f"Other readings, with the same answer today: {named}{more}.")
+    if r.set_aside:
+        named = "; ".join(r.set_aside)
+        parts.append(f"Not compared, because your words do not state it: {named}.")
     return parts
 
 

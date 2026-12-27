@@ -1,0 +1,189 @@
+"""The words behind a relation decide which routes are compared (#316, D65).
+
+The questions are those of the NL corpus, over the hand-written shop.  The
+language model is scripted: a test says what it read, and the rest is what
+production runs.  The answers come from the oracle.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from sqldim.core.query.dgm.nl.supervisor._auth import Action
+from sqldim.core.query.dgm.nl.supervisor._dispatch import execute_tool
+from sqldim.core.query.dgm.nl.supervisor._tools_query import ContractQueryTool
+from sqldim.core.query.dgm.nl.supervisor._types import (
+    ToolCallRequest,
+    ToolCallResult,
+    ToolErrorKind,
+)
+from sqldim.core.query.dgm.runtime import relation_problems
+from tests.dgm_ab import corpus, fixtures, sem_runtime
+from tests.dgm_ab.test_nl_audit import session
+from tests.query._nl_pipeline_fixtures import Script
+from tests.supervisor.test_query_tool import context, script
+
+CASE = {c.id: c for c in corpus.load("NL")}
+ALIAS = {
+    "Product": "t_product",
+    "Carrier": "t_carrier",
+    "OrderLine": "t_order_line",
+    "ReturnLine": "t_return_line",
+    "ShipmentLine": "t_shipment_line",
+}
+
+
+def ref(name: str) -> dict[str, str]:
+    type_, _, prop = name.partition(".")
+    return {"alias": ALIAS[type_], "prop": prop}
+
+
+def read(
+    key: str,
+    measure: str,
+    terms: dict[str, str],
+    *relations: tuple[str, str],
+    fn: tuple[str, str] = ("SUM", "total"),
+) -> dict[str, Any]:
+    """What the entity agent makes of a question: *relations* are the words, and
+    the labels that they could mean."""
+    return {
+        "resolved": [ref(key)],
+        "values": [],
+        "unresolved": [],
+        "node_aliases": {},
+        "prop_terms": {w: ".".join(ref(p).values()) for w, p in terms.items()},
+        "functions": [{"fn": fn[0], "words": fn[1], **ref(measure)}],
+        "relations": [{"words": w, "labels": ls.split()} for w, ls in relations],
+    }
+
+
+def ask(utterance: str, reading: dict[str, Any]) -> ToolCallResult:
+    source = sem_runtime._Source(fixtures.build("base"))
+    tool = ContractQueryTool(script(entity=reading).model)
+    request = ToolCallRequest(
+        call_id="q",
+        tool_name="dgm_query",
+        arguments={"dataset": "shop", "utterance": utterance},
+        depends_on=[],
+        budget_fraction=1.0,
+        datasets=["shop"],
+        idempotency_key="k",
+    )
+    ctx = context(source, grants={"shop": {Action.READ}})
+    return asyncio.run(execute_tool(request, {"dgm_query": tool}, ctx))
+
+
+def rows(result: ToolCallResult) -> set[tuple[str, ...]]:
+    assert result.error is None, result.error
+    return {tuple(map(str, r.values())) for r in result.data["rows"]}
+
+
+def expected(case: str, reading: str | None = None) -> set[tuple[str, ...]]:
+    c: Any = CASE[case]
+    of = c.expected
+    if reading:
+        of = next(r.result for r in c.input.readings if r.id == reading)
+    return {tuple(map(str, r)) for r in of.rows}
+
+
+BRAND = read("Product.brand", "OrderLine.revenue", {})
+UNITS = {"units": "ShipmentLine.quantity"}
+
+
+def handled(*relations: tuple[str, str]) -> dict[str, Any]:
+    terms = UNITS | {"carrier": "Carrier.name"}
+    measure = "ShipmentLine.quantity"
+    return read(
+        "Carrier.name", measure, terms, *relations, fn=("SUM", "how many units")
+    )
+
+
+class TestTheWordsDecide:
+    def test_a_route_that_nothing_names_is_not_compared(self) -> None:
+        """AB-NL-021: the question mentions no return."""
+        result = ask(CASE["AB-NL-021"].input.utterance, BRAND)
+        assert rows(result) == expected("AB-NL-021")
+        others = result.data["readings"]
+        assert (others["total"], others["agree"]) == (1, None)
+        (aside,) = others["set_aside"]
+        assert "through OrderLine returned_as ReturnLine" in aside
+        assert "it goes through ReturnLine, which the question does not name" in aside
+        assert (
+            "Not compared, because your words do not state it"
+            in (result.data["explanation"])
+        )
+
+    @pytest.mark.parametrize("words", ["", "handle"])
+    def test_both_routes_are_compared_if_the_words_allow_both(self, words: str) -> None:
+        """AB-NL-010, also when the agent does not say what the verb means."""
+        stated = [(words, "carries reports")] if words else []
+        result = ask(CASE["AB-NL-010"].input.utterance, handled(*stated))
+        assert result.error is not None
+        assert result.error.kind is ToolErrorKind.NEEDS_CLARIFICATION
+        said = result.error.context
+        assert (said["reason"], said["about"]) == ("ANSWERS_DIFFER", "relation")
+        assert len(said["options"]) == 2
+
+    @pytest.mark.parametrize(
+        ("verb", "label", "reading"),
+        [("carry", "carries", "carried"), ("scan", "reports", "scanned")],
+    )
+    def test_a_stated_relation_is_the_one_used(
+        self, verb: str, label: str, reading: str
+    ) -> None:
+        """The longer route too, if the words are about it."""
+        result = ask(f"How many units did each carrier {verb}?", handled((verb, label)))
+        assert rows(result) == expected("AB-NL-010", reading)
+        (aside,) = result.data["readings"]["set_aside"]
+        assert f"it does not use the relation in {verb!r}" in aside
+        assert result.data["unused_words"] == []
+
+    def test_any_word_left_over_keeps_every_route(self) -> None:
+        result = ask("What was the total returned revenue of each brand?", BRAND)
+        assert result.error is not None
+        assert result.error.context["reason"] == "ANSWERS_DIFFER"
+
+
+class TestRefusal:
+    def test_a_relation_between_other_records_is_not_replaced(self) -> None:
+        reading = read("Product.brand", "OrderLine.revenue", {}, ("scanned", "reports"))
+        result = ask("total revenue of each scanned brand", reading)
+        assert result.error is not None
+        assert result.error.kind is ToolErrorKind.UNSUPPORTED
+        assert "uses the relations in 'scanned'" in result.error.message
+
+    @pytest.mark.parametrize(
+        ("labels", "words", "problem"),
+        [
+            (["carries"], "handled", None),
+            (["carries", "paid"], "handled", "paid is not a declared relation"),
+            (["carries"], "scanned", "'scanned' does not occur"),
+        ],
+    )
+    def test_the_words_and_the_labels_are_checked(
+        self, labels: list[str], words: str, problem: str | None
+    ) -> None:
+        found = relation_problems("units handled", [(labels, words)], {"carries"})
+        assert not found if problem is None else problem in found[0]
+
+    @pytest.mark.parametrize("stated", [("handle", "paid"), ("moved", "carries")])
+    def test_an_agent_that_invents_a_relation_fails(self, stated: Any) -> None:
+        result = ask(CASE["AB-NL-010"].input.utterance, handled(stated))
+        assert result.error is not None and result.data is None
+        assert result.error.context["code"] == "AGENT_OUTPUT"
+
+
+class TestWithAUser:
+    async def test_every_route_is_listed_and_the_supported_ones_first(self) -> None:
+        source: Any = sem_runtime._Source(fixtures.build("base"))
+        with session(Script(entity=BRAND), source) as s:
+            shown = await s.ask("total revenue by brand")
+        through = [
+            o["description"].partition("; through ")[2] for o in shown["options"]
+        ]
+        assert through[0] == "Product ordered_in OrderLine"
+        assert len(through) == 2 and "returned_as" in through[1]

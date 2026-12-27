@@ -81,7 +81,8 @@ another one.
 **Without a user** (`dgm_query`, and so the supervisor), the readings are compared
 (D58, [ADR 0024](../adr/0024-readings-are-compared-before-an-answer.md)):
 
-1. Collect every admissible reading. If the search stopped at a limit, ask.
+1. Collect every admissible reading. If the search stopped at a limit, ask. A
+   route that [the words do not support](#a-relation-needs-words) is left out.
 2. If one lacks a parameter or cannot be run, ask.
 3. Add the estimated costs. If the sum does not fit the budget of the call, or if
    one reading would have to be approximated or queued, ask. Nothing has run yet.
@@ -96,6 +97,27 @@ one part in 10⁹, because the same sum can be added in another order.
 
 Agreement is a fact about today's data. It is not stored as if the readings meant
 the same.
+
+### A relation needs words
+
+Two types are often connected in more than one way. The words decide which ways
+are readings (D65, [ADR 0029](../adr/0029-a-route-needs-words.md)):
+
+| The route | Is it a reading? |
+|---|---|
+| a direct relation between two types that the question names | yes |
+| goes through a third type, and words of the question state that relation | yes |
+| goes through a third type that no word is about | no. It is not compared, and the answer names it |
+| does not use a relation that the words state | no. The same |
+
+If the readings do not account for every word, the word left over may state the
+relation. Then every route is compared. The same holds if no route is supported.
+
+“Revenue of each brand” is therefore answered from the orders, although a brand
+also leads to an order through its returns. “Units that each carrier handled” is
+asked back: “handled” can mean carried or scanned.
+
+With a user, the routes that the words support come first, and all are listed.
 
 ## Defaults
 
@@ -132,7 +154,8 @@ part that leaves the fewest readings in the worst case. Ties follow the order of
 the table above.
 
 **An answer** discloses the reading taken, every entry of `assumed`, the words in
-`unused`, whether other readings exist and whether they agree.
+`unused`, whether other readings exist and whether they agree, and the routes that
+the words do not support.
 
 ## Examples
 
@@ -179,6 +202,7 @@ uses it. The gaps G1 to G8 are those of the audit.
 | `query` | `QueryCandidate.spec`, `QueryCandidate.point` | reuse |  |
 | `words` for a value | `ValueMention.words` | reuse |  |
 | `words` for a function | `FunctionMention.words` | reuse |  |
+| `words` for a relation | `RelationMention.words` | reuse |  |
 | `words` for a type or property | `EntityResolutionResult.node_aliases`, `EntityResolutionResult.prop_terms` | partial | the words are not checked: one that is not in the question is accepted |
 | `unused` | `NLTurnResult.unused_words` | reuse |  |
 | `parameters` | `QueryCandidate.point` | reuse |  |
@@ -188,6 +212,7 @@ uses it. The gaps G1 to G8 are those of the audit.
 | the other readings | `OtherReadings.descriptions`, `OtherReadings.total`, `OtherReadings.complete` | reuse |  |
 | the order | `CandidateRankingResult.order` | reuse |  |
 | the user's choice | `Selection.candidate_id` | reuse |  |
+| the routes left out | `QueryCandidate.unsaid`, `OtherReadings.set_aside` | reuse |  |
 | whether answers agree | `OtherReadings.agree` | reuse |  |
 | `clarification` | `OptionSet.items`, `Selection.text`, `AskReason.ANSWERS_DIFFER` | partial | without a user, an unknown word is an error that names it |
 
@@ -206,12 +231,13 @@ uses it. The gaps G1 to G8 are those of the audit.
 
 ### New types
 
-The contract needs three additions. Nothing else is justified. All three
-exist now, as `FunctionMention`, `Refusal` and `AskReason`:
+The contract needs four additions. Nothing else is justified. All of them
+exist now, as `FunctionMention`, `RelationMention`, `Refusal` and `AskReason`:
 
 | Addition | Why the types before it were not enough |
 |---|---|
 | a mention of the aggregate function | `ValueMention` ties words to a value of a property, and a function is neither |
+| a mention of a relation | a route had no words, so none could be told apart from what the user said (#316) |
 | a cause in `NoCandidates` | five causes share one code, and only the text tells them apart |
 | `reason` and `about` in a question back | `OptionSet` says what can be picked, not what is asked |
 
@@ -235,6 +261,8 @@ readings are disclosed.
 - Whether the words allow a reading is a judgement about language. Code can check
   that the words exist and that each is used. It cannot prove that they mean what
   the reading says.
+- The language model says what a verb can mean. If it gives “handled” one meaning
+  only, the other route is not compared. The answer still names that route.
 - A reading that nobody proposed cannot be compared. Agreement covers the readings
   that were found.
 - A question back names one part in `about`. When the readings differ in more
