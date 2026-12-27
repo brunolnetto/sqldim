@@ -273,6 +273,8 @@ async def _call_tool(tool: str, args: dict[str, Any]) -> Any:
         ("get_valid_prop_refs", {"node_type": "Customer"}, ["c.id", "c.region"]),
         ("get_verb_labels", {"from_type": "Customer", "to_type": "Sale"}, ["placed"]),
         ("get_verb_labels", {"from_type": "Sale", "to_type": "Customer"}, []),
+        ("get_valid_prop_refs", {"node_type": "c"}, ["c.id", "c.region"]),
+        ("get_verb_labels", {"from_type": "c", "to_type": "s"}, ["placed"]),
         ("get_value_type", {"alias": "s", "prop": "revenue"}, "Real"),
     ],
 )
@@ -299,6 +301,104 @@ async def test_an_unknown_type_is_told_apart_from_no_match(
 async def test_the_type_of_an_undeclared_property_is_refused() -> None:
     reply = await _call_tool("get_value_type", {"alias": "c", "prop": "salary"})
     assert "c.salary is not a declared property" in reply
+
+
+async def _entity_turns(utterance: str, *answers: dict[str, Any]) -> list[Any]:
+    """What the entity agent's model is told before each of its *answers*."""
+    told: list[Any] = []
+
+    async def model(messages: list[Any], info: AgentInfo) -> ModelResponse:
+        told.append((messages[-1].parts[-1].content, info))
+        empty = {"resolved": [], "values": [], "unresolved": [], "node_aliases": {}}
+        answer = empty | answers[len(told) - 1]
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
+
+    await run_agent(
+        build_agents(FunctionModel(model)).entity, utterance, world().runtime, 5
+    )
+    return told
+
+
+GOOD = {
+    "node_aliases": {"customers": "c"},
+    "prop_terms": {"turnover": "s.revenue"},
+    "resolved": [{"alias": "s", "prop": "revenue"}],
+    "functions": [{"fn": "SUM", "alias": "s", "prop": "revenue", "words": "total"}],
+    "relations": [{"labels": ["placed"], "words": "placed"}],
+}
+SAID = "total turnover that customers placed"
+
+
+async def test_the_model_is_told_what_each_field_of_the_entities_holds() -> None:
+    [(_, info)] = await _entity_turns(SAID, GOOD)
+    schema = info.output_tools[0].parameters_json_schema
+    fields = schema["properties"]
+    assert all(
+        "description" in f for n, f in fields.items() if n != "utterance_version"
+    )
+    assert "words are the key" in fields["prop_terms"]["description"]
+    assert "words are the key" in fields["node_aliases"]["description"]
+    labels = schema["$defs"]["RelationMention"]["properties"]["labels"]
+    assert "label alone" in labels["description"]
+    assert "placed (Customer to Sale)" in (info.instructions or "")
+
+
+async def test_a_map_the_wrong_way_round_is_explained() -> None:
+    turned = GOOD | {
+        "node_aliases": {"c": "customers"},
+        "prop_terms": {"s.revenue": "total turnover"},
+        "functions": [],
+    }
+    _, (retry, _) = await _entity_turns(SAID, turned, GOOD)
+    assert "write {'customers': 'c'}" in retry
+    assert "write {'total turnover': 's.revenue'}" in retry
+    # the words are there, so they are neither undeclared nor left out
+    assert "not declared" not in retry and "was not used" not in retry
+
+
+async def test_every_problem_of_an_output_is_sent_back_at_once() -> None:
+    wrong = GOOD | {
+        "prop_terms": {"s.revenue": "turnover", "margin": "s.margin"},
+        "functions": [GOOD["functions"][0] | {"words": "sum"}],  # type: ignore[index]
+        "relations": [{"labels": ["Customer placed Sale"], "words": "placed"}],
+        "values": [
+            {
+                "ref": {"alias": "c", "prop": "region"},
+                "op": "=",
+                "words": "North",
+                "value": "North",
+            }
+        ],
+    }
+    _, (retry, _) = await _entity_turns(SAID, wrong, GOOD)
+    for part in (
+        "write {'turnover': 's.revenue'}",
+        "['s.margin'] are not declared",
+        "'sum' does not occur",
+        "Customer placed Sale is not a declared relation",
+        "give the label alone",
+        "c.region: ",
+    ):
+        assert part in retry, part
+
+
+async def test_a_term_in_the_wrong_map_is_moved_not_called_undeclared() -> None:
+    wrong = GOOD | {
+        "node_aliases": {"turnover": "s.revenue"},
+        "prop_terms": {"customers": "c"},
+    }
+    _, (retry, _) = await _entity_turns(SAID, wrong, GOOD)
+    assert "{'customers': 'c'} are kinds of records: move them to node_a" in retry
+    assert "{'turnover': 's.revenue'} are properties: move them to prop_t" in retry
+    assert "not declared" not in retry
+
+
+async def test_a_map_of_unknown_words_is_not_called_reversed() -> None:
+    wrong = GOOD | {"prop_terms": {"turnover": "s.turnover"}}
+    _, (retry, _) = await _entity_turns(SAID, wrong, GOOD)
+    assert "['s.turnover'] are not declared" in retry
+    assert "as unresolved, and in no other field" in retry
+    assert "wrong way round" not in retry
 
 
 def test_the_registry_and_the_schema_are_the_same_grounding() -> None:
