@@ -225,6 +225,48 @@ class TestAWordLeftOver:
         assert len(result.error.context["options"]) == 4
 
 
+class TestAMeasureOfSeveralFacts:
+    """An order line, a return and a parcel have a quantity each (#355)."""
+
+    @staticmethod
+    def ask(text: str, fact: str, key: str = "Product.name") -> ToolCallResult:
+        reading = read(key, f"{fact}.quantity", {}, fn=("SUM", "total"))
+        records = {"orders": ALIAS["OrderLine"]} if "orders" in text else {}
+        return ask(text, reading | {"node_aliases": records})
+
+    @pytest.mark.parametrize("fact", ["OrderLine", "ReturnLine"])
+    def test_it_is_asked_whichever_the_agent_takes(self, fact: str) -> None:
+        """AB-NL-014."""
+        error = self.ask(CASE["AB-NL-014"].input.utterance, fact).error
+        assert error is not None and error.context["unresolved"] == ["quantity"]
+
+    @pytest.mark.parametrize(
+        ("text", "fact"),
+        [
+            ("What was the total quantity returned by product?", "ReturnLine"),
+            ("What was the total quantity ordered by product?", "OrderLine"),
+            ("What was the total quantity of the orders by product?", "OrderLine"),
+        ],
+    )
+    def test_a_word_that_names_the_fact_is_enough(self, text: str, fact: str) -> None:
+        assert rows(self.ask(text, fact))
+
+    def test_the_wrong_fact_is_not_taken_for_the_one_named(self) -> None:
+        text = "What was the total quantity returned by product?"
+        assert self.ask(text, "OrderLine").error is not None
+
+    def test_a_measure_of_one_fact_is_not_asked(self) -> None:
+        assert rows(ask(CASE["AB-NL-021"].input.utterance, BRAND))
+
+    def test_a_fact_far_from_the_grouping_does_not_count(self) -> None:
+        """Only a parcel is carried: the others need words for their route (D65)."""
+        text = "What was the total quantity that each carrier carried?"
+        reading = read(
+            "Carrier.name", "ShipmentLine.quantity", {}, ("carried", "carries")
+        )
+        assert rows(ask(text, reading))
+
+
 class TestRefusal:
     def test_one_question_does_not_relate_facts_that_nothing_relates(self) -> None:
         """AB-NL-024 (#337): a real model asks it as one question, not as two."""

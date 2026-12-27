@@ -29,7 +29,7 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
     TemporalClassificationResult,
     ValueMention,
 )
-from sqldim.core.query.dgm.nl.pipeline._words import says_something
+from sqldim.core.query.dgm.nl.pipeline._words import is_of_several_facts, says_something
 from sqldim.core.query.dgm.runtime._compositions import join_questions
 from sqldim.core.query.dgm.runtime._periods import period_words
 from sqldim.core.query.dgm.runtime import (
@@ -330,6 +330,22 @@ def _contradictions(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     return [f"{both} are used in functions and listed as unresolved"]
 
 
+def _shared_measures(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """The words for a measure that several facts have, if none says which one."""
+    reg = ctx.deps.entity_registry
+    kinds = reg.alias_types
+    facts = {kinds[f.alias] for f in out.functions}
+    used = [*out.resolved, *(v.ref for v in out.values)]
+    beside = {kinds[r.alias] for r in used} - facts
+    measured = dict.fromkeys((kinds[f.alias], f.prop) for f in out.functions if f.prop)
+    text, model = str(ctx.prompt or ""), reg.vocab.model
+    return [
+        prop.replace("_", " ")
+        for fact, prop in measured
+        if is_of_several_facts(text, model, (fact, prop), beside, reg.verb_terms)
+    ]
+
+
 def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutionResult:
     """Send back an output with every problem that it has, each with its remedy."""
     out = _without_empty_entries(ctx.deps.entity_registry, out)
@@ -350,9 +366,8 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
     if problems:
         raise ModelRetry(". ".join(problems))
     asked = [*out.unresolved, *values.inexact]
-    asked += [
-        w for w in _ranking_words(ctx, out) if not any(occurs(t, w) for t in asked)
-    ]
+    doubted = [*_ranking_words(ctx, out), *_shared_measures(ctx, out)]
+    asked += [w for w in doubted if not any(occurs(t, w) for t in asked)]
     unresolved = list(dict.fromkeys(asked))
     return out.model_copy(update={"values": values.read, "unresolved": unresolved})
 
