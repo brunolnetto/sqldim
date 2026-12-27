@@ -101,6 +101,13 @@ def test_the_question_continues_with_the_reading_that_is_picked(
     assert state.asked_back is None
 
 
+def test_a_planner_that_leaves_the_choice_to_the_user_ends_the_turn() -> None:
+    state, _ = turn(UNITS, plans={f"{UNITS} (again)": []})
+    assert state.outcome is Outcome.FAILED and state.replans == 1
+    assert "The readings:\n  1. " in str(state.synthesis)
+    assert rows(turn(SCANNED, state)[0]) == {("Far", "6"), ("Fast", "8")}
+
+
 def test_the_other_reading_has_its_own_answer(asked: SupervisorState) -> None:
     message = "The ones that carried them"
     state, _ = turn(message, asked, **by(ideal.proceed("carries"), message))

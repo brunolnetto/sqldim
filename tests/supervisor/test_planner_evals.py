@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from pydantic import ValidationError
 
 from sqldim.core.query.dgm.nl.supervisor._planner import (
     KeywordDemoPlanner,
@@ -79,7 +80,9 @@ class TestLLMPlanner:
                 LLMPlanner(MagicMock()).propose(_view("How many orders?"))
 
     def test_empty_plan_is_kept_empty(self) -> None:
-        out = _PlanResult(steps=[], confidence=0.2, reasoning="cannot answer")
+        out = _PlanResult(
+            steps=[], refused=True, confidence=0.2, reasoning="cannot answer"
+        )
         with patch("pydantic_ai.Agent", return_value=_agent_returning(out)):
             p = LLMPlanner(MagicMock()).propose(_view("?"))
         assert p.steps == []
@@ -108,6 +111,15 @@ class TestLLMPlanner:
         assert "Current plan (version 1)" in text
         assert "P3: unknown tool 'x'" in text
         assert "0.2500" in text
+
+
+@pytest.mark.parametrize("refused", [True, False])
+def test_a_plan_has_steps_or_refuses(refused: bool) -> None:
+    """A model said "query it directly" and gave no step (#335)."""
+    one = _PlannerStep(call_id="q", tool_name="t", arguments={}, budget_fraction=1)
+    steps = [one] if refused else []
+    with pytest.raises(ValidationError, match="at least one step, or set refused"):
+        _PlanResult(steps=steps, refused=refused, confidence=1, reasoning="")
 
 
 def test_a_message_after_a_conversation_is_not_called_a_question() -> None:

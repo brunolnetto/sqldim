@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from sqldim.core.query.dgm.nl.supervisor._types import (
     OpenQuestion,
@@ -82,9 +82,12 @@ Rules:
   results the step consumes; they must be earlier steps.  An argument that
   refers to another step's result holds that step's call_id.
 - budget_fraction values sum to at most 1.
-- If the question cannot be answered with the listed tools and datasets,
-  return no steps and say why in reasoning.  Never substitute another tool
-  or dataset for the one the question needs.
+- You see only the names of the datasets, not what they hold.  A question about
+  data is always asked with dgm_query, in every turn, whatever happened to
+  earlier ones: the tool itself says so if the data cannot answer.
+- Set refused, give no steps and say why in reasoning only if the user asks for
+  something that is no question about data and that no listed tool does.  Never
+  substitute another tool or dataset for the one the question needs.
 - With an earlier question, first decide what the message is.  If it only says
   what the earlier question meant, plan the earlier question again, in full,
   with that meaning put into it: earlier question "average price by region",
@@ -93,7 +96,8 @@ Rules:
   user did not say.  If the message can stand alone and asks for something else,
   plan the message.
 - When replanning, keep every SUCCEEDED step unchanged with its call_id and
-  do not repeat a rejected call unchanged.
+  do not repeat a rejected call unchanged.  If only the user can say which
+  reading of the question is meant, do not pick one: set refused.
 """
 
 
@@ -126,9 +130,19 @@ class _PlannerStep(BaseModel):
 
 
 class _PlanResult(BaseModel):
+    """The reasoning comes first, so that the steps follow from it.  A plan without
+    steps has to say that it refuses: a model can leave them out by mistake."""
+
+    reasoning: str
+    refused: bool = False
     steps: list[_PlannerStep]
     confidence: float
-    reasoning: str
+
+    @model_validator(mode="after")
+    def _steps_or_refused(self) -> _PlanResult:
+        if self.refused == bool(self.steps):
+            raise ValueError("give at least one step, or set refused and give none")
+        return self
 
 
 #: Arguments that code sets for a message that answers (D70).
