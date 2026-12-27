@@ -1,18 +1,18 @@
 {
  "schema_version": "1",
- "run_id": "sem-54c7f5ac5e0b",
- "created_at": "2026-12-27T01:00:08Z",
+ "run_id": "sem-ecb123309983",
+ "created_at": "2026-12-27T11:14:54Z",
  "track": "SEM",
  "system": "sqldim",
  "manifest": {
   "spec_version": "0.26",
-  "spec_sha256": "e0b449b728ca1d4837d51e82467ce6271c6f763fe4706673f75a7e0259c3d66f",
+  "spec_sha256": "04b6f387d47d13cb341c366995fa618d95b7069e95b8cd52ee848a4dded2ff29",
   "runtime_version": "2.0.1",
-  "runtime_commit": "54c7f5ac5e0b6b781a75cfd920a343c5faeb66db",
+  "runtime_commit": "ecb1233099830ae7bec1f68e993f2d49cf2df63c",
   "runtime_dirty": false,
   "entry_point": "DGMPlanner(model=…).plan_query(q) for SQL_DUCKDB on DuckDB; QuestionAlgebra.to_sql; dgm_validate_invariant",
-  "corpus_version": "3",
-  "corpus_sha256": "d1d20251abb83914dce3c426998cc8ec1859196ae0a27dc863373c2485f8e3ac",
+  "corpus_version": "4",
+  "corpus_sha256": "281397c58fb1be37f1284cfdb2d54a21b8f1a7fffe46c558e61aa0233f391ced",
   "dataset_version": "shop-1",
   "dataset_sha256": "deb0d82d70121b0bdec5fd4bdaa39819a80092e7d83e9bff0b76ded17ce22223",
   "seed": 0,
@@ -362,8 +362,8 @@
     "rows": [
      [
       "P1",
-      "2024-05-15",
-      5
+      "2024-04-30",
+      14
      ],
      [
       "P2",
@@ -372,8 +372,8 @@
      ],
      [
       "P1",
-      "2024-04-30",
-      14
+      "2024-05-15",
+      5
      ],
      [
       "P2",
@@ -825,12 +825,12 @@
     ],
     "rows": [
      [
-      "South",
-      "171.00"
-     ],
-     [
       "North",
       "119.90"
+     ],
+     [
+      "South",
+      "171.00"
      ]
     ],
     "ordered": false,
@@ -901,12 +901,12 @@
     ],
     "rows": [
      [
-      "South",
-      "89.90"
-     ],
-     [
       "North",
       "30.00"
+     ],
+     [
+      "South",
+      "89.90"
      ]
     ],
     "ordered": false,
@@ -1001,12 +1001,12 @@
       "South"
      ],
      [
-      "C4",
-      "North"
-     ],
-     [
       "C1",
       "South"
+     ],
+     [
+      "C4",
+      "North"
      ],
      [
       "C3",
@@ -1408,11 +1408,6 @@
     ],
     "rows": [
      [
-      "C1",
-      "315.50",
-      "169.90"
-     ],
-     [
       "C5",
       "91.00",
       "91.00"
@@ -1421,6 +1416,11 @@
       "C6",
       "30.00",
       "30.00"
+     ],
+     [
+      "C1",
+      "315.50",
+      "169.90"
      ],
      [
       "C2",
@@ -1612,9 +1612,9 @@
     ],
     "rows": [
      [
-      "P2",
-      "227.50",
-      null
+      "P3",
+      "90.00",
+      "30.00"
      ],
      [
       "P1",
@@ -1627,9 +1627,9 @@
       null
      ],
      [
-      "P3",
-      "90.00",
-      "30.00"
+      "P2",
+      "227.50",
+      null
      ]
     ],
     "ordered": false,
@@ -1806,11 +1806,6 @@
       "91.00"
      ],
      [
-      "P3",
-      "90.00",
-      "30.00"
-     ],
-     [
       "P1",
       "359.60",
       "169.90"
@@ -1819,6 +1814,11 @@
       "P4",
       "0.30",
       null
+     ],
+     [
+      "P3",
+      "90.00",
+      "30.00"
      ]
     ],
     "ordered": false,
@@ -1960,13 +1960,13 @@
     ],
     "rows": [
      [
+      "C3"
+     ],
+     [
       "C2"
      ],
      [
       "C5"
-     ],
-     [
-      "C3"
      ]
     ],
     "ordered": false,
@@ -1997,13 +1997,13 @@
       "C4"
      ],
      [
+      "C3"
+     ],
+     [
       "C2"
      ],
      [
       "C6"
-     ],
-     [
-      "C3"
      ]
     ],
     "ordered": false,
@@ -2254,16 +2254,16 @@
       "S6"
      ],
      [
-      "S8"
-     ],
-     [
-      "S7"
-     ],
-     [
       "S1"
      ],
      [
       "S5"
+     ],
+     [
+      "S8"
+     ],
+     [
+      "S7"
      ]
     ],
     "ordered": false,
@@ -2369,10 +2369,10 @@
     ],
     "rows": [
      [
-      "E10"
+      "E4"
      ],
      [
-      "E4"
+      "E10"
      ],
      [
       "E13"
@@ -2381,10 +2381,10 @@
       "E15"
      ],
      [
-      "E1"
+      "E8"
      ],
      [
-      "E8"
+      "E1"
      ]
     ],
     "ordered": false,
@@ -2412,10 +2412,10 @@
     ],
     "rows": [
      [
-      "E10"
+      "E17"
      ],
      [
-      "E17"
+      "E10"
      ],
      [
       "E1"
@@ -2464,9 +2464,6 @@
       "E17"
      ],
      [
-      "E1"
-     ],
-     [
       "E13"
      ],
      [
@@ -2474,6 +2471,9 @@
      ],
      [
       "E2"
+     ],
+     [
+      "E1"
      ],
      [
       "E8"
@@ -2538,6 +2538,9 @@
     ],
     "rows": [
      [
+      "E1"
+     ],
+     [
       "E13"
      ],
      [
@@ -2545,9 +2548,6 @@
      ],
      [
       "E8"
-     ],
-     [
-      "E1"
      ]
     ],
     "ordered": false,
@@ -2609,10 +2609,10 @@
     ],
     "rows": [
      [
-      "E12"
+      "E6"
      ],
      [
-      "E6"
+      "E12"
      ]
     ],
     "ordered": false,
@@ -2646,22 +2646,22 @@
       "E14"
      ],
      [
-      "E5"
-     ],
-     [
-      "E16"
-     ],
-     [
       "E2"
      ],
      [
       "E18"
      ],
      [
-      "E3"
+      "E5"
+     ],
+     [
+      "E16"
      ],
      [
       "E9"
+     ],
+     [
+      "E3"
      ]
     ],
     "ordered": false,
@@ -2689,13 +2689,13 @@
     ],
     "rows": [
      [
-      "L8"
-     ],
-     [
       "L6"
      ],
      [
       "L7"
+     ],
+     [
+      "L8"
      ]
     ],
     "ordered": false,
@@ -3025,12 +3025,12 @@
       "359.60"
      ],
      [
-      "K1",
-      "677.10"
-     ],
-     [
       "K3",
       "359.60"
+     ],
+     [
+      "K1",
+      "677.10"
      ],
      [
       "K2",
@@ -3226,6 +3226,15 @@
     ],
     "rows": [
      [
+      "S1"
+     ],
+     [
+      "S5"
+     ],
+     [
+      "S2"
+     ],
+     [
       "S3"
      ],
      [
@@ -3233,15 +3242,6 @@
      ],
      [
       "S6"
-     ],
-     [
-      "S2"
-     ],
-     [
-      "S1"
-     ],
-     [
-      "S5"
      ]
     ],
     "ordered": false,
@@ -3538,12 +3538,6 @@
       1
      ],
      [
-      "C3",
-      "L4",
-      "89.90",
-      1
-     ],
-     [
       "C5",
       "L5",
       "91.00",
@@ -3553,6 +3547,12 @@
       "C6",
       "L6",
       "30.00",
+      1
+     ],
+     [
+      "C3",
+      "L4",
+      "89.90",
       1
      ]
     ],
@@ -3656,18 +3656,6 @@
     ],
     "rows": [
      [
-      "P1",
-      "L1",
-      "269.70",
-      "269.70"
-     ],
-     [
-      "P1",
-      "L4",
-      "89.90",
-      "359.60"
-     ],
-     [
       "P3",
       "L6",
       "30.00",
@@ -3678,12 +3666,6 @@
       "L8",
       "60.00",
       "90.00"
-     ],
-     [
-      "P4",
-      "L2",
-      "0.30",
-      "0.30"
      ],
      [
       "P2",
@@ -3702,6 +3684,24 @@
       "L7",
       "45.50",
       "227.50"
+     ],
+     [
+      "P4",
+      "L2",
+      "0.30",
+      "0.30"
+     ],
+     [
+      "P1",
+      "L1",
+      "269.70",
+      "269.70"
+     ],
+     [
+      "P1",
+      "L4",
+      "89.90",
+      "359.60"
      ]
     ],
     "ordered": false,
@@ -3845,16 +3845,16 @@
     ],
     "rows": [
      [
-      "C1"
-     ],
-     [
       "C3"
      ],
      [
-      "C2"
+      "C1"
      ],
      [
       "C5"
+     ],
+     [
+      "C2"
      ]
     ],
     "ordered": false,
@@ -3916,10 +3916,10 @@
     ],
     "rows": [
      [
-      "C3"
+      "C2"
      ],
      [
-      "C2"
+      "C3"
      ]
     ],
     "ordered": false,
@@ -4063,44 +4063,33 @@
    "revision": 1,
    "trial": 1,
    "expected": "rejected",
+   "supported": true,
+   "demo": false,
+   "observed": {
+    "kind": "rejected",
+    "rule": "a rank function needs an order",
+    "message": "§5.2.3: place: RANK needs an ORDER BY: nothing says which row comes first"
+   },
+   "matched": true,
+   "verdict": "correct",
+   "heard": null
+  },
+  {
+   "case_id": "AB-SEM-137",
+   "revision": 1,
+   "trial": 1,
+   "expected": "rejected",
    "supported": false,
    "demo": false,
    "observed": {
-    "kind": "successful",
-    "columns": [
-     {
-      "name": "region",
-      "type": "text",
-      "tolerance": null
-     },
-     {
-      "name": "revenue",
-      "type": "decimal",
-      "tolerance": null
-     },
-     {
-      "name": "place",
-      "type": "integer",
-      "tolerance": null
-     }
-    ],
-    "rows": [
-     [
-      "North",
-      "391.00",
-      1
-     ],
-     [
-      "South",
-      "286.40",
-      1
-     ]
-    ],
-    "ordered": false,
-    "keys": []
+    "kind": "error",
+    "stage": "execution",
+    "error_type": "InvalidInputException",
+    "message": "Invalid Input Error: Argument for ntile must be greater than zero",
+    "inconclusive": false
    },
    "matched": null,
-   "verdict": "false_success",
+   "verdict": "error",
    "heard": null
   }
  ],
@@ -4120,12 +4109,12 @@
    "of": 80
   },
   "invalid_rejection": {
-   "count": 29,
-   "of": 29
+   "count": 30,
+   "of": 30
   },
   "false_success": {
-   "count": 1,
-   "of": 32
+   "count": 0,
+   "of": 33
   }
  }
 }

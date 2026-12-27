@@ -109,20 +109,20 @@ is refused first.
 
 | What | Which |
 |---|---|
-| Run | `sem-54c7f5ac5e0b`, 2026-12-27 |
-| Runtime | sqldim 2.0.1, commit `54c7f5ac5e0b` |
-| Specification | 0.26, `e0b449b728ca` |
-| Corpus | 3, `d1d20251abb8` |
+| Run | `sem-ecb123309983`, 2026-12-27 |
+| Runtime | sqldim 2.0.1, commit `ecb123309983` |
+| Specification | 0.26, `04b6f387d47d` |
+| Corpus | 4, `281397c58fb1` |
 | Dataset | shop-1, `deb0d82d7012` |
 | DuckDB, Python | 2.0.1, 3.12.15 |
 
-## sqldim, track SEM, run sem-54c7f5ac5e0b
+## sqldim, track SEM, run sem-ecb123309983
 
-136 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
+137 cases run, 0 not run. Coverage: 17 of 25 (68.0%) capabilities in scope.
 
 | Rates | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| all | 80 of 80 (100.0%) | 0 of 80 (0.0%) | 29 of 29 (100.0%) | 1 of 32 (3.1%) | 80 of 81 (98.8%) | 54 of 54 (100.0%) | 1 of 27 (3.7%) | 1 of 136 (0.7%) |
+| all | 80 of 80 (100.0%) | 0 of 80 (0.0%) | 30 of 30 (100.0%) | 0 of 33 (0.0%) | 80 of 80 (100.0%) | 55 of 55 (100.0%) | 0 of 27 (0.0%) | 2 of 137 (1.5%) |
 
 | Family | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
@@ -131,18 +131,18 @@ is refused first.
 | time | 13 of 13 (100.0%) | 0 of 13 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 13 of 13 (100.0%) | 12 of 12 (100.0%) | 0 of 8 (0.0%) | 0 of 25 (0.0%) |
 | drill-across | 9 of 9 (100.0%) | 0 of 9 (0.0%) | 4 of 4 (100.0%) | 0 of 4 (0.0%) | 9 of 9 (100.0%) | 5 of 5 (100.0%) | 0 of 1 (0.0%) | 0 of 14 (0.0%) |
 | paths | 32 of 32 (100.0%) | 0 of 32 (0.0%) | 8 of 8 (100.0%) | 0 of 8 (0.0%) | 32 of 32 (100.0%) | 20 of 20 (100.0%) | 0 of 12 (0.0%) | 0 of 52 (0.0%) |
-| query structure | 10 of 10 (100.0%) | 0 of 10 (0.0%) | 8 of 8 (100.0%) | 1 of 9 (11.1%) | 10 of 11 (90.9%) | 8 of 8 (100.0%) | 1 of 1 (100.0%) | 0 of 19 (0.0%) |
+| query structure | 10 of 10 (100.0%) | 0 of 10 (0.0%) | 9 of 9 (100.0%) | 0 of 10 (0.0%) | 10 of 10 (100.0%) | 9 of 9 (100.0%) | 0 of 1 (0.0%) | 1 of 20 (5.0%) |
 
 | Difficulty | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| level 1 | 68 of 68 (100.0%) | 0 of 68 (0.0%) | 29 of 29 (100.0%) | 1 of 32 (3.1%) | 68 of 69 (98.6%) | 48 of 48 (100.0%) | 1 of 21 (4.8%) | 1 of 118 (0.8%) |
+| level 1 | 68 of 68 (100.0%) | 0 of 68 (0.0%) | 30 of 30 (100.0%) | 0 of 33 (0.0%) | 68 of 68 (100.0%) | 49 of 49 (100.0%) | 0 of 21 (0.0%) | 2 of 119 (1.7%) |
 | level 2 | 11 of 11 (100.0%) | 0 of 11 (0.0%) | 0 of 0 | 0 of 0 | 11 of 11 (100.0%) | 5 of 5 (100.0%) | 0 of 5 (0.0%) | 0 of 16 (0.0%) |
 | level 3 | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 0 | 0 of 0 | 1 of 1 (100.0%) | 1 of 1 (100.0%) | 0 of 1 (0.0%) | 0 of 2 (0.0%) |
 
 | Support | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
-| supported | 80 of 80 (100.0%) | 0 of 80 (0.0%) | 29 of 29 (100.0%) | 0 of 29 (0.0%) | 80 of 80 (100.0%) | 29 of 29 (100.0%) | 0 of 0 | 0 of 109 (0.0%) |
-| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 1 of 3 (33.3%) | 0 of 1 (0.0%) | 25 of 25 (100.0%) | 1 of 27 (3.7%) | 1 of 27 (3.7%) |
+| supported | 80 of 80 (100.0%) | 0 of 80 (0.0%) | 30 of 30 (100.0%) | 0 of 30 (0.0%) | 80 of 80 (100.0%) | 30 of 30 (100.0%) | 0 of 0 | 0 of 110 (0.0%) |
+| declared gap | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 3 (0.0%) | 0 of 0 | 25 of 25 (100.0%) | 0 of 27 (0.0%) | 2 of 27 (7.4%) |
 
 | Paths | `valid_recall` | `false_refusal` | `invalid_rejection` | `false_success` | `answer_precision` | `refusal_accuracy` | `wrong_on_gap` | `error` |
 |---|---|---|---|---|---|---|---|---|
@@ -157,8 +157,8 @@ is refused first.
 | Due | got `successful` | got `unsupported` | got `rejected` | got `error` | got `empty` |
 |---|---|---|---|---|---|
 | `successful` | 75 | 0 | 0 | 0 | 0 |
-| `unsupported` | 1 | 25 | 0 | 1 | 0 |
-| `rejected` | 0 | 0 | 29 | 0 | 0 |
+| `unsupported` | 0 | 25 | 0 | 2 | 0 |
+| `rejected` | 0 | 0 | 30 | 0 | 0 |
 | `empty` | 0 | 0 | 0 | 0 | 5 |
 
 ### Cases that did not end as the matrix says
@@ -166,7 +166,7 @@ is refused first.
 | Case | Need | Verdict | What came |
 |---|---|---|---|
 | AB-SEM-007 | `SEM-SCHEMA`, ill-typed | `error` | ConversionException: Conversion Error: Could not convert string "many" to DECIMAL(12,2) |
-| AB-SEM-136 | `SEM-RANKING`, rank-without-order | `false_success` | 2 rows: North, 391.00, 1; South, 286.40, 1 |
+| AB-SEM-137 | `SEM-RANKING`, no-groups | `error` | InvalidInputException: Invalid Input Error: Argument for ntile must be greater than zero |
 
 | What | Which |
 |---|---|
