@@ -88,7 +88,7 @@ ANCHOR_CASES = [
        DERIVED, anchors=SR),
     _a("AS-05", "anchor_edges", "E_𝒜 of {Sale, Return} uses reverse hops", DERIVED,
        anchors=SR),
-    _a("AS-06", "anchor_sigma", "Σ|_𝒜 keeps every annotation whose types lie in G_𝒜",
+    _a("AS-06", "anchor_sigma", "Σ|_𝒜 keeps every annotation whose subject lies in G_𝒜",
        DERIVED, anchors=SR),
     _a("AS-07", "anchor_valid", "an unconnected anchor is not dropped: AS1", DERIVED,
        anchors=["Customer", "Region"]),
@@ -105,6 +105,9 @@ ANCHOR_CASES = [
     _a("AS-13", "anchor_valid", "k ≥ 2", DERIVED, anchors=["Customer"]),
     _a("AS-14", "anchor_valid", "an anchor that is not a node type", DERIVED,
        anchors=["Customer", "Nope"]),
+    _a("AS-15", "anchor_sigma", "Conformed is kept when one of its facts is out of reach",
+       ["Conformed(Customer, {Sale, Return})", "Grain(Sale, EVENT)",
+        "SCDType(Customer, SCD2)"], anchors=["Customer", "Sale"], h=1),
 ]  # fmt: skip
 
 GENERATED = [

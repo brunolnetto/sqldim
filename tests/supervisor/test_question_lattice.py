@@ -384,6 +384,25 @@ class TestDrillAcross:
         assert ctx.group_keys == (("prop", "p2_1", "region"),)  # DA2
         assert ("agg", "COUNT", ("node", "p2_1")) not in ctx.agg_terms  # DA1
 
+    def test_a_third_fact_out_of_reach_does_not_undo_the_declaration(self) -> None:
+        base = self.schema(conformed=True)
+        reached = Conformed("Customer", {"Sale", "Return", "Visit"})
+        kept = tuple(a for a in base.sigma if not isinstance(a, Conformed))
+        # Visit is joined to Product, which nothing joins to the two facts
+        wider = model(
+            (
+                *base.node_types,
+                NodeType("Visit", FACT, {}),
+                NodeType("Product", DIM, {}),
+            ),
+            (*base.edge_types, EdgeType("Product", "Visit", "seen", VERB)),
+            (*kept, reached, Grain("Visit", GrainKind.EVENT)),
+        )
+        space = lattice(wider).space(["Return", "Sale"], max_hops=2)
+        assert "Visit" not in space.nodes and reached in space.sigma
+        ctx = JoinCtx(space, self.ctx(conformed=True).join)
+        assert ctx.constellation
+
     def test_without_conformance_it_is_one_branch(self) -> None:
         ctx = self.ctx(conformed=False)
         cross = ("cmp", ("prop", "a1", "amount"), "<", ("prop", "a2", "revenue"))

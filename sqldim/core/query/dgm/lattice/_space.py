@@ -336,19 +336,20 @@ def _scope_edges(schema: DGMSchema, anchors, h: int, dist) -> tuple[EdgeType, ..
 
 
 def _restrict_sigma(schema: DGMSchema, nodes, edges) -> tuple[SchemaAnnotation, ...]:
-    """``Σ|_𝒜``: every annotation whose type arguments all lie in ``G_𝒜`` (§3.4.6).
+    """``Σ|_𝒜``: every annotation whose subject lies in ``G_𝒜`` (§3.4.6, D63).
 
-    A node type argument must be in ``N_𝒜`` and a bridge edge type argument
-    must label a bridge edge of ``E_𝒜``, whatever the annotation kind.
+    The subject is the first type argument: a node type in ``N_𝒜``, or the label
+    of a bridge edge of ``E_𝒜``.  The others may be outside: what is declared of
+    a dimension and two facts holds whether or not a third fact is in reach.
     """
     labels = {e.label for e in edges if e.kind.value == "bridge"}
     out: list[SchemaAnnotation] = []
     for ann in schema.sigma:
         refs = sigma_refs(ann)
-        if refs is not None and all(
-            (name in labels) if kind == "bridge" else (name in nodes)
-            for kind, name in refs
-        ):
+        if refs is None:
+            continue
+        kind, name = refs[0]
+        if name in (labels if kind == "bridge" else nodes):
             out.append(ann)
     return tuple(out)
 

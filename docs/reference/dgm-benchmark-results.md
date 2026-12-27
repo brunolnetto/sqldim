@@ -81,17 +81,18 @@ cases.
 
 ## What the first run of DIS found
 
-Three cases ended badly: two that the matrix calls supported, and one that it declares
-as a silent gap. None of them is fixed.
+Three cases ended badly: two that the matrix calls supported, and one that it declared
+as a silent gap. This list says what was fixed since.
 
-- **Two facts joined row to row, without a warning.** AB-DIS-037 asks for the revenue
+- **Two facts joined row to row, without a warning. Fixed (#305).** AB-DIS-037 asks for the revenue
   and the refunds of each brand. Product is conformed for both facts, so each must be
-  summed on its own (§5.2.2). The answer leaves out the lines of a product that nobody
+  summed on its own (§5.2.2). The answer left out the lines of a product that nobody
   returned: 90.00 instead of 90.30 for one brand. The declaration of Product also names
   a third fact, `InventorySnapshot`, which is outside `N_𝒜` within two hops. §3.4.6
-  keeps an annotation only if every type it names is inside, so the declaration is
-  dropped and nothing separates the two facts. `dgm_query` searches within two hops, so
-  a question in words can be offered this reading.
+  kept an annotation only if every type it names was inside, so the declaration was
+  dropped and nothing separated the two facts. `dgm_query` searches within two hops, so
+  a question in words could be offered this reading. An annotation now goes with its
+  subject (ADR 0028), and the question is refused, as it is with three hops.
 - **An average that is not offered.** For a period grain, §7.4 withholds SUM and offers
   LATEST, AVG and Q_delta. The recommender leaves AVG out (AB-DIS-025).
 - **A list that never ends.** `dgm_what_can_i_answer` reports `complete = true` when the
