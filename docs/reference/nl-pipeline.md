@@ -82,6 +82,7 @@ a stated value, and each lattice option names its filter:
 ## Unknown terms
 
 A term that the entity agent leaves unresolved is asked, one at a time (D59).
+If the agent gave it up without looking any property up, it is told so once first.
 `turn_result` then gives `{"type": "term", "term": "churn", "question": ...}`:
 
 ```python

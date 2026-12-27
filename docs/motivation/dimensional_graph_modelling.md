@@ -4806,7 +4806,7 @@ get_valid_prop_refs("Customer") = ["c.id", "c.region", "c.segment"]
 An alias absent from alias_types yields no PropRef; a term absent from node_terms is UNRESOLVED.
 ```
 
-The entity agent is told `alias_types`, so it knows which node types it can ask about; it learns the properties of a type only from `get_valid_prop_refs`. The tools take a type or one of its aliases. An output that is not valid goes back to the agent with every problem it has, each with its remedy; code never repairs it.
+The entity agent is told `alias_types`, so it knows which node types it can ask about; it learns the properties of a type only from `get_valid_prop_refs`. The tools take a type or one of its aliases. An output that is not valid goes back to the agent with every problem it has, each with its remedy; code never repairs it. A term left unresolved before any `get_valid_prop_refs` answered goes back too, once: if the agent insists, the term is asked to the user.
 
 **Value mentions.** A value in the utterance fills a parameter slot (§8.15) of a Where atom. Only the user supplies values. The entity agent says which words are a value and which property they constrain; code reads the value (D49, ADR 0015):
 
