@@ -4,8 +4,10 @@
 
 * **Anchors** — the node types of the grounded aliases (§11.6 *Anchor
   selection*), checked against AS1–AS3.
-* **Join** — one candidate per way the anchors connect, shortest first, from
-  the enumeration's own Joins; a Join that binds a node type twice is left out.
+* **Join** — one candidate per way the anchors connect, from the enumeration's
+  own Joins; a Join that binds a node type twice is left out.  Those that the
+  words of the question support come first, and then the shortest.  The others
+  say in ``unsaid`` what the words do not state (D65).
 * **Where** — exactly the user's values, one parameter slot each.
 * **GroupBy and aggregates** — every other grounded property is a measure or
   a key; without a measure, the instances of each fact and anchor are counted.
@@ -69,6 +71,11 @@ from sqldim.core.query.dgm.runtime._recommender import (
     ProposedQuestion,
 )
 from sqldim.core.query.dgm.runtime._registry import GroundedEntityRegistry
+from sqldim.core.query.dgm.runtime._relations import (
+    GroundedRelation,
+    states,
+    unsaid,
+)
 from sqldim.core.query.dgm.runtime._spec import encode_spec
 from sqldim.core.query.dgm.runtime._values import (
     OPS,
@@ -90,6 +97,7 @@ _SQL = {op: sql for sql, op in OPS.items()}
 _TOTALS = {"SUM": "total", "AVG": "average", "MIN": "lowest", "MAX": "highest"}
 
 Ref = tuple[str, str]  # (node type, property)
+Route = tuple[PathJoin, ...]  # one way to connect the anchors: a Join
 
 
 @dataclass(frozen=True)
@@ -102,6 +110,7 @@ class _Request:
     stated: Mapping[Ref, tuple[str, ...]]  # the functions the user stated
     counted: tuple[str, ...]  # the types whose records are to be counted
     use_defaults: bool
+    relations: tuple[GroundedRelation, ...]
 
 
 @dataclass(frozen=True)
@@ -203,7 +212,15 @@ class LatticeQuestionSpace:
             stated,
             tuple(dict.fromkeys(counted)),
             g.use_defaults,
+            self._relations(g),
         )
+
+    def _relations(self, g: Grounding) -> tuple[GroundedRelation, ...]:
+        declared = {label for _, label, _ in self._registry.relations}
+        for r in g.relations:
+            if unknown := sorted(set(r.labels) - declared):
+                raise UnknownIdentifier(f"{unknown} is not a declared relation")
+        return g.relations
 
     # -- request → questions ----------------------------------------------------
 
@@ -225,22 +242,26 @@ class LatticeQuestionSpace:
         req = self._request(grounding)
         space = self._space(req.types)
         _refuse_functions(space, req)
-        shaped: list[tuple[int, int, ProposedQuestion]] = []
-        refused: list[UnsupportedConstruct | NoCandidates] = []
+        shaped: list[tuple[bool, int, int, ProposedQuestion]] = []
+        refused: dict[Route, UnsupportedConstruct | NoCandidates] = {}
         routes, every = _simple_joins(space)
+        stating = _stating(req, routes)
         for i, join in enumerate(routes):
             ctx = join_ctx(space, join)
+            not_said = unsaid(join, req.types, req.relations)
             try:
                 for shape, q in enumerate(self._over(ctx, req)):
-                    shaped.append((shape, i, q))
+                    item = replace(q, unsaid=not_said)
+                    shaped.append((bool(not_said), shape, i, item))
             except (UnsupportedConstruct, NoCandidates) as exc:
-                refused.append(exc)
-        if not shaped:
-            raise _no_question(req.types, refused)
-        ordered = sorted(shaped, key=lambda item: item[:2])
+                refused[join] = exc
+        if not {routes[i] for _, _, i, _ in shaped} & set(stating):
+            why = [refused[join] for join in stating if join in refused]
+            raise _no_question(req.types, why)
+        ordered = sorted(shaped, key=lambda item: item[:3])
         return Listing(
-            (replace(q, rank=rank) for rank, (_, _, q) in enumerate(ordered)),
-            complete=every and all(map(_breaks_a_rule, refused)),
+            (replace(q, rank=rank) for rank, (*_, q) in enumerate(ordered)),
+            complete=every and all(map(_breaks_a_rule, refused.values())),
         )
 
     def _over(self, ctx: JoinCtx, req: _Request) -> Iterator[ProposedQuestion]:
@@ -463,11 +484,11 @@ def _binds_once(ctx: JoinCtx) -> bool:
     return len(set(types)) == len(types)
 
 
-def _simple_joins(space: Space) -> tuple[list[tuple[PathJoin, ...]], bool]:
+def _simple_joins(space: Space) -> tuple[list[Route], bool]:
     """Joins that bind each node type once, in enumeration order (shortest
     first), and whether these are all of them."""
 
-    def simple(join: tuple[PathJoin, ...]) -> bool:
+    def simple(join: Route) -> bool:
         return _binds_once(join_ctx(space, join))
 
     source = joins(space)
@@ -476,6 +497,18 @@ def _simple_joins(space: Space) -> tuple[list[tuple[PathJoin, ...]], bool]:
     )
     every = len(found) <= MAX_JOINS and next(source, None) is None
     return found[:MAX_JOINS], every
+
+
+def _stating(req: _Request, routes: Sequence[Route]) -> list[Route]:
+    """The routes that use every stated relation; there must be one."""
+    found = [join for join in routes if states(join, req.relations)]
+    if routes and not found:
+        words = ", ".join(repr(r.words) for r in req.relations)
+        raise NoCandidates(
+            f"no route between {', '.join(req.types)} uses the relations in {words}",
+            Refusal.UNSUPPORTED,
+        )
+    return found
 
 
 def _conjunction(atoms: tuple[Term, ...]) -> Filter:

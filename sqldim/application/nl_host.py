@@ -41,6 +41,7 @@ from sqldim.core.query.dgm.nl.pipeline import (
 )
 from sqldim.core.query.dgm.nl.pipeline._schemas import QueryCandidate
 from sqldim.core.query.dgm.nl.pipeline._turns import turn_state
+from sqldim.core.query.dgm.nl.pipeline._words import supported
 from sqldim.core.query.dgm.nl.supervisor._auth import AuthContext
 from sqldim.core.query.dgm.planner import ExportPlan, StaticCatalog
 from sqldim.core.query.dgm.planner._gate import ExecutionBudget, ExecutionGate
@@ -299,14 +300,24 @@ class NLSession:
     async def answer(self, **selection: Any) -> dict[str, Any] | NLInterfaceState:
         return await self._step(Command(resume=selection))
 
+    async def _state(self) -> NLInterfaceState:
+        config = thread_config(self.runtime, self.thread_id)
+        return turn_state(await self.app.aget_state(config))
+
+    async def supported(self) -> tuple[list[QueryCandidate], list[QueryCandidate]]:
+        """The readings that the words of the question support, and the others
+        (D65).  The first of them is among the options shown."""
+        s = await self._state()
+        assert s.entity_result is not None
+        return supported(s.utterance, s.entity_result, await self.readings())
+
     async def readings(self) -> list[QueryCandidate]:
         """Every reading of the question whose options are shown, those first.
 
         A page shows only some of them, and the recommender lists the rest; the
         language model is not asked again.
         """
-        config = thread_config(self.runtime, self.thread_id)
-        s = turn_state(await self.app.aget_state(config))
+        s = await self._state()
         assert s.options is not None
         shown, total = s.options.items, s.options.total or 0
         if total <= len(shown):

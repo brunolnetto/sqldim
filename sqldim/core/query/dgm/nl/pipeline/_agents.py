@@ -35,6 +35,7 @@ from sqldim.core.query.dgm.runtime import (
     UnknownIdentifier,
     function_problems,
     read_value,
+    relation_problems,
 )
 
 __all__ = ["AGENT_TIMEOUT_S", "OUTPUT_RETRIES", "NLAgents", "build_agents", "run_agent"]
@@ -126,6 +127,18 @@ def _check_functions(ctx: Ctx, out: EntityResolutionResult) -> None:
         )
 
 
+def _check_relations(ctx: Ctx, out: EntityResolutionResult) -> None:
+    """Send back a relation that is not declared or that no word states."""
+    declared = {label for _, label, _ in ctx.deps.entity_registry.relations}
+    stated = [(r.labels, r.words) for r in out.relations]
+    problems = relation_problems(str(ctx.prompt or ""), stated, declared)
+    if problems:
+        raise ModelRetry(
+            f"{'; '.join(problems)}. Quote the user's exact words for a relation "
+            "and use only declared ones, or leave it out"
+        )
+
+
 def _named_refs(out: EntityResolutionResult) -> list[PropRefModel]:
     """Every property the result names, wherever it does."""
     terms = (term.partition(".") for term in out.prop_terms.values())
@@ -148,6 +161,7 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
             "list the terms they stand for as unresolved"
         )
     _check_functions(ctx, out)
+    _check_relations(ctx, out)
     return out.model_copy(update={"values": _read_values(ctx, out.values)})
 
 
@@ -211,6 +225,12 @@ def _declared_aliases(ctx: Ctx) -> str:
     return "Declared aliases: " + ", ".join(f"{a} ({t})" for a, t in bound) + "."
 
 
+def _declared_relations(ctx: Ctx) -> str:
+    """Every relation that the user's words could mean, with its two ends."""
+    edges = (" ".join(edge) for edge in ctx.deps.entity_registry.relations)
+    return f"Declared relations: {', '.join(edges)}."
+
+
 def get_valid_prop_refs(ctx: Ctx, node_type: str) -> list[str]:
     """Every valid 'alias.prop' for the aliases bound to the given node type."""
     try:
@@ -254,6 +274,10 @@ _ENTITY = (
     "property it is computed over, or COUNT with the alias of the records "
     "counted, and the user's exact words for the function alone. "
     "Never supply a function the user did not state. "
+    "Put a word that says how two kinds of records are connected, such as "
+    "'handled', in relations: the user's exact words, and in labels every "
+    "declared relation they could mean, not only the likeliest. "
+    "Never supply a relation the user did not state. "
     "A word such as 'highest' that ranks the results is not a function: list it "
     "as unresolved. "
     "Mark anything not found as unresolved — do not guess."
@@ -299,6 +323,7 @@ def build_agents(model: Any) -> NLAgents:
         raise NotConfigured("the NL pipeline needs a model for its five agents")
     entity = _agent(model, EntityResolutionResult, _ENTITY)
     entity.instructions(_declared_aliases)
+    entity.instructions(_declared_relations)
     entity.tool(get_valid_prop_refs)
     entity.tool(get_value_type)
     entity.tool(get_verb_labels)

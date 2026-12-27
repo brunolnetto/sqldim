@@ -12,11 +12,14 @@ fewer.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Sequence
 
-from sqldim.core.query.dgm.nl.pipeline._schemas import EntityResolutionResult
+from sqldim.core.query.dgm.nl.pipeline._schemas import (
+    EntityResolutionResult,
+    QueryCandidate,
+)
 
-__all__ = ["explained", "unused_words"]
+__all__ = ["explained", "supported", "unused_words"]
 
 PLAIN = frozenset(
     """a an the of by per for each every in on at to with and all is are was were
@@ -44,6 +47,18 @@ def _quoted(e: EntityResolutionResult) -> Iterator[str]:
     yield from e.unresolved
 
 
+def _route(description: str) -> str:
+    return description.rpartition("; through ")[2]
+
+
+def _stated_relations(
+    e: EntityResolutionResult, descriptions: Collection[str]
+) -> Iterator[str]:
+    """The words of each relation that a question described goes through."""
+    used = {word for d in descriptions for word in _route(d).split()}
+    yield from (r.words for r in e.relations if used & set(r.labels))
+
+
 def _stem(word: str) -> str:
     return word.removesuffix("s")
 
@@ -51,8 +66,7 @@ def _stem(word: str) -> str:
 def _named(description: str) -> Iterator[str]:
     """The words of a description, without its filter: values are quoted."""
     computed, *_ = description.split(";")
-    route = description.rpartition("; through ")[2]
-    for part in (computed, route):
+    for part in (computed, _route(description)):
         yield from (_stem(w) for w in re.findall(r"[^\W_]+", part.casefold()))
 
 
@@ -83,11 +97,27 @@ def explained(utterance: str, term: str, meaning: str) -> str:
 
 
 def unused_words(
-    utterance: str, e: EntityResolutionResult, descriptions: Iterable[str]
+    utterance: str, e: EntityResolutionResult, descriptions: Collection[str]
 ) -> list[str]:
     """The words of *utterance* that no question described uses, in order."""
     used = {_stem(w) for v in e.values for w in _COMPARES[v.op].split()}
     used |= {w for d in descriptions for w in _named(d)}
     text = re.sub(r"['’]s\b", "", utterance.casefold())
-    rest = _WORD.findall(_without(text, _quoted(e)))
+    quoted = [*_quoted(e), *_stated_relations(e, descriptions)]
+    rest = _WORD.findall(_without(text, quoted))
     return [w for w in dict.fromkeys(rest) if w not in PLAIN and _stem(w) not in used]
+
+
+def supported(
+    utterance: str, e: EntityResolutionResult, readings: Sequence[QueryCandidate]
+) -> tuple[list[QueryCandidate], list[QueryCandidate]]:
+    """The *readings* that the words support, and those that they do not (D65).
+
+    A reading is set aside only if another one accounts for every word.  A word
+    that is left over may be the one that states the longer route, so then all
+    of them are kept.
+    """
+    said = [r for r in readings if not r.unsaid]
+    if not said or unused_words(utterance, e, [r.description for r in said]):
+        return list(readings), []
+    return said, [r for r in readings if r.unsaid]

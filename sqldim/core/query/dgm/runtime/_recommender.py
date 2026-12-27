@@ -60,6 +60,7 @@ from sqldim.core.query.dgm.runtime._errors import (
     UnsupportedOperation,
 )
 from sqldim.core.query.dgm.runtime._functions import GroundedFunction
+from sqldim.core.query.dgm.runtime._relations import GroundedRelation
 from sqldim.core.query.dgm.runtime._spec import (
     band_coverage,
     decode_pred,
@@ -101,6 +102,7 @@ class Grounding:
     values: tuple[GroundedValue, ...] = ()  # what the user stated (ADR 0015)
     functions: tuple[GroundedFunction, ...] = ()  # stated, never replaced
     use_defaults: bool = False  # sum an additive measure with no function (D58)
+    relations: tuple[GroundedRelation, ...] = ()  # stated between types (D65)
 
     @property
     def aliases(self) -> frozenset[str]:
@@ -119,7 +121,8 @@ class ProposedQuestion:
     *point* is the question's ``(q, π)`` (§8.15) as JSON data, for a space that
     has one: ``skeleton``, ``parameters`` (the value of each slot by name) and
     ``columns`` (the key or aggregate each result column holds).  *assumed*
-    names what a default filled in, because the user did not state it.
+    names what a default filled in, because the user did not state it, and
+    *unsaid* what its route needs that the words do not state (D65).
     """
 
     spec: Mapping[str, object]
@@ -127,6 +130,7 @@ class ProposedQuestion:
     rank: int = 0
     point: Mapping[str, Any] | None = None
     assumed: tuple[str, ...] = ()
+    unsaid: tuple[str, ...] = ()
 
 
 T = TypeVar("T")
@@ -217,6 +221,7 @@ class QuestionCandidate:
     warning: str | None = None
     point: dict | None = None
     assumed: tuple[str, ...] = ()
+    unsaid: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -230,6 +235,7 @@ class QuestionCandidate:
             "warning": self.warning,
             "point": self.point,
             "assumed": list(self.assumed),
+            "unsaid": list(self.unsaid),
         }
 
 
@@ -276,11 +282,15 @@ def _function(mention: object) -> GroundedFunction:
     )
 
 
-def _functions(entity: object) -> tuple[GroundedFunction, ...]:
-    """The stated functions; a result without the field states none."""
+def _relation(mention: object) -> GroundedRelation:
+    labels = tuple(map(str, _field(mention, "labels")))
+    return GroundedRelation(labels, str(_field(mention, "words")))
+
+
+def _stated(entity: object, name: str) -> Sequence[object]:
+    """The mentions in *name*; a result without the field states none."""
     get = entity.get if isinstance(entity, Mapping) else None
-    stated = get("functions") if get else getattr(entity, "functions", None)
-    return tuple(_function(m) for m in stated or ())
+    return (get(name) if get else getattr(entity, name, None)) or ()
 
 
 def _grounding(
@@ -318,8 +328,9 @@ def _grounding(
         temporal,
         compositional,
         values,
-        _functions(entity),
+        tuple(map(_function, _stated(entity, "functions"))),
         use_defaults,
+        tuple(map(_relation, _stated(entity, "relations"))),
     )
 
 
@@ -435,6 +446,7 @@ class RuntimeRecommender:
             cost_total(plan.cost_estimate),
             point=None if p.point is None else dict(p.point),
             assumed=p.assumed,
+            unsaid=p.unsaid,
         )
 
     # -- top_k_candidates ----------------------------------------------------

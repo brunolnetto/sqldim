@@ -146,7 +146,9 @@ class OtherReadings(BaseModel):
     and ``total`` counts every reading, the one taken included.  ``complete``
     is false when more may exist than were counted.  ``agree`` says that all of
     them were run and gave this answer; ``None`` when there was one reading, or
-    when the tool does not say.
+    when the tool does not say.  ``set_aside`` are questions that were not run,
+    each with what it needs and the words do not state (D65); they are not
+    readings, and ``total`` leaves them out.
     """
 
     descriptions: list[str]
@@ -154,6 +156,7 @@ class OtherReadings(BaseModel):
     complete: bool
     ranking_discarded: bool
     agree: bool | None = None
+    set_aside: list[str] = []
 
 
 class NLTurnResult(BaseModel):

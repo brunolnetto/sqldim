@@ -41,6 +41,7 @@ __all__ = [
     "EntityResolutionResult",
     "ExplanationRenderResult",
     "FunctionMention",
+    "RelationMention",
     "JobTicketModel",
     "NLInterfaceState",
     "OptionSet",
@@ -138,6 +139,17 @@ class FunctionMention(_Contract):
         return self
 
 
+class RelationMention(_Contract):
+    """How the user says that two kinds of records are connected (§11.6, D65).
+
+    ``words`` are the user's own, such as "handled", and ``labels`` every
+    declared relation that they could mean.
+    """
+
+    labels: list[str] = Field(min_length=1)
+    words: str = Field(min_length=1, pattern=r"\S")
+
+
 class EntityResolutionResult(_Contract):
     """Agent 1.  ``unresolved`` terms are asked back, never guessed."""
 
@@ -148,6 +160,7 @@ class EntityResolutionResult(_Contract):
     node_aliases: dict[str, str]  # NL term → alias
     prop_terms: dict[str, str] = {}  # NL term → alias.prop
     functions: list[FunctionMention] = []
+    relations: list[RelationMention] = []
 
 
 class TemporalClassificationResult(_Contract):
@@ -213,7 +226,8 @@ class QueryCandidate(_Contract):
     ``kind``, ``substitution`` and ``warning`` describe a ``CLARIFY`` option:
     a substitution is always shown with its warning (§11.9).  ``point`` is the
     question's skeleton and parameters (§8.15), when the recommender knows them.
-    ``assumed`` names what a default filled in (D58).
+    ``assumed`` names what a default filled in (D58), and ``unsaid`` what the
+    route needs that the words of the question do not state (D65).
     """
 
     candidate_id: CandidateId
@@ -226,6 +240,7 @@ class QueryCandidate(_Contract):
     warning: str | None = None
     point: dict[str, Any] | None = None
     assumed: list[str] = []
+    unsaid: list[str] = []
 
     @classmethod
     def of(cls, c: QuestionCandidate) -> QueryCandidate:

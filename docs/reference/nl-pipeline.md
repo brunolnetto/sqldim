@@ -201,6 +201,10 @@ that state a function are the `agg_terms` of the registry; a host can add its ow
 with `register_agg`. An agent that leaves one of them out is asked again, and
 after two retries the turn fails.
 
+A word that says how two kinds of records are connected, such as “handled”, is
+quoted in the same way in `relations`, with every declared relation it could mean.
+The questions over a route that the words support are listed first.
+
 The words that changed nothing in the query are shown with the options. The list
 of words that need no mention is English, so in another language more words are
 reported.
@@ -211,7 +215,9 @@ The supervisor's `dgm_query` (`nl/supervisor/_tools_query.py`) runs the same
 graph with nobody to show the options to. It runs every reading of the question,
 if their total cost fits the budget, and answers only if all give the same answer
 (§12.2, [the contract](nl-interpretation-contract.md)). `readings` then says what
-the others are and how many there are. If the question
+the others are and how many there are. A question over a route that the words do
+not support is not run, and `readings.set_aside` says why
+([the rule](nl-interpretation-contract.md#a-relation-needs-words)). If the question
 states no function, an additive measure is summed: `assumed` and the explanation
 say so. `unused_words` lists the words that changed nothing.
 
