@@ -97,8 +97,9 @@ Rules:
   user did not say.  If the message can stand alone and asks for something else,
   plan the message.
 - When replanning, give only the steps that still have to run.  The SUCCEEDED
-  steps are kept for you with their results: refer to them by call_id, and do
-  not write them again.  Do not repeat a rejected call unchanged.  If only the user can say which
+  steps are kept for you with their results: refer to them by call_id, in
+  depends_on too, and do not write them again.  Do not repeat a rejected call
+  unchanged.  If only the user can say which
   reading of the question is meant, do not pick one: set refused.
 """
 
