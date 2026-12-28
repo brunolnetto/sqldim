@@ -22,12 +22,23 @@ from collections import Counter, deque
 from fractions import Fraction
 from fnmatch import fnmatch
 from itertools import combinations, permutations, product
+from typing import Any
 
 import pytest
 
-from tests.conformance import claims, datalog, qvalid
+from tests.conformance import claims, datalog, params, qvalid
 from tests.conformance.cases import all_cases
-from tests.conformance.oracle import allen, cones, ctl, kleene, logic, paths
+from tests.conformance.oracle import (
+    REJECTED,
+    Undefined,
+    allen,
+    cones,
+    ctl,
+    kleene,
+    logic,
+    paths,
+    structure,
+)
 
 # --------------------------------------------------------------------------
 # Small graph domains
@@ -1218,6 +1229,105 @@ def test_claim_fragment_conditions_are_used() -> None:
     assert set(fails) == _hypotheses("D")
     for condition, witness in fails.items():
         assert witness(), condition
+
+
+# --------------------------------------------------------------------------
+# §8.15 parameter completeness (the algorithm is tests/conformance/params.py)
+# --------------------------------------------------------------------------
+
+GRAINS = ("EVENT", "PERIOD", "ACCUMULATING")
+
+
+def _sample(domain: Any, most: int) -> tuple:
+    """The values of a slot: all of a finite domain, a part of an infinite one."""
+    parts = {
+        "nat": tuple(range(most + 1)),
+        "nat or UNBOUNDED": (*range(most + 1), None),
+        "duration": (-1, 0, 1),
+    }
+    return parts[domain] if isinstance(domain, str) else domain
+
+
+def _assignments(slots: list, most: int) -> list[dict]:
+    """Π(q), dependent slots included only where another slot brings them."""
+    out: list[dict] = [{}]
+    for s in slots:
+        out = [
+            b
+            for a in out
+            for b in (
+                [{**a, s.name: v} for v in _sample(s.domain, most)]
+                if s.when is None or a[s.when[0]] == s.when[1]
+                else [a]
+            )
+        ]
+    return out
+
+
+def _constructed(q: dict, sigma: dict, a: dict) -> bool:
+    """q(π) judged clause by clause by the oracle, on the values alone."""
+    for i, path in enumerate(q["paths"]):
+        strategy = (a[f"p{i}.strategy"], a.get(f"p{i}.k"))
+        if paths.promote_check(strategy, path["promote"]) == REJECTED:
+            return False
+        try:
+            paths.select({"nodes": {}, "edges": []}, [], strategy)
+        except Undefined:
+            return False
+        if path["repeat"]:
+            bounds = {b: a[f"p{i}.{b}"] for b in ("min", "max", "mode")}
+            if structure.repeat(bounds) == REJECTED:
+                return False
+    for i, facts in enumerate(q["orderings"]):
+        rel = a[f"o{i}.relation"]
+        # an Allen relation reads the intervals of the facts; EVENT has a point
+        has = ["point" if sigma["grain"][f] == "EVENT" else "interval" for f in facts]
+        args = has if rel in allen.ALLEN else ["point", "point"]
+        case = {"relation": rel, "args": args, "tolerance": a.get(f"o{i}.tolerance")}
+        if allen.typing(case) == REJECTED:
+            return False
+    return True
+
+
+def _parameter_skeletons():
+    """One path, one ordering, and both; every flag and every pair of grains."""
+    flags = [{"repeat": r, "promote": p} for r in (False, True) for p in (False, True)]
+    for path in flags:
+        yield {"paths": [path], "orderings": []}, {"grain": {}}
+    for left, right in product(GRAINS, repeat=2):
+        sigma = {"grain": {"f": left, "g": right}}
+        yield {"paths": [], "orderings": [("f", "g")]}, sigma
+        yield {"paths": [flags[3]], "orderings": [("f", "g")]}, sigma
+    yield {"paths": [flags[1], flags[2]], "orderings": []}, {"grain": {}}
+
+
+def _finite_part(slots: list, valid: list[dict]) -> set[frozenset]:
+    names = {s.name for s in slots if s.finite}
+    return {frozenset((k, v) for k, v in a.items() if k in names) for a in valid}
+
+
+def test_claim_parameters_are_characterized() -> None:
+    for q, sigma in _parameter_skeletons():
+        slots, conditions = params.characterize(q, sigma)
+        parts = []
+        for most in (2, 3):
+            space = _assignments(slots, most)
+            valid = [a for a in space if all(c(a) for c in conditions)]
+            assert valid == [a for a in space if _constructed(q, sigma, a)], q
+            parts.append(_finite_part(slots, valid))
+        # the parametric skeleton is finite, whatever part of ℕ is read
+        assert parts[0] == parts[1]
+        assert 0 < len(parts[0]) <= math.prod(len(s.domain) for s in slots if s.finite)
+
+
+def test_claim_parameters_annotations_alone_counterexample() -> None:
+    """No annotation speaks of a Repeat, so by Σ alone every value was valid."""
+    q = {"paths": [{"repeat": True, "promote": False}], "orderings": []}
+    slots, _conditions = params.characterize(q, {"grain": {}})
+    space = _assignments(slots, 3)
+    bad = [a for a in space if not _constructed(q, {"grain": {}}, a)]
+    shapes = {(a["p0.min"], a["p0.max"], a["p0.mode"]) for a in bad}
+    assert (3, 2, "SIMPLE") in shapes and (0, None, "WALK") in shapes
 
 
 # --------------------------------------------------------------------------

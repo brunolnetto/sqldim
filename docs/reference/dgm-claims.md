@@ -41,7 +41,7 @@ not exist, or when a check is not referenced by any claim.
 
 <!-- BEGIN GENERATED: tests/conformance/claims.py -->
 
-30 claims: 25 hold on their checked domain, 0 have a counterexample, 2 only cited, 3 are not independently evidenced.
+30 claims: 26 hold on their checked domain, 0 have a counterexample, 2 only cited, 2 are not independently evidenced.
 
 | Claim | Clause | Evidence | Status | Artifacts |
 |---|---|---|---|---|
@@ -72,7 +72,7 @@ not exist, or when a check is not referenced by any claim.
 | `CLM-8.13-TRANSL` | §8.13 Theorem 1, the translation of its proof | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_datalog_translation`<br>`tests/conformance/test_claims.py::test_claim_datalog_translation_after_min_iterations`<br>`tests/conformance/test_claims.py::test_claim_datalog_translation_of_an_unbounded_last_element`<br>`tests/conformance/test_claims.py::test_claim_walk_min_one_counterexample` |
 | `CLM-8.13-PTIME` | §8.13 Corollary (data complexity of F_D) and table | cited proof from the literature | rests on the citation | — |
 | `CLM-8.14-CANON` | §8.14 Canonical form theorem (soundness) | exhaustive check on a bounded domain; proof in the specification, not checked | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_canonical_form_is_sound`<br>`tests/conformance/test_claims.py::test_claim_canonical_form_counterexample` |
-| `CLM-8.15-PARAM` | §8.15 Parameter completeness; finite parametric skeleton | proof in the specification, not checked | not evidenced | — |
+| `CLM-8.15-PARAM` | §8.15 Parameter completeness; finite parametric skeleton | exhaustive check on a bounded domain; proof in the specification, not checked | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_parameters_are_characterized`<br>`tests/conformance/test_claims.py::test_claim_parameters_annotations_alone_counterexample` |
 | `CLM-8.16.6-NBHD` | §8.16.6 Neighbourhood size under local moves | exhaustive check on a bounded domain; executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_neighbourhood_bound`<br>`tests/conformance/test_claims.py::test_claim_neighbourhood_bound_on_a_toy_space`<br>`tests/conformance/test_claims.py::test_claim_neighbourhood_bound_counterexample` |
 | `CLM-ADR7-METRIC` | ADR 0007 d_S | exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_shortest_path_metric`<br>`tests/conformance/test_claims.py::test_claim_move_graph` |
 
@@ -143,7 +143,8 @@ not exist, or when a check is not referenced by any claim.
   *Domain:* the `make` and `contains` of §8.14 written again in the check: every UNION and INTERSECT up to two operators deep over 8 Band 1 leaves (a dimension alone or joined to a fact, with 4 filters over one atom), on the instance with one entity of each kind.
   *Note:* JOIN nodes, Bands 2 and 3 and filters over several atoms are outside the domain and rest on the proof.
 - **`CLM-8.15-PARAM`** — An algorithm reads q and Σ|_AB and gives the slots of q, their domains and a decidable predicate for Π_valid(q); its projection on the slots of finite domain is finite.
-  *Note:* the terms are defined since #282; no check evaluates them.
+  *Domain:* the algorithm written from §8.15 in `tests/conformance/params.py` for the slots of a path (strategy, k, min, max, mode) and of a TemporalOrdering (relation, tolerance): one path with or without Repeat and promotion, one ordering for every pair of grains, both together, and two paths; every value of a finite domain, ℕ up to 3, tolerance −1, 0 and 1. For each assignment its predicate is compared with the oracle, which judges the values by the clauses of §3.2, §3.3 and §3.5.
+  *Note:* filters, windows, resolution and algorithm arguments are outside the domain. They rest on the proof. AggFn and GroupBy are fixed by the skeleton, so their rules decide whether q is in Q_valid (CLM-8.11-ENUM).
 - **`CLM-8.16.6-NBHD`** — The neighbourhood has at most m + g·(|V_P| − g) + 2L·|E_AB| + a·|AggFn| + 2|P_ord| + Σ(|D_p| − 1) elements, one line per move kind, where g is the number of GroupBy keys of q.
   *Domain:* the GroupBy line exactly, for every key set of every size g over |V_P| ≤ 6 properties; all six lines together by comparing pairs of points of a toy space of 18,432 (2 atoms, 3 properties, 2 hops, 1 aggregate, an ordered and an unordered parameter), from 96 of them; the §8.16.8 arithmetic (56).
 - **`CLM-ADR7-METRIC`** — d_S, the unit-weight shortest-path distance in the undirected move graph M, is a metric on each connected component of M; BFS to depth k visits at most Σ_{j≤k} N^j skeletons; the ADR's example has d_S = 3.
@@ -165,6 +166,7 @@ None open.
 - **`CLM-8.13-D4`** (§8.13 Why D4 is needed): D4 let an UNBOUNDED Repeat stand anywhere in the pattern of a PathPred. On s ⇄ p with an f-edge from s, EF φ over Repeat(e, 0, UNBOUNDED, SIMPLE)·f with φ at p is false, and the proof's program derived it; the query is NP-complete, so the theorem and its corollary were false unless PTIME = NP. D4 now admits such a Repeat only as the last element (#139).
 - **`CLM-8.13-TRANSL`** (§8.13 Theorem 1, the translation of its proof): the recursion was the same for every min and the domain named Repeat(e, 1, UNBOUNDED, SIMPLE) without testing it; there it differed from the reference in 157 of 812 cases (#282).
 - **`CLM-8.14-CANON`** (§8.14 Canonical form theorem (soundness)): `contains` compared the filters of two leaves and not their joins: UNION(customers with x > 5, customers joined to a sale) reduced to the second and lost a customer with no sale. sqldim compares the joins (#282).
+- **`CLM-8.15-PARAM`** (§8.15 Parameter completeness; finite parametric skeleton): Π_valid(q) was defined by the annotation constraints alone, so it held Repeat(p, 3, 2) and a WALK without a finite max, which no query can have; the construction rules are now part of it. Two rows of the annotation table named no condition (SCD1, CAUSAL) (#139).
 - **`CLM-8.16.6-NBHD`** (§8.16.6 Neighbourhood size under local moves): the line read 'replace one GroupBy key ≤ |V_P|', which fails when q groups by g ≥ 2 keys: replacing one of them gives g·(|V_P| − g) neighbours, 6 > 5 for g = 2, |V_P| = 5. Polynomiality is unaffected.
 
 <!-- END GENERATED -->

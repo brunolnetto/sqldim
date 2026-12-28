@@ -3227,7 +3227,7 @@ The algorithm iterates over (a)–(e) in nested loops in a fixed order. It emits
 
 *Membership.* Given a skeleton, check that each component is drawn from the corresponding finite set, that it type-checks, and that no annotation rule rejects it. Each check is a finite computation on the inputs.
 
-*Coverage.* Let `Q` be a concrete query as in part 3. Its Join uses patterns of at most h hops in `G_AB` (QH2), so (a) contains it. Its predicates are Boolean combinations of atoms whose operands are Refs or constants, within the bounds of QH3; abstracting the constants gives atoms in (b) and a filter in (c). The same holds for Bands 2 and 3 by QH3–QH4. The resulting skeleton passes the typing and annotation checks because `Q` does, so it is emitted, and the abstracted constants form `π`, which satisfies `Π_valid` because `Q` satisfies `Σ|_AB`. ∎
+*Coverage.* Let `Q` be a concrete query as in part 3. Its Join uses patterns of at most h hops in `G_AB` (QH2), so (a) contains it. Its predicates are Boolean combinations of atoms whose operands are Refs or constants, within the bounds of QH3; abstracting the constants gives atoms in (b) and a filter in (c). The same holds for Bands 2 and 3 by QH3–QH4. The resulting skeleton passes the typing and annotation checks because `Q` does, so it is emitted, and the abstracted constants form `π`, which lies in `Π_valid(q)` because `Q` is constructed and satisfies `Σ|_AB`. ∎
 
 **Outside the claim.**
 - *Parameters.* `Π(q)` is not claimed finite: thresholds, `as_of` and damping factors range over infinite or continuous domains (§8.15). Enumeration over parameters requires a declared discretisation (§8.16.6).
@@ -3708,13 +3708,27 @@ This is a sigma type (dependent sum) — `Π(q)` depends on which `q` we are par
 
 **Slots that the skeleton fixes.** §8.11 counts the AggFn of each aggregate, the GroupBy keys, PARTITION BY and ORDER BY as part of the skeleton (d, e). For `q ∈ Q_valid(A, B)` they are therefore already chosen: each of these slots holds the single value `q` gives it, and `Π(q)` does not count its alternatives a second time. The table lists their full domains because changing one of them is a move of the recommender (§8.16.6) — a move to another skeleton.
 
+**Dependent slots.** A slot can exist only for some values of another: `k` where the strategy is K_SHORTEST, `tolerance` where the relation is CONCURRENT, the arguments of a TemporalWindow for the variant that has them. An assignment gives a value to exactly the slots that its other values bring. The product above is short for this dependent product.
+
 `Π(q)` says what can vary, not what a tool varies: `dgm_sensitivity_sweep` takes the thresholds of `Π_filter` only (§12.3).
 
-**Annotation constraints on parameters.** `Σ|_AB` constrains the parameter space just as it constrains the question space:
+**Valid parameters.** An assignment is valid when the query it gives can be constructed and `Σ|_AB` allows it:
 
 ```
-Π_valid(q) = { π ∈ Π(q) | π satisfies all annotation constraints from Σ|_AB }
+Π_valid(q) = { π ∈ Π(q) | q(π) satisfies the construction rules of §3–§5
+                          and π satisfies all annotation constraints from Σ|_AB }
 ```
+
+The construction rules narrow a domain or relate slots:
+
+| Slots | Rule |
+|---|---|
+| min, max of a Repeat | max is UNBOUNDED, or max ≥ 1 and min ≤ max (R2, §3.2) |
+| mode, max of a Repeat | WALK only with a finite max (R4, §3.2) |
+| k of K_SHORTEST | k ≥ 1 (§3.3) |
+| strategy of a promoted path | SHORTEST or MIN_WEIGHT (§3.5) |
+| TemporalOrdering | the arguments that the relation takes; tolerance ≥ 0 (TO1–TO4, §3.2) |
+| algorithm arguments | iterations, max_depth ≥ 1; damping in (0, 1) (§4.2) |
 
 Annotation projection rules:
 
@@ -3723,15 +3737,15 @@ Annotation projection rules:
 | Grain(f, EVENT) | Allen interval relations excluded from Π_temporal; only BEFORE/AFTER |
 | Grain(f, PERIOD), Additivity(f, key, kind) | SUM excluded from Π_agg where AD1–AD4 forbid it |
 | FactlessFact(f) | {SUM, AVG, MIN, MAX} excluded from Π_agg; only COUNT |
-| SCDType(d, SCD1) | Temporal resolution parameters in Π_temporal irrelevant |
+| SCDType(d, SCD1) | none — `d` has one version (§2.5), so the resolution parameters are valid and have no effect on it |
 | Degenerate(f, key) | none — `f.key` remains selectable as a GroupBy key in Π_agg |
-| BridgeSemantics(CAUSAL) | DAG traversal constraints on Π_strategy |
-| MedallionLayer(n, BRONZE) | BRONZE nodes excluded from GroupBy in Π_agg; planner warning activated |
+| BridgeSemantics(CAUSAL) | none — it decides how the planner traverses the edge type, not which parameters are valid |
+| MedallionLayer(n, BRONZE) | BRONZE nodes excluded from GroupBy in Π_agg |
 | WeightConstraint(ALLOCATIVE) | Unweighted PathAgg excluded from Π_agg |
 
 **Theorem (Parameter completeness).** For any question `q ∈ Q_valid(A, B)`, the valid parameter space `Π_valid(q)` is constructively characterizable from the query structure `q` and `Σ|_AB`: there is an algorithm that reads `q` and `Σ|_AB` alone and returns the finite list of slots of `q`, the domain of each, and a decidable predicate on assignments that holds exactly for the members of `Π_valid(q)`.
 
-*Proof.* A skeleton is a finite term, so it has finitely many slots, and the table gives the domain of each from its type. Each row of the annotation table is a condition on finitely many slots of `q` that compares their values with each other or with constants of Σ, which is decidable. `Σ|_AB` is finite, so the conjunction of its conditions is decidable. ∎
+*Proof.* A skeleton is a finite term, so it has finitely many slots, and the table gives the domain of each from its type. Each row of the two tables is a condition on finitely many slots of `q` that compares their values with each other or with constants of the rule or of Σ, which is decidable. The construction rules are finitely many and `Σ|_AB` is finite, so the conjunction of the conditions is decidable. ∎
 
 **Parameter type stratification.** Parameters fall into three computational types:
 
@@ -3780,11 +3794,11 @@ BDD_parametric encodes:
   ¬(Additivity forbids SUM by AD2/AD3 ∧ AggFn = SUM)        -- default for Grain(PERIOD): across TIME
   ¬(FactlessFact ∧ AggFn ∈ {SUM, AVG, MIN, MAX})
   ¬(Grain(EVENT) ∧ TemporalOrdering ∈ Allen_interval_set)
-  ¬(SCDType(SCD1) ∧ temporal_resolution ≠ identity)
+  ¬(RepeatMode = WALK ∧ max = UNBOUNDED)
   ¬(MedallionLayer(BRONZE) ∧ in_GroupBy_selection)
 ```
 
-Verification that a parameterization `(q, π)` is valid reduces to a single BDD evaluation — O(1) after BDD construction.
+A comparison of parameters that are not finite, such as `min ≤ max`, is one variable, as an atom is in §6.1. Verification that a parameterization `(q, π)` is valid reduces to deciding these comparisons and one BDD evaluation, which reads each variable at most once.
 
 **Recommender navigation in A(A, B).** The recommender (§7) currently navigates `L(G_AB)` — the question lattice. Parameter space adds a second axis. The full recommender navigation space is:
 
@@ -3792,7 +3806,7 @@ Verification that a parameterization `(q, π)` is valid reduces to a single BDD 
 Nav(A, B) = L(G_AB) × Π
 
 Structural moves:    change q (add/remove predicate, change join path)     — in L(G_AB)
-Parametric moves:    change π (different AggFn, wider window, new strategy) — in Π_valid(q)
+Parametric moves:    change π (other threshold, wider window, new strategy) — in Π_valid(q)
 Mixed moves:         change both simultaneously                             — in Nav(A, B)
 ```
 
@@ -3996,7 +4010,7 @@ Each architectural component of this specification, the section that defines it,
 | Recommender | §7 | `core/query/dgm/recommender/` | Module present |
 | Question lattice, `Q_valid(𝒜)` enumeration and move graph | §8.11, §12.3, §12.7 | `core/query/dgm/lattice/` | Backs `dgm_what_can_i_answer`; the enumeration equals the §12.3 construction on its checked domain (`CLM-8.11-ENUM`); coverage (theorem part 3) not evidenced |
 | Question algebra, query DAG, CSE, persistent keys | §8.13–§8.14 | `core/query/dgm/algebra.py`, `_dag.py`, `_cse.py`, `planner/_ir_identity.py` | `question_key`, `result_key` and `deps(plan)` implemented (#148); `QuestionAlgebra.minimize` is wrong over UNION ALL (#186); `CLM-8.14-CANON` holds on a bounded domain |
-| Parameter space Π(q) | §8.15 | `core/query/dgm/parameters.py` | Module present; `CLM-8.15-PARAM` not evidenced |
+| Parameter space Π(q) | §8.15 | `core/query/dgm/parameters.py` | Holds the slots a caller gives it; nothing derives the slots or `Π_valid(q)` from a question |
 | Natural language interface | §11 | `core/query/dgm/nl/` | `nl/pipeline/`: the fifteen components of §11.10, with recovery (D50) and followed `ASYNC` jobs (D51), behind `sqldim nl ask --dataset` and `dgm_query`; time patterns and windows, composed questions, `SAMPLE` and the grounding report of §12.8 are refused. The heuristic graph remains only for demo mode (D47) |
 | Supervisor agent | §12 | `core/query/dgm/nl/supervisor/` | Contracts, bounded concurrency and authorization implemented (#129, #130, #142); `dgm_what_can_i_answer`, `dgm_validate_invariant` and `dgm_map_analytical_space` available, `dgm_query`, `dgm_sensitivity_sweep`, `dgm_correlate` and `dgm_explore_from` with a language model, `dgm_store_finding` and `dgm_retrieve_related` with a knowledge base (and, for the second, a move graph) |
 
