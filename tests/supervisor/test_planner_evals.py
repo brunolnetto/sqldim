@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic import ValidationError
 
 from sqldim.core.query.dgm.nl.supervisor._planner import (
@@ -31,6 +34,12 @@ _TOOLS = tuple(
     t.capability_schema
     for t in build_registry(demo=True).values()
     if t.capability_schema.available
+)
+
+_WITH_JOIN = tuple(
+    replace(t.capability_schema, available=True)
+    for t in build_registry(demo=True).values()
+    if t.capability_schema.name in ("dgm_query", "dgm_correlate")
 )
 
 
@@ -153,6 +162,55 @@ class TestLLMPlanner:
         plan = self._replan(refused=True)
         text = _render_view(_view(previous=plan, remaining_fraction=0.999973))
         assert "Remaining budget fraction: 0.99" in text
+
+    @staticmethod
+    def _ask(tools: Any, *plans: list[_PlannerStep]) -> tuple[SupervisorPlan, str]:
+        """The plan of a model that gives *plans* one after the other, and what it
+        was told in between."""
+        told: list[str] = []
+
+        def model(messages: list[Any], info: AgentInfo) -> ModelResponse:
+            parts = messages[-1].parts
+            told.extend(str(p.content) for p in parts if p.part_kind == "retry-prompt")
+            out = _PlanResult(steps=plans[len(told)], confidence=1.0, reasoning="")
+            name = info.output_tools[0].name
+            return ModelResponse(parts=[ToolCallPart(name, out.model_dump())])
+
+        plan = LLMPlanner(FunctionModel(model)).propose(_view(tools=tools))
+        return plan, " ".join(told)
+
+    _QUESTIONS = [
+        _PlannerStep(
+            call_id=c,
+            tool_name="dgm_query",
+            arguments={"dataset": "commerce", "utterance": c},
+            budget_fraction=0.3,
+        )
+        for c in ("q1", "q2")
+    ]
+    _JOINED = _PlannerStep(
+        call_id="c1",
+        tool_name="dgm_correlate",
+        arguments={"left": "q1", "right": "q2", "keys": ["Shop.name"]},
+        budget_fraction=0.3,
+    )
+
+    @pytest.mark.parametrize("joined", [True, False], ids=["joins them", "keeps it"])
+    def test_loose_answers_are_questioned_once(self, joined: bool) -> None:
+        """#363: two tables, or two questions that the user asked at once."""
+        again = [*self._QUESTIONS, *([self._JOINED] if joined else [])]
+        plan, told = self._ask(_WITH_JOIN, self._QUESTIONS, again)
+        assert [s.call_id for s in plan.steps] == [s.call_id for s in again]
+        assert "q1, q2" in told and told.count("separate tables") == 1
+
+    def test_nothing_to_question(self) -> None:
+        """Joined already, only one question, or no tool to join them."""
+        for tools, steps in (
+            (_WITH_JOIN, [*self._QUESTIONS, self._JOINED]),
+            (_WITH_JOIN, self._QUESTIONS[:1]),
+            ((), self._QUESTIONS),
+        ):
+            assert self._ask(tools, steps) == (self._ask(tools, steps)[0], "")
 
     def test_empty_plan_is_kept_empty(self) -> None:
         out = _PlanResult(
