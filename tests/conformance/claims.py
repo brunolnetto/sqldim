@@ -560,10 +560,26 @@ CLAIMS: tuple[Claim, ...] = (
         "An algorithm reads q and Σ|_AB and gives the slots of q, their domains and a "
         "decidable predicate for Π_valid(q); its projection on the slots of finite "
         "domain is finite.",
-        (P,),
-        Status.UNCHECKED,
-        (),
-        note="the terms are defined since #282; no check evaluates them",
+        (E, P),
+        Status.HOLDS,
+        (
+            "check:test_claim_parameters_are_characterized",
+            "check:test_claim_parameters_annotations_alone_counterexample",
+        ),
+        "the algorithm written from §8.15 in `tests/conformance/params.py` for the "
+        "slots of a path (strategy, k, min, max, mode) and of a TemporalOrdering "
+        "(relation, tolerance): one path with or without Repeat and promotion, one "
+        "ordering for every pair of grains, both together, and two paths; every "
+        "value of a finite domain, ℕ up to 3, tolerance −1, 0 and 1. For each "
+        "assignment its predicate is compared with the oracle, which judges the "
+        "values by the clauses of §3.2, §3.3 and §3.5",
+        "filters, windows, resolution and algorithm arguments are outside the "
+        "domain. They rest on the proof. AggFn and GroupBy are fixed by the "
+        "skeleton, so their rules decide whether q is in Q_valid (CLM-8.11-ENUM)",
+        "Π_valid(q) was defined by the annotation constraints alone, so it held "
+        "Repeat(p, 3, 2) and a WALK without a finite max, which no query can have; "
+        "the construction rules are now part of it. Two rows of the annotation "
+        "table named no condition (SCD1, CAUSAL) (#139)",
     ),
     Claim(
         "CLM-8.16.6-NBHD",
