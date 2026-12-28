@@ -274,6 +274,54 @@ def unused_words(
     return [w for w in dict.fromkeys(rest) if w not in PLAIN and _stem(w) not in used]
 
 
+def _record_names(
+    e: EntityResolutionResult, types: Mapping[str, str]
+) -> dict[str, set[str]]:
+    """The words that name the records of each type: its own name, and the user's."""
+    names = {
+        t: {" ".join(re.findall(r"[A-Z]?[a-z]+|[A-Z]+|\d+", t)).casefold()}
+        for t in types.values()
+    }
+    for term, alias in e.node_aliases.items():
+        if alias in types and term.strip():
+            names[types[alias]].add(term.casefold())
+    return names
+
+
+def _belonging(
+    utterance: str, e: EntityResolutionResult, types: Mapping[str, str]
+) -> list[frozenset[str]]:
+    """The pairs of types that "the date on the order" or "of the order" joins."""
+    named = {
+        t: "|".join(rf"{_pattern(_stem(' '.join(n.split())))[:-6]}s?" for n in names)
+        for t, names in _record_names(e, types).items()
+    }
+    between = r"\s+(?:on|of)\s+(?:(?:the|a|an|each|every|this|that|these|those)\s+)?"
+    text = utterance.casefold()
+    return [
+        frozenset({one, other})
+        for one, first in named.items()
+        for other, second in named.items()
+        if one != other and re.search(rf"(?:{first}){between}(?:{second})(?!\w)", text)
+    ]
+
+
+def _connects(reading: QueryCandidate, pair: frozenset[str]) -> bool:
+    """Whether one edge of the route of *reading* connects *pair*."""
+    hops = (hop.split() for hop in _route(reading.description).split(", "))
+    return any({hop[0], hop[-1]} == pair for hop in hops if hop)
+
+
+def _direct(
+    readings: list[QueryCandidate], pairs: Iterable[frozenset[str]]
+) -> list[QueryCandidate]:
+    """*readings* without the detours between two records of which the user says that
+    one belongs to the other (D74); all of them if no edge connects the two."""
+    for pair in pairs:
+        readings = [r for r in readings if _connects(r, pair)] or readings
+    return readings
+
+
 def _accounting(
     utterance: str,
     e: EntityResolutionResult,
@@ -292,19 +340,23 @@ def supported(
     readings: Sequence[QueryCandidate],
     temporal: TemporalClassificationResult | None = None,
     terms: Mapping[str, str] | None = None,
+    types: Mapping[str, str] | None = None,
 ) -> tuple[list[QueryCandidate], list[QueryCandidate]]:
     """The *readings* that the words support, and those that they do not (D65).
 
     A route that does not use a relation that the words state contradicts them,
     and is set aside (D66).  A route through a type that no word names is set
     aside only if another reading accounts for every word: a word that is left
-    over may be the one that names it.
+    over may be the one that names it.  A detour between two records that the words
+    join, "the date on the order", is set aside whatever is left over (D74).
 
     *terms* are the declared words of the relations.  A word whose meaning only
-    the language model gives sets nothing aside: it may have others (D68).
+    the language model gives sets nothing aside: it may have others (D68).  *types*
+    is the node type of each alias.
     """
     certain = _certain(e, terms or {})
     using = [r for r in readings if _uses(certain, r)]
+    using = _direct(using, _belonging(utterance, e, types or {}))
     if len(certain) == len(e.relations):
         using = _accounting(utterance, e, using, temporal)
     kept = using or list(readings)

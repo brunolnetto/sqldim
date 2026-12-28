@@ -117,6 +117,11 @@ back a relation that the words state (D66,
 [ADR 0030](../adr/0030-a-stated-relation-holds.md)). The answer lists the word left
 over.
 
+A detour does not come back either if the text joins the two records itself. "The date on
+the order" is a date that an edge connects to the order, and no date of a shipment (D74,
+[ADR 0038](../adr/0038-a-record-of-another-record.md)). Which of the dates of the order is
+meant is still asked.
+
 The meaning of the words is known if they are the name of the relation (“carry”
 for `carries`) or if the schema declares them for it (“scan” for `reports`). The
 meaning of any other word comes from the language model alone, which may leave out a
