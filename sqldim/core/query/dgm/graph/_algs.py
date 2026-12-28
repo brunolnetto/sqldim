@@ -8,6 +8,45 @@ types (Endpoint, RelationshipSubgraph, GraphStatistics), and trim criteria
 
 from __future__ import annotations
 
+from decimal import Decimal
+from numbers import Real
+
+from sqldim.exceptions import SemanticError
+
+# ---------------------------------------------------------------------------
+# Ranges of the arguments (§4.2), checked at construction
+# ---------------------------------------------------------------------------
+
+_DIRECTIONS = ("IN", "OUT", "BOTH")
+
+
+def _refuse(alg: object, name: str, expected: str, value: object) -> SemanticError:
+    return SemanticError(
+        f"{type(alg).__name__}: {name} must be {expected} (§4.2), got {value!r}"
+    )
+
+
+def _checked_count(alg: object, name: str, value: int) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise _refuse(alg, name, "a whole number of at least 1", value)
+    return value
+
+
+def _checked_depth(alg: object, value: int | None) -> int | None:
+    return None if value is None else _checked_count(alg, "max_depth", value)
+
+
+def _checked_damping(alg: object, value: float) -> float:
+    if not isinstance(value, (Real, Decimal)) or not 0 < value < 1:
+        raise _refuse(alg, "damping", "a number between 0 and 1, both excluded", value)
+    return value
+
+
+def _checked_direction(alg: object, value: str) -> str:
+    if value not in _DIRECTIONS:
+        raise _refuse(alg, "direction", "IN, OUT or BOTH", value)
+    return value
+
 
 # ---------------------------------------------------------------------------
 # Base hierarchy
@@ -80,8 +119,8 @@ class PAGE_RANK(NodeAlg):
     """PageRank centrality with configurable damping and iteration count."""
 
     def __init__(self, damping: float = 0.85, iterations: int = 20) -> None:
-        self.damping = damping
-        self.iterations = iterations
+        self.damping = _checked_damping(self, damping)
+        self.iterations = _checked_count(self, "iterations", iterations)
 
     def to_sql(self) -> str:
         return f"page_rank(damping={self.damping}, iterations={self.iterations})"
@@ -113,7 +152,7 @@ class DEGREE(NodeAlg):
     """
 
     def __init__(self, direction: str = "BOTH") -> None:
-        self.direction = direction
+        self.direction = _checked_direction(self, direction)
 
     def to_sql(self) -> str:
         return f"degree(direction='{self.direction}')"
@@ -139,7 +178,7 @@ class OUTGOING_SIGNATURES(NodeAlg):
     """
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
@@ -154,7 +193,7 @@ class INCOMING_SIGNATURES(NodeAlg):
     """
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
@@ -166,7 +205,7 @@ class DOMINANT_OUTGOING_SIGNATURE(NodeAlg):
     """Most frequent label sequence in the forward cone of A."""
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
@@ -178,7 +217,7 @@ class DOMINANT_INCOMING_SIGNATURE(NodeAlg):
     """Most frequent label sequence in the backward cone of B."""
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
@@ -227,7 +266,7 @@ class DISTINCT_SIGNATURES(PairAlg):
     """
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
@@ -242,7 +281,7 @@ class DOMINANT_SIGNATURE(PairAlg):
     """
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
@@ -330,7 +369,7 @@ class GLOBAL_SIGNATURE_COUNT(SubgraphAlg):
     """
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
@@ -345,7 +384,7 @@ class GLOBAL_DOMINANT_SIGNATURE(SubgraphAlg):
     """
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
@@ -364,7 +403,7 @@ class SIGNATURE_ENTROPY(SubgraphAlg):
     """
 
     def __init__(self, max_depth: int | None = None) -> None:
-        self.max_depth = max_depth
+        self.max_depth = _checked_depth(self, max_depth)
 
     def to_sql(self) -> str:
         if self.max_depth is not None:
