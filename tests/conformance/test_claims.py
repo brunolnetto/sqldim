@@ -533,6 +533,84 @@ def test_claim_cone_old_counterexample_now_holds() -> None:
 
 
 # --------------------------------------------------------------------------
+# §3.4.5 projection lemma
+# --------------------------------------------------------------------------
+
+
+def _typings(n: int) -> list[tuple[str, ...]]:
+    """Every typing of *n* nodes up to renaming the types: T0 comes first, and a
+    new type is the next one."""
+    out: list[tuple[int, ...]] = [()]
+    for _ in range(n):
+        out = [t + (k,) for t in out for k in range(max(t, default=-1) + 2)]
+    return [tuple(f"T{k}" for k in t) for t in out]
+
+
+def _typed_graphs():
+    """Every graph on ≤ 3 nodes with every typing h, and the image h(G_I): the
+    smallest schema graph that satisfies H1.  A larger one only adds walks."""
+    for n in (1, 2, 3):
+        for g, types in product(digraphs(n, loops=True), _typings(n)):
+            h = dict(zip(g["nodes"], types))
+            edges = sorted({(h[u], h[v], lab) for u, v, lab in g["edges"]})
+            yield g, h, {"nodes": {t: {} for t in types}, "edges": edges}
+
+
+def test_claim_projection_lemma() -> None:
+    for g, h, schema in _typed_graphs():
+        for a, b in product(g["nodes"], repeat=2):
+            nodes, edges = cones.between(g, a, b)
+            types, edge_types = cones.between(schema, h[a], h[b])
+            assert {h[n] for n in nodes} <= types, (g, h, a, b)
+            assert {(h[u], h[v], lab) for u, v, lab in edges} <= edge_types
+
+
+def _walks_either_way(g: dict, start: str, most: int):
+    """Every walk of ≤ *most* hops in U(G) from *start*: (end, nodes, edges)."""
+    todo = [(start, (start,), ())]
+    while todo:
+        end, ns, es = todo.pop()
+        yield end, ns, es
+        if len(es) < most:
+            for e in g["edges"]:
+                for src, dst in {(e[0], e[1]), (e[1], e[0])}:
+                    if src == end:
+                        todo.append((dst, (*ns, dst), (*es, e)))
+
+
+def _anchor_scope(g: dict, a: str, b: str, most: int) -> tuple[set, set]:
+    """``G_{a,b}`` of §3.4.6: what lies on a walk of ≤ *most* hops in U(G)."""
+    walks = [(ns, es) for end, ns, es in _walks_either_way(g, a, most) if end == b]
+    return {n for ns, _es in walks for n in ns}, {e for _ns, es in walks for e in es}
+
+
+def test_claim_projection_lemma_for_anchor_sets() -> None:
+    """§3.4.6: with reverse hops and the bound h on the number of hops."""
+    for g, h, schema in _typed_graphs():
+        for most in (1, 2, 3):
+            scope = {
+                (s, t): _anchor_scope(schema, s, t, most)
+                for s, t in product(schema["nodes"], repeat=2)
+            }
+            for a in g["nodes"]:
+                for b, ns, es in _walks_either_way(g, a, most):
+                    types, edge_types = scope[h[a], h[b]]
+                    assert {h[n] for n in ns} <= types, (g, h, a, b)
+                    assert {(h[u], h[v], lab) for u, v, lab in es} <= edge_types
+
+
+def test_claim_projection_of_a_reverse_hop_counterexample() -> None:
+    """Sale ← Customer → Return is a path between two instances, and none of its
+    types lies in the directed G_AB of §3.4.5."""
+    edges = [("Customer", "Sale", "placed"), ("Customer", "Return", "sent")]
+    schema = {"nodes": {"Customer": {}, "Sale": {}, "Return": {}}, "edges": edges}
+    assert cones.between(schema, "Sale", "Return") == (set(), set())
+    assert _anchor_scope(schema, "Sale", "Return", 1) == (set(), set())
+    both = _anchor_scope(schema, "Sale", "Return", 2)
+    assert both == (set(schema["nodes"]), set(edges))
+
+
+# --------------------------------------------------------------------------
 # §8.8 Allen
 # --------------------------------------------------------------------------
 
