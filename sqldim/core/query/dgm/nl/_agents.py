@@ -27,6 +27,7 @@ from typing import Any
 
 from pydantic_ai import Agent, RunContext
 
+from sqldim.core.query.dgm.nl._http import model_http_client
 from sqldim.core.query.dgm.nl._agent_types import (
     CandidateRankingResult,
     CompositionalDetectionResult,
@@ -67,14 +68,17 @@ def _make_ollama_model(name: str, base_url: str | None, api_key: str | None) -> 
 
     url = base_url or _OLLAMA_BASE_URL
     key = api_key or "ollama"  # value ignored by Ollama; must be non-empty
-    return OpenAIChatModel(name, provider=OpenAIProvider(base_url=url, api_key=key))
+    provider = OpenAIProvider(
+        base_url=url, api_key=key, http_client=model_http_client()
+    )
+    return OpenAIChatModel(name, provider=provider)
 
 
 def _make_openai_model(name: str, base_url: str | None, api_key: str | None) -> Any:
     from pydantic_ai.models.openai import OpenAIChatModel
     from pydantic_ai.providers.openai import OpenAIProvider
 
-    kwargs: dict[str, Any] = {}
+    kwargs: dict[str, Any] = {"http_client": model_http_client()}
     if base_url:
         kwargs["base_url"] = base_url
     if api_key:
@@ -84,26 +88,34 @@ def _make_openai_model(name: str, base_url: str | None, api_key: str | None) -> 
 
 def _make_anthropic_model(name: str, base_url: str | None, api_key: str | None) -> Any:
     from pydantic_ai.models.anthropic import AnthropicModel
+    from pydantic_ai.providers.anthropic import AnthropicProvider
 
-    return AnthropicModel(name)  # type: ignore[arg-type]
+    provider = AnthropicProvider(http_client=model_http_client())
+    return AnthropicModel(name, provider=provider)  # type: ignore[arg-type]
 
 
 def _make_gemini_model(name: str, base_url: str | None, api_key: str | None) -> Any:
     from pydantic_ai.models.google import GoogleModel
+    from pydantic_ai.providers.google import GoogleProvider
 
-    return GoogleModel(name)  # type: ignore[arg-type]
+    provider = GoogleProvider(vertexai=False, http_client=model_http_client())
+    return GoogleModel(name, provider=provider)  # type: ignore[arg-type]
 
 
 def _make_groq_model(name: str, base_url: str | None, api_key: str | None) -> Any:
     from pydantic_ai.models.groq import GroqModel
+    from pydantic_ai.providers.groq import GroqProvider
 
-    return GroqModel(name)  # type: ignore[arg-type]
+    provider = GroqProvider(http_client=model_http_client())
+    return GroqModel(name, provider=provider)  # type: ignore[arg-type]
 
 
 def _make_mistral_model(name: str, base_url: str | None, api_key: str | None) -> Any:
     from pydantic_ai.models.mistral import MistralModel
+    from pydantic_ai.providers.mistral import MistralProvider
 
-    return MistralModel(name)  # type: ignore[arg-type]
+    provider = MistralProvider(http_client=model_http_client())
+    return MistralModel(name, provider=provider)  # type: ignore[arg-type]
 
 
 #: Per-provider factory dispatch table.  Each entry maps a provider key
