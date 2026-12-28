@@ -13,6 +13,7 @@ import sys
 from tests.dgm_ab import contract, evidence
 from tests.dgm_ab.edge_data import EDGE_CASES, INVALID
 from tests.dgm_ab.page import _table
+from tests.dgm_ab.projection import NOT_SIMULATED, REFUSED
 
 DOC = evidence.ROOT / "docs" / "reference" / "dgm-benchmark-data.md"
 _BLOCK = re.compile(
@@ -70,7 +71,21 @@ def invalid() -> list[str]:
     return _table(("Fixture", "What is wrong", "Rules it breaks", "Serves"), rows)
 
 
-BLOCKS = {f.__name__: f for f in (grains, nulls, times, rules, edge_cases, invalid)}
+def refused() -> list[str]:
+    rows = [(f"`{name}`", why) for name, (why, _) in REFUSED.items()]
+    return _table(("Record", "Why"), rows)
+
+
+def not_simulated() -> list[str]:
+    title = {c.slug: c.title for c in EDGE_CASES}
+    rows = [(f"`{n}`", title[n], why) for n, why in NOT_SIMULATED.items()]
+    return _table(("Case", "Situation", "Why the simulation has none"), rows)
+
+
+BLOCKS = {
+    f.__name__: f
+    for f in (grains, nulls, times, rules, edge_cases, invalid, refused, not_simulated)
+}
 
 
 def render() -> dict[str, str]:
