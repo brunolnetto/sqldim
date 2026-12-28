@@ -13,8 +13,9 @@ from pydantic import ValidationError
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from sqldim.core.query.dgm.model import DGMModel, NodeKind, NodeType, PropType
 from sqldim.core.query.dgm.nl.pipeline import _schemas as m
-from sqldim.core.query.dgm.nl.pipeline._agents import build_agents, run_agent
+from sqldim.core.query.dgm.nl.pipeline._agents import _misnamed, build_agents, run_agent
 from sqldim.core.query.dgm.nl.pipeline._graph import _boundary
 from sqldim.core.query.dgm.nl.pipeline._topology import COMPONENTS
 from sqldim.core.query.dgm.planner._gate import (
@@ -29,7 +30,11 @@ from sqldim.core.query.dgm.planner._gate import (
     Substitution,
 )
 from sqldim.core.query.dgm.nl.pipeline import thread_config
-from sqldim.core.query.dgm.runtime import InvalidRuntimeArgument, SchemaVocabulary
+from sqldim.core.query.dgm.runtime import (
+    GroundedEntityRegistry,
+    InvalidRuntimeArgument,
+    SchemaVocabulary,
+)
 from tests.query._nl_pipeline_fixtures import SINK, schema, world
 from tests.query._runtime_fixtures import plan_of, q_eu
 
@@ -603,6 +608,59 @@ async def test_an_entry_of_the_wrong_map_alone_is_sent_back(
     }
     _, told = await _entity_run(SAID, wrong, GOOD)
     assert "move them to prop_terms" in str(told[1][0])
+
+
+def _read_as(prop: str, *more: str, words: str = "region") -> dict[str, Any]:
+    keys = [{"alias": r[0], "prop": r[2:]} for r in (prop, *more)]
+    return GOOD | {
+        "prop_terms": {"turnover": "s.revenue", words: prop},
+        "resolved": keys,
+        "relations": [],
+    }
+
+
+async def test_the_name_of_a_property_read_as_another_is_sent_back_once() -> None:
+    """#373: "brand" was read as the name of a supplier."""
+    said, wrong = "total turnover by region", _read_as("c.id")
+    out, told = await _entity_run(said, wrong, _read_as("c.region"))
+    assert "'region' is the name of ['c.region'], not of c.id" in str(told[1][0])
+    assert out.prop_terms["region"] == "c.region" and out.unresolved == []
+    insists, told = await _entity_run(said, wrong, wrong)
+    assert len(told) == 2 and insists.unresolved == ["region"], "the user is asked"
+
+
+@pytest.mark.parametrize(
+    ("words", "prop"),
+    [
+        ("regions", "c.region"),  # its own name, in the plural
+        ("area", "c.region"),  # no property has this name
+        ("customer", "c.id"),  # nor this one
+    ],
+)
+async def test_other_words_for_a_property_are_the_agents_to_read(
+    words: str, prop: str
+) -> None:
+    said = f"total turnover by {words}"
+    out, told = await _entity_run(said, _read_as(prop, words=words))
+    assert len(told) == 1 and out.unresolved == []
+
+
+def test_a_name_that_is_the_records_own_is_not_misread() -> None:
+    """With a type Region and a property Sale.region, both readings are right."""
+    types = (
+        NodeType("Region", NodeKind.DIM, {"title": PropType("String")}),
+        NodeType("Sale", NodeKind.FACT, {"region": PropType("String")}),
+        NodeType("Shop", NodeKind.DIM, {"title": PropType("String")}),
+    )
+    named = {"r": "Region", "s": "Sale", "h": "Shop"}
+    reg = GroundedEntityRegistry(SchemaVocabulary(DGMModel(types, ())), named)
+
+    def read(ref: str) -> dict[str, list[str]]:
+        terms = {"prop_terms": {"region": ref}}
+        return _misnamed(reg, m.EntityResolutionResult.model_construct(**terms))
+
+    assert read("r.title") == read("s.region") == {}
+    assert read("h.title") == {"region": ["s.region"]}
 
 
 EACH = "total turnover of each customer"
