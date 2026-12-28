@@ -6027,7 +6027,7 @@ plan → validate_plan ──invalid──→ replan
                                     └─ abort ────→ respond → END
 ```
 
-- **plan**: decompose the utterance into a `SupervisorPlan` (§12.2). The planner sees only the datasets granted to the principal (§12.10). A plan of a language model with two or more `dgm_query` steps that no step uses goes back to it once, if `dgm_correlate` is available: the user would get separate tables. A plan that it keeps stands, since a user can ask two questions at once.
+- **plan**: decompose the utterance into a `SupervisorPlan` (§12.2). The planner sees only the datasets granted to the principal (§12.10). A plan of a language model with two or more `dgm_query` steps that no step uses goes back to it once, if `dgm_correlate` is available: the user would get separate tables. A new plan that asks a question while the result of an answered call is not used goes back too, since the answered one may be the same (issue #369). A plan that it keeps stands, since a user can ask two questions at once.
 - **validate_plan**: check P1–P6. An invalid plan never runs a step.
 - **select_step**: dispatch PENDING steps whose dependencies are all SUCCEEDED, in plan order, up to the concurrency limit and the budget reservation below. A PENDING step with a dependency that ended in any other status becomes SKIPPED with `DEPENDENCY_NOT_MET`. When no step is runnable, go to synthesize.
 - **execute_tool**: authorize the request (§12.10), compute the child budget (§12.5), call `TOOL_REGISTRY[tool_name].execute`, validate `data` against the output schema (`INVALID_OUTPUT` otherwise), and record the result.

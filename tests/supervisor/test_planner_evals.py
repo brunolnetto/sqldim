@@ -164,7 +164,9 @@ class TestLLMPlanner:
         assert "Remaining budget fraction: 0.99" in text
 
     @staticmethod
-    def _ask(tools: Any, *plans: list[_PlannerStep]) -> tuple[SupervisorPlan, str]:
+    def _ask(
+        tools: Any, *plans: list[_PlannerStep], **view: Any
+    ) -> tuple[SupervisorPlan, str]:
         """The plan of a model that gives *plans* one after the other, and what it
         was told in between."""
         told: list[str] = []
@@ -176,7 +178,7 @@ class TestLLMPlanner:
             name = info.output_tools[0].name
             return ModelResponse(parts=[ToolCallPart(name, out.model_dump())])
 
-        plan = LLMPlanner(FunctionModel(model)).propose(_view(tools=tools))
+        plan = LLMPlanner(FunctionModel(model)).propose(_view(tools=tools, **view))
         return plan, " ".join(told)
 
     _QUESTIONS = [
@@ -202,6 +204,37 @@ class TestLLMPlanner:
         plan, told = self._ask(_WITH_JOIN, self._QUESTIONS, again)
         assert [s.call_id for s in plan.steps] == [s.call_id for s in again]
         assert "q1, q2" in told and told.count("separate tables") == 1
+
+    @pytest.mark.parametrize("unused", [["q1"], ["q1", "q2"]], ids=["one", "both"])
+    def test_an_answered_question_is_not_asked_again(self, unused: list[str]) -> None:
+        """#369: the model joins new questions, and the answered ones stay loose."""
+        done = [
+            ToolCallRequest(**s.model_dump()) for s in self._QUESTIONS[: len(unused)]
+        ]
+        answers = tuple(
+            ToolCallResult(
+                call_id=c,
+                tool_name="dgm_query",
+                status=CallStatus.SUCCEEDED,
+                data={},
+                attempts=1,
+            )
+            for c in unused
+        )
+        again = [
+            s.model_copy(update={"call_id": f"{s.call_id}_new"})
+            for s in self._QUESTIONS
+        ]
+        names = {"left": "q1_new", "right": "q2_new", "keys": ["Shop.name"]}
+        joined = self._JOINED.model_copy(update={"arguments": names})
+        previous = SupervisorPlan(
+            plan_id="p1", version=1, goal="g", steps=done, confidence=1.0
+        )
+        replan = {"previous": previous, "results": answers, "version": 2}
+        plan, told = self._ask(_WITH_JOIN, [*again, joined], [self._JOINED], **replan)
+        assert [s.call_id for s in plan.steps] == [*unused, "c1"]
+        assert told.startswith(f"{', '.join(unused)}: answered already")
+        assert "separate tables" not in told
 
     def test_nothing_to_question(self) -> None:
         """Joined already, only one question, or no tool to join them."""

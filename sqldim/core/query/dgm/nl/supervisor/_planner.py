@@ -284,13 +284,25 @@ def _with_answered(
 _JOIN = "dgm_correlate"
 
 
-def _loose(view: PlannerView, steps: list[ToolCallRequest]) -> list[str]:
-    """The questions of *steps* that nothing joins, if there are several."""
+def _questions(steps: list[ToolCallRequest]) -> list[str]:
+    return [s.call_id for s in steps if s.tool_name == "dgm_query"]
+
+
+def _unused_questions(steps: list[ToolCallRequest]) -> list[str]:
     used = set().union(*(s.depends_on for s in steps))
-    asked = [s.call_id for s in steps if s.tool_name == "dgm_query"]
-    loose = [c for c in asked if c not in used]
-    can_join = _JOIN in [t.name for t in view.tools if t.available]
-    return loose if can_join and len(loose) > 1 else []
+    return [c for c in _questions(steps) if c not in used]
+
+
+def _answered_notice(answered: list[str], new: list[str]) -> str:
+    """For a new plan that asks *new* and leaves *answered* calls unused."""
+    calls = ", ".join(answered)
+    return (
+        f"{calls}: answered already, and no step uses the result. If "
+        f"{', '.join(new)} asks the same again, leave it out, and give only the "
+        f"steps that are missing, such as a {_JOIN} step whose left and right are "
+        f"the call_ids of the answered calls. If it asks something else, give the "
+        "same plan again"
+    )
 
 
 def _loose_notice(loose: list[str]) -> str:
@@ -301,6 +313,24 @@ def _loose_notice(loose: list[str]) -> str:
         f"give the plan again with a {_JOIN} step that joins them. If they are "
         "separate questions about different things, give the same plan again"
     )
+
+
+def _can_join(view: PlannerView) -> bool:
+    return _JOIN in [t.name for t in view.tools if t.available]
+
+
+def _notice(view: PlannerView, given: list[ToolCallRequest]) -> str:
+    """What to say about the questions of a plan that nothing joins, if anything."""
+    if not _can_join(view):
+        return ""
+    steps = _with_answered(view, given)
+    loose = _unused_questions(steps)
+    done = _questions(_answered(view))
+    answered = [c for c in loose if c in done]
+    new = [c for c in _questions(steps) if c not in done]
+    if answered and new:
+        return _answered_notice(answered, new)
+    return _loose_notice(loose) if len(loose) > 1 else ""
 
 
 def _render_view(view: PlannerView) -> str:
@@ -347,10 +377,10 @@ class LLMPlanner:
         told: list[str] = []
 
         def joined(out: _PlanResult) -> _PlanResult:
-            loose = _loose(view, _with_answered(view, _requests(out)))
-            if loose and not told:
-                told.extend(loose)
-                raise ModelRetry(_loose_notice(loose))
+            notice = _notice(view, _requests(out))
+            if notice and not told:
+                told.append(notice)
+                raise ModelRetry(notice)
             return out
 
         agent.output_validator(joined)
