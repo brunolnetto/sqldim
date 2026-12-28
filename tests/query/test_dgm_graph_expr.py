@@ -13,8 +13,13 @@ Covers:
 - GraphStatistics dataclass
 """
 
+import inspect
+from decimal import Decimal
+from typing import Any
+
 import pytest
 
+from sqldim.core.query.dgm.graph import _algs
 from sqldim.core.query.dgm.graph import (
     # --- existing ---
     NodeAlg,
@@ -44,11 +49,61 @@ from sqldim.core.query.dgm.graph import (
     # --- GraphStatistics ---
     GraphStatistics,
 )
+from sqldim.exceptions import SemanticError
 
 
 # ---------------------------------------------------------------------------
 # TrailExpr NodeAlg types
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# The range of each argument (§4.2, #380)
+# ---------------------------------------------------------------------------
+
+_BOUNDED = [
+    c
+    for c in vars(_algs).values()
+    if inspect.isclass(c)
+    and issubclass(c, _algs.GraphAlgorithm)
+    and "max_depth" in inspect.signature(c).parameters
+]
+
+
+class TestArgumentRanges:
+    def test_every_algorithm_with_a_depth_is_covered(self) -> None:
+        assert len(_BOUNDED) == 9
+
+    @pytest.mark.parametrize("alg", _BOUNDED, ids=lambda c: c.__name__)
+    @pytest.mark.parametrize("depth", [0, -1, 1.5, "2", True])
+    def test_depth_is_a_whole_number_of_at_least_one(
+        self, alg: Any, depth: Any
+    ) -> None:
+        with pytest.raises(SemanticError, match=f"{alg.__name__}: max_depth must be"):
+            alg(max_depth=depth)
+        assert alg(max_depth=1).max_depth == 1
+        assert alg().max_depth is None
+
+    @pytest.mark.parametrize("n", [0, -1, 1.5, "2", True, None])
+    def test_iterations_is_a_whole_number_of_at_least_one(self, n: Any) -> None:
+        with pytest.raises(SemanticError, match="PAGE_RANK: iterations must be"):
+            _algs.PAGE_RANK(iterations=n)
+        assert _algs.PAGE_RANK(iterations=1).iterations == 1
+
+    @pytest.mark.parametrize("d", [0, 1, -0.1, 1.5, float("nan"), "0.85", None, True])
+    def test_damping_lies_between_zero_and_one(self, d: Any) -> None:
+        with pytest.raises(SemanticError, match="PAGE_RANK: damping must be"):
+            _algs.PAGE_RANK(damping=d)
+
+    @pytest.mark.parametrize("d", [0.001, 0.999, Decimal("0.85")])
+    def test_any_number_inside_is_accepted(self, d: Any) -> None:
+        assert _algs.PAGE_RANK(damping=d).damping == d
+
+    @pytest.mark.parametrize("d", ["SIDEWAYS", "in", "", None])
+    def test_direction_is_one_of_three(self, d: Any) -> None:
+        with pytest.raises(SemanticError, match="DEGREE: direction must be"):
+            _algs.DEGREE(d)
+        assert [_algs.DEGREE(x).direction for x in ("IN", "OUT", "BOTH")]
 
 
 class TestOutgoingSignatures:
