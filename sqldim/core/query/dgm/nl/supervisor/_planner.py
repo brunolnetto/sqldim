@@ -248,6 +248,19 @@ def _consumed(step: _PlannerStep) -> list[str]:
     return list(dict.fromkeys(calls))
 
 
+def _requests(out: _PlanResult) -> list[ToolCallRequest]:
+    return [
+        ToolCallRequest(
+            call_id=s.call_id,
+            tool_name=s.tool_name,
+            arguments=s.arguments,
+            depends_on=_consumed(s),
+            budget_fraction=s.budget_fraction,
+        )
+        for s in out.steps
+    ]
+
+
 def _answered(view: PlannerView) -> list[ToolCallRequest]:
     """The steps of the current plan that have a result."""
     done = {r.call_id for r in view.results if r.status is CallStatus.SUCCEEDED}
@@ -266,6 +279,28 @@ def _with_answered(
     kept = _answered(view) if steps else []
     names = {s.call_id for s in kept}
     return [*kept, *(s for s in steps if s.call_id not in names)]
+
+
+_JOIN = "dgm_correlate"
+
+
+def _loose(view: PlannerView, steps: list[ToolCallRequest]) -> list[str]:
+    """The questions of *steps* that nothing joins, if there are several."""
+    used = set().union(*(s.depends_on for s in steps))
+    asked = [s.call_id for s in steps if s.tool_name == "dgm_query"]
+    loose = [c for c in asked if c not in used]
+    can_join = _JOIN in [t.name for t in view.tools if t.available]
+    return loose if can_join and len(loose) > 1 else []
+
+
+def _loose_notice(loose: list[str]) -> str:
+    calls = ", ".join(loose)
+    return (
+        f"No step uses the answers of {calls}: the user would get {len(loose)} "
+        "separate tables. If the question asks for these figures of the same thing, "
+        f"give the plan again with a {_JOIN} step that joins them. If they are "
+        "separate questions about different things, give the same plan again"
+    )
 
 
 def _render_view(view: PlannerView) -> str:
@@ -292,13 +327,35 @@ class LLMPlanner:
             raise ValueError("LLMPlanner needs a model")
         self._model = model
 
-    def _run(self, output: type[BaseModel], instructions: str, prompt: str) -> Any:
+    def _agent(self, output: type[BaseModel], instructions: str, retries: int) -> Any:
         from pydantic_ai import Agent  # lazy import
 
-        agent: Any = Agent(
-            model=self._model, output_type=output, system_prompt=instructions
+        return Agent(
+            model=self._model,
+            output_type=output,
+            system_prompt=instructions,
+            output_retries=retries,
         )
-        return agent.run_sync(prompt).output
+
+    def _planned(self, view: PlannerView) -> _PlanResult:
+        """The model's plan.  One whose questions nothing joins goes back once; a
+        model that keeps it means separate questions."""
+        from pydantic_ai import ModelRetry  # lazy import
+
+        # one retry for an output that is not valid, and one for the notice
+        agent = self._agent(_PlanResult, _PLANNER_SYSTEM_PROMPT, retries=2)
+        told: list[str] = []
+
+        def joined(out: _PlanResult) -> _PlanResult:
+            loose = _loose(view, _with_answered(view, _requests(out)))
+            if loose and not told:
+                told.extend(loose)
+                raise ModelRetry(_loose_notice(loose))
+            return out
+
+        agent.output_validator(joined)
+        out: _PlanResult = agent.run_sync(_render_view(view)).output
+        return out
 
     def propose(self, view: PlannerView) -> SupervisorPlan:
         """A plan; a message that only answers what was asked back continues that
@@ -306,27 +363,16 @@ class LLMPlanner:
         asked = view.open_question
         if asked is not None and view.version == 1:
             prompt = _render_reply(asked, view.goal)
-            reply: _Reply = self._run(_Reply, _REPLY_SYSTEM_PROMPT, prompt)
+            agent = self._agent(_Reply, _REPLY_SYSTEM_PROMPT, retries=1)
+            reply: _Reply = agent.run_sync(prompt).output
             if reply.answers:
                 return _continued(view, asked, reply)
-        out: _PlanResult = self._run(
-            _PlanResult, _PLANNER_SYSTEM_PROMPT, _render_view(view)
-        )
-        steps = [
-            ToolCallRequest(
-                call_id=s.call_id,
-                tool_name=s.tool_name,
-                arguments=s.arguments,
-                depends_on=_consumed(s),
-                budget_fraction=s.budget_fraction,
-            )
-            for s in out.steps
-        ]
+        out = self._planned(view)
         return SupervisorPlan(
             plan_id=view.plan_id,
             version=view.version,
             goal=view.goal,
-            steps=_with_answered(view, steps),
+            steps=_with_answered(view, _requests(out)),
             confidence=min(max(out.confidence, 0.0), 1.0),
             reasoning=out.reasoning,
         )
