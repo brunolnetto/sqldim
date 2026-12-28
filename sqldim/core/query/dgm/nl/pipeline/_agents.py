@@ -32,6 +32,7 @@ from sqldim.core.query.dgm.nl.pipeline._schemas import (
 from sqldim.core.query.dgm.nl.pipeline._words import is_of_several_facts, says_something
 from sqldim.core.query.dgm.runtime._compositions import join_questions
 from sqldim.core.query.dgm.runtime._periods import period_words
+from sqldim.core.query.dgm.runtime._relations import roots
 from sqldim.core.query.dgm.runtime import (
     GroundedEntityRegistry,
     InexactValue,
@@ -353,6 +354,45 @@ def _ungrouped(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     return [f"the result is grouped by {terms}"] if terms else []
 
 
+_NAMED = (
+    "Use the property of that name if it is what the user means, or list the words as "
+    "unresolved"
+)
+
+
+def _name(text: str) -> set[str]:
+    """The words of a declared name: ``unit_price``, ``OrderLine``."""
+    return roots(re.sub(r"_|(?<=[a-z0-9])(?=[A-Z])", " ", text))
+
+
+def _misnamed(
+    reg: GroundedEntityRegistry, out: EntityResolutionResult
+) -> dict[str, list[str]]:
+    """The terms that are the name of a property and were read as one of another
+    name, each with the properties of its name.
+
+    "Region" read as the name of the records Region is no mistake.
+    """
+    names = {r: _name(r.partition(".")[2]) for r in sorted(_declared_refs(reg))}
+    found = {}
+    for words, ref in out.prop_terms.items():
+        said = roots(words)
+        same = [r for r, name in names.items() if name == said]
+        kind = reg.alias_types.get(ref.partition(".")[0], "")
+        if same and said not in (names.get(ref, said), _name(kind)):
+            found[words] = same
+    return found
+
+
+def _renamed(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
+    """It is said once: a model that insists has the terms asked back to the user."""
+    found = {} if _told(ctx, _NAMED) else _misnamed(ctx.deps.entity_registry, out)
+    return [
+        f"{words!r} is the name of {same}, not of {out.prop_terms[words]}"
+        for words, same in found.items()
+    ]
+
+
 def _contradictions(ctx: Ctx, out: EntityResolutionResult) -> list[str]:
     """The terms that a function uses and that are unresolved too.  It is said once:
     a model that insists has them asked back to the user."""
@@ -395,6 +435,7 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
         _LOOK_UP: _given_up(ctx, out),
         _USED: _contradictions(ctx, out),
         _GROUPED: _ungrouped(ctx, out),
+        _NAMED: _renamed(ctx, out),
     }
     problems = _reference_problems(ctx.deps.entity_registry, out)
     problems += [f"{'; '.join(p)}. {remedy}" for remedy, p in advice.items() if p]
@@ -405,6 +446,7 @@ def _declared_entities(ctx: Ctx, out: EntityResolutionResult) -> EntityResolutio
         *_ranking_words(ctx, out),
         *_shared_measures(ctx, out),
         *_without_key(ctx, out),
+        *_misnamed(ctx.deps.entity_registry, out),
     ]
     asked += [w for w in doubted if not any(occurs(t, w) for t in asked)]
     unresolved = list(dict.fromkeys(asked))
