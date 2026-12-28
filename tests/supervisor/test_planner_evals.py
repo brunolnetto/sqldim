@@ -133,6 +133,19 @@ class TestLLMPlanner:
             assert [s.call_id for s in steps] == ["q1", "c2"]
             assert steps[0].arguments["utterance"] == "revenue"
 
+    def test_a_call_named_in_the_arguments_is_a_dependency(self) -> None:
+        """The model wrote ``left`` and ``right`` and left ``depends_on`` empty."""
+        joined = _PlannerStep(
+            call_id="c2",
+            tool_name="dgm_correlate",
+            arguments={"left": "q1", "right": "q2", "keys": ["Product.name"]},
+            depends_on=["q2"],
+            budget_fraction=0.5,
+        )
+        assert self._replan(joined).steps[-1].depends_on == ["q2", "q1"]
+        unknown = joined.model_copy(update={"tool_name": "x", "depends_on": []})
+        assert self._replan(unknown).steps[-1].depends_on == []
+
     def test_a_new_plan_that_refuses_keeps_nothing(self) -> None:
         assert self._replan(refused=True).steps == []
 

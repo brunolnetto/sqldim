@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, Field, model_validator
 
+from sqldim.core.query.dgm.nl.supervisor._schemas import TOOL_SCHEMAS
 from sqldim.core.query.dgm.nl.supervisor._types import (
     CallStatus,
     OpenQuestion,
@@ -86,6 +87,13 @@ Rules:
 - You see only the names of the datasets, not what they hold.  A question about
   data is always asked with dgm_query, in every turn, whatever happened to
   earlier ones: the tool itself says so if the data cannot answer.
+- One dgm_query measures one kind of event or record.  Figures about two kinds
+  for the same thing, as in "for each clinic, how many visits were made and how
+  many calls came in", take three steps: a dgm_query "number of visits for each
+  clinic", a dgm_query "number of calls for each clinic", and a dgm_correlate
+  that depends on both.  Only the third step gives the user one answer, so never
+  leave it out.  If such a question was asked in one dgm_query and got no answer,
+  divide it.
 - Set refused, give no steps and say why in reasoning only if the user asks for
   something that is no question about data and that no listed tool does.  Never
   substitute another tool or dataset for the one the question needs.
@@ -98,8 +106,8 @@ Rules:
   plan the message.
 - When replanning, give only the steps that still have to run.  The SUCCEEDED
   steps are kept for you with their results: refer to them by call_id, in
-  depends_on too, and do not write them again.  Do not repeat a rejected call
-  unchanged.  If only the user can say which
+  depends_on too, and do not write them again, under another call_id either.
+  Do not repeat a rejected call unchanged.  If only the user can say which
   reading of the question is meant, do not pick one: set refused.
 """
 
@@ -228,6 +236,18 @@ def _continued(view: PlannerView, asked: OpenQuestion, reply: _Reply) -> Supervi
     )
 
 
+def _consumed(step: _PlannerStep) -> list[str]:
+    """What *step* depends on: the calls it lists, and those its arguments name.
+
+    A model that names a call as an argument has said that it uses the result.  A
+    name that is no earlier step is still refused (P2).
+    """
+    spec = TOOL_SCHEMAS.get(step.tool_name)
+    named = [step.arguments.get(f) for f in spec.references] if spec else []
+    calls = [*step.depends_on, *(n for n in named if isinstance(n, str) and n)]
+    return list(dict.fromkeys(calls))
+
+
 def _answered(view: PlannerView) -> list[ToolCallRequest]:
     """The steps of the current plan that have a result."""
     done = {r.call_id for r in view.results if r.status is CallStatus.SUCCEEDED}
@@ -297,7 +317,7 @@ class LLMPlanner:
                 call_id=s.call_id,
                 tool_name=s.tool_name,
                 arguments=s.arguments,
-                depends_on=s.depends_on,
+                depends_on=_consumed(s),
                 budget_fraction=s.budget_fraction,
             )
             for s in out.steps
