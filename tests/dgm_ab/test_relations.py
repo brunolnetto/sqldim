@@ -225,6 +225,44 @@ class TestAWordLeftOver:
         assert len(result.error.context["options"]) == 4
 
 
+class TestARecordOfAnother:
+    """ "The date on the order" is no date of a shipment (#364, D74)."""
+
+    ORDER = {"node_aliases": {"orders": ALIAS["OrderLine"]}}
+
+    @staticmethod
+    def routes(text: str, reading: dict[str, Any]) -> set[str]:
+        error = ask(text, reading).error
+        assert error is not None
+        assert error.kind is ToolErrorKind.NEEDS_CLARIFICATION
+        options = error.context["options"]
+        return {o["description"].rpartition(" through ")[2] for o in options}
+
+    @pytest.mark.parametrize(
+        "relations", [(), (("by", "ordered_on"),)], ids=["none", "a guess"]
+    )
+    @pytest.mark.parametrize("phrase", ["date on the order", "dates of orders"])
+    def test_a_detour_is_not_compared(
+        self, phrase: str, relations: tuple[tuple[str, str], ...]
+    ) -> None:
+        """AB-NL-013: "going" is left over, and both dates of the order remain."""
+        text = f"What was the total revenue by month, going by the {phrase}?"
+        assert self.routes(text, by_month(*relations) | self.ORDER) == {
+            "Date ordered_on OrderLine",
+            "Date promised_on OrderLine",
+        }
+
+    def test_without_the_phrase_every_route_is_compared(self) -> None:
+        text = "What was the total revenue of the orders by month, going by the date?"
+        assert len(self.routes(text, by_month() | self.ORDER)) == 4
+
+    def test_the_verb_is_still_open(self) -> None:
+        """AB-NL-010 joins no two records: who handled it stays a question."""
+        text = CASE["AB-NL-010"].input.utterance
+        reading = handled() | {"node_aliases": {"carrier": ALIAS["Carrier"]}}
+        assert len(self.routes(text, reading)) == 2
+
+
 class TestAMeasureOfSeveralFacts:
     """An order line, a return and a parcel have a quantity each (#355)."""
 

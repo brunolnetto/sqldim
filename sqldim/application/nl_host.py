@@ -321,9 +321,14 @@ class NLSession:
         s = await self._state()
         assert s.entity_result is not None
         readings = await self.readings()
-        terms = self.runtime.entity_registry.verb_terms
+        registry = self.runtime.entity_registry
         return supported(
-            s.utterance, s.entity_result, readings, s.temporal_result, terms
+            s.utterance,
+            s.entity_result,
+            readings,
+            s.temporal_result,
+            registry.verb_terms,
+            registry.alias_types,
         )
 
     async def readings(self) -> list[QueryCandidate]:
