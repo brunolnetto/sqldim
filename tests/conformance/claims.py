@@ -414,12 +414,26 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "CLM-8.13-D4",
         "§8.13 Why D4 is needed",
-        "For a body of two or more hops, walk and simple-path existence differ.",
+        "For a body of two or more hops, walk and simple-path existence differ. For "
+        "an UNBOUNDED Repeat before another element, EF φ along walks differs from "
+        "EF φ over SIMPLE and over TRAIL instances.",
         (W, C),
         Status.HOLDS,
-        ("check:test_claim_two_hop_body_breaks_walk_reading",),
-        "one witness: (a·a)* from s to t on s→t, t→u, u→v, v→t; NP-completeness "
-        "of the simple case is cited [19]",
+        (
+            "check:test_claim_two_hop_body_breaks_walk_reading",
+            "check:test_claim_unbounded_repeat_before_another_element_counterexample",
+        ),
+        "one witness each: (a·a)* from s to t on s→t, t→u, u→v, v→t; "
+        "Repeat(e, 0, UNBOUNDED)·f from s with φ at p only, on s ⇄ p with an f-edge "
+        "from s (SIMPLE) and on s→q→r→p→q with an f-edge from r (TRAIL). "
+        "NP-completeness of the first case is cited [19]; that of the second, under "
+        "SIMPLE, is a reduction in the specification from two disjoint paths [33]",
+        corrected="D4 let an UNBOUNDED Repeat stand anywhere in the pattern of a "
+        "PathPred. On s ⇄ p with an f-edge from s, EF φ over Repeat(e, 0, "
+        "UNBOUNDED, SIMPLE)·f with φ at p is false, and the proof's program derived "
+        "it; the query is NP-complete, so the theorem and its corollary were false "
+        "unless PTIME = NP. D4 now admits such a Repeat only as the last element "
+        "(#139)",
     ),
     Claim(
         "CLM-8.13-FD",
@@ -430,13 +444,14 @@ CLAIMS: tuple[Claim, ...] = (
         ("check:test_claim_fragment_conditions_are_used",),
         "one witness per condition — D1, D2: SUM and × of the values 2 and 3 "
         "give a value that no program derives; D3: EG φ on s ⇄ t → w holds for "
-        "walks and not for maximal simple traces; D4: the witness of "
+        "walks and not for maximal simple traces; D4: the witnesses of "
         "CLM-8.13-D4; D5: EF φ on s → t → u differs under ALL and SHORTEST; "
         "D6: P = N EXCEPT P is refused as unstratified and has no solution",
         "the witnesses show that the translation of the proof does not carry "
         "over. Only for D1 and D2 does that rule out every program, by [20], "
-        "and for D2 only where the created value is part of the result. For "
-        "D3–D6 no claim is made that no program exists",
+        "and for D2 only where the created value is part of the result. For D4 "
+        "the literature does so if PTIME ≠ NP; for D3, D5 and D6 no claim is made "
+        "that no program exists",
     ),
     Claim(
         "CLM-8.13-T1",
@@ -447,10 +462,9 @@ CLAIMS: tuple[Claim, ...] = (
         (),
         note="the translation is executed on a bounded sub-fragment "
         "(CLM-8.13-TRANSL) and its walk/simple step on its own (CLM-8.13-WALK); "
-        "F_D as a whole — Joins over several anchors and PathJoins, an UNBOUNDED "
-        "Repeat inside a longer pattern, IN, nested "
-        "sub_filters, outer Refs, several edge labels, non-recursive WITH — "
-        "is not",
+        "F_D as a whole — Joins over several anchors and PathJoins, IN, nested "
+        "sub_filters, outer Refs, non-recursive WITH — "
+        "is not. Until #139 the theorem was false: see CLM-8.13-D4",
     ),
     Claim(
         "CLM-8.13-TRANSL",
@@ -458,7 +472,8 @@ CLAIMS: tuple[Claim, ...] = (
         "The proof's translation — conditions in the T⁺ form with NULL as an "
         "absent fact, a fixed-length path or finite-max Repeat as a union of "
         "edge conjunctions with ≠ literals for SIMPLE and TRAIL, the recursion "
-        "after the first min iterations for an UNBOUNDED one-hop Repeat, a negated PathPred and EXCEPT as a "
+        "after the first min iterations for an UNBOUNDED one-hop Repeat, which may "
+        "follow other elements, a negated PathPred and EXCEPT as a "
         "negated IDB literal — is a safe, stratified Datalog¬,≤ program whose "
         "perfect model is the query's result.",
         (E,),
@@ -466,6 +481,7 @@ CLAIMS: tuple[Claim, ...] = (
         (
             "check:test_claim_datalog_translation",
             "check:test_claim_datalog_translation_after_min_iterations",
+            "check:test_claim_datalog_translation_of_an_unbounded_last_element",
             "check:test_claim_walk_min_one_counterexample",
         ),
         "unary queries anchored on one node type, against the reference "
@@ -480,8 +496,13 @@ CLAIMS: tuple[Claim, ...] = (
         "label and x ∈ {NULL, 0, 1}, on 3 nodes without self-loops and on 2 "
         "with them, up to isomorphism (406 graphs); 18 queries — EVENTUALLY, "
         "UNTIL and NEXT over Repeat(e, 1|2|3, UNBOUNDED, SIMPLE|TRAIL) — on "
-        "every graph of 4 edges that touches 4 nodes, x ∈ {0, 1}, up to "
-        "renaming of the unlabelled graph (368 graphs). The stratified evaluator "
+        "every graph of 4 edges that touches 4 nodes, x ∈ {0, 1, 2}, up to "
+        "renaming of the unlabelled graph (1,863 graphs); 120 queries — EVENTUALLY and "
+        "UNTIL, their negations, and NEXT over one hop f, one hop e, "
+        "Repeat(f, 0, 2, SIMPLE) or Repeat(f, 2, 2, SIMPLE), followed by "
+        "Repeat(e, 0|1|2, UNBOUNDED, SIMPLE|TRAIL) — on every graph with edge labels "
+        "e and f, 3 nodes and 1 to 3 edges without self-loops, x ∈ {0, 1, 2}, up to "
+        "renaming of the unlabelled graph (1,458 graphs). The stratified evaluator "
         "is `tests/conformance/datalog.py`, which refuses an unsafe or "
         "unstratified program",
         "",
