@@ -882,20 +882,31 @@ class TestMakeModel:
         assert model is not None
 
     def test_make_model_mistral_with_mocked_import(self):
-        """Cover _make_mistral_model body (lines 100-102) by mocking the mistral module."""
+        """The provider gets the client that is safe across event loops (#367)."""
         import sys
         from unittest.mock import MagicMock, patch
         from sqldim.core.query.dgm.nl._agents import _make_mistral_model
+        from sqldim.core.query.dgm.nl._http import model_http_client
 
         fake_model_instance = MagicMock()
+        providers = MagicMock()
         fake_mistral_cls = MagicMock(return_value=fake_model_instance)
         fake_module = MagicMock()
         fake_module.MistralModel = fake_mistral_cls
 
-        with patch.dict(sys.modules, {"pydantic_ai.models.mistral": fake_module}):
+        fakes = {
+            "pydantic_ai.models.mistral": fake_module,
+            "pydantic_ai.providers.mistral": providers,
+        }
+        with patch.dict(sys.modules, fakes):
             result = _make_mistral_model("mistral-large-latest", None, None)
 
-        fake_mistral_cls.assert_called_once_with("mistral-large-latest")
+        providers.MistralProvider.assert_called_once_with(
+            http_client=model_http_client()
+        )
+        fake_mistral_cls.assert_called_once_with(
+            "mistral-large-latest", provider=providers.MistralProvider.return_value
+        )
         assert result is fake_model_instance
 
     def test_make_model_openai_with_base_url(self):
