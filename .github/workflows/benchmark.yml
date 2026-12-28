@@ -19,6 +19,8 @@ jobs:
   benchmark:
     name: Run Benchmarks
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.13'  # not the version of .python-version (#371)
 
     steps:
       - uses: actions/checkout@v7

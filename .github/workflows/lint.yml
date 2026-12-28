@@ -14,6 +14,9 @@ jobs:
   lint:
     name: Lint & Format (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    env:
+      # uv follows .python-version (3.14) unless this names another version (#371).
+      UV_PYTHON: ${{ matrix.python-version }}
     strategy:
       max-parallel: 3
       fail-fast: false
@@ -38,6 +41,10 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
 
+      - name: Check that this is Python ${{ matrix.python-version }}
+        run: |
+          uv run python -c 'import os, sys; print(sys.version); sys.exit("%d.%d" % sys.version_info[:2] != os.environ["UV_PYTHON"])'
+
       - name: Run ruff linter
         run: uv run ruff check sqldim/ tests/ --output-format=github
 
@@ -58,6 +65,8 @@ jobs:
   security:
     name: Security Checks
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.13'  # not the version of .python-version (#371)
 
     permissions:
       security-events: write
