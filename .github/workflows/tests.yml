@@ -29,6 +29,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      # uv follows .python-version (3.14) unless this names another version (#371).
+      UV_PYTHON: ${{ matrix.python-version }}
       SQLDIM_PG_HOST: localhost
       SQLDIM_PG_PORT: "5432"
       SQLDIM_PG_USER: postgres
@@ -38,7 +40,7 @@ jobs:
       max-parallel: 4
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.12', '3.13']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
 
     steps:
       - name: Check out repository
@@ -57,6 +59,10 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --group dev --extra nl --extra interactive --extra otel
+
+      - name: Check that this is Python ${{ matrix.python-version }}
+        run: |
+          uv run python -c 'import os, sys; print(sys.version); sys.exit("%d.%d" % sys.version_info[:2] != os.environ["UV_PYTHON"])'
 
       # Not a service container: the catalog writes the table metadata and the
       # tests write the data files, so both need the same directory and user.

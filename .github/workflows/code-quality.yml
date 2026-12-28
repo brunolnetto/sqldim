@@ -44,6 +44,8 @@ jobs:
   complexity:
     name: Code Complexity
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.13'  # not the version of .python-version (#371)
 
     steps:
       - name: Checkout repository

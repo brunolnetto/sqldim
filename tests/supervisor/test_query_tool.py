@@ -25,6 +25,7 @@ from sqldim.application.nl_host import MeteredBackend, open_session
 from sqldim.application.supervisor_host import open_local_dataset
 from sqldim.core.query.dgm.lattice import schema_version
 from sqldim.core.query.dgm.nl.pipeline import AgentUnavailable
+from sqldim.core.query.dgm.nl.supervisor import _tool_call
 from sqldim.core.query.dgm.nl.supervisor._auth import Action, DataAccess
 from sqldim.core.query.dgm.nl.supervisor._dispatch import execute_tool
 from sqldim.core.query.dgm.nl.supervisor._graph import make_runtime, run_supervisor
@@ -436,10 +437,16 @@ class TestStopping:
         assert commerce.teardowns == 1
 
     def test_the_time_limit_stops_the_query(
-        self, commerce: Shared, endless: threading.Event
+        self,
+        commerce: Shared,
+        endless: threading.Event,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        """The call ends itself; the limit of the dispatcher is far away, so a busy
+        machine that takes long to stop DuckDB changes nothing (#371)."""
+        monkeypatch.setattr(_tool_call, "_time_limit", lambda ctx: 3.6)
         short = dataclasses.replace(
-            make_default_budget(), max_wall_time=timedelta(seconds=4)
+            make_default_budget(), max_wall_time=timedelta(seconds=60)
         )
         result = call(context(commerce, budget=short))
         assert error(result) == (
@@ -449,6 +456,16 @@ class TestStopping:
         assert result.error is not None and result.error.retryable
         assert endless.is_set()
         assert commerce.teardowns == 1
+
+    @pytest.mark.parametrize(("allowed", "used"), [(4, 3.6), (60, 59.5)])
+    def test_the_call_keeps_time_to_stop(
+        self, commerce: Shared, allowed: float, used: float
+    ) -> None:
+        budget = dataclasses.replace(
+            make_default_budget(), max_wall_time=timedelta(seconds=allowed)
+        )
+        limit = _tool_call._time_limit(context(commerce, budget=budget))
+        assert limit == pytest.approx(used)
 
     def test_a_dataset_still_loading_is_closed_when_it_has_loaded(
         self, loaded: Any
