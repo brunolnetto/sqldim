@@ -41,13 +41,13 @@ not exist, or when a check is not referenced by any claim.
 
 <!-- BEGIN GENERATED: tests/conformance/claims.py -->
 
-30 claims: 24 hold on their checked domain, 0 have a counterexample, 2 only cited, 4 are not independently evidenced.
+30 claims: 25 hold on their checked domain, 0 have a counterexample, 2 only cited, 3 are not independently evidenced.
 
 | Claim | Clause | Evidence | Status | Artifacts |
 |---|---|---|---|---|
 | `CLM-3.3-ORDER` | §3.3 Refinement order | exhaustive check on a bounded domain; executable witness (a single fixture) | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_strategy_refinement_order`<br>`tests/conformance/test_claims.py::test_claim_min_weight_incomparable` |
 | `CLM-3.4.2-CONE-SUBGRAPH` | §3.4.2 RelationshipSubgraph by reachability | exhaustive check on a bounded domain; values stated by the spec, reproduced by the oracle | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_cone_intersection_identity`<br>cases `CONE-*` |
-| `CLM-3.4.5-PROJ` | §3.4.5 Projection lemma | proof in the specification, not checked | not evidenced | — |
+| `CLM-3.4.5-PROJ` | §3.4.5 Projection lemma | exhaustive check on a bounded domain; proof in the specification, not checked | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_projection_lemma`<br>`tests/conformance/test_claims.py::test_claim_projection_lemma_for_anchor_sets`<br>`tests/conformance/test_claims.py::test_claim_projection_of_a_reverse_hop_counterexample` |
 | `CLM-4.1-DUAL` | §4.1 FORALL elimination; ADR 0001 Duality and construction | exhaustive check on a bounded domain; values stated by the spec, reproduced by the oracle | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_ctl_dualities`<br>`tests/conformance/test_claims.py::test_claim_dualities_need_nottrue`<br>cases `BDD-F-*` |
 | `CLM-ADR1-VALUES` | ADR 0001 Worked values (Graphs A and B) | values stated by the spec, reproduced by the oracle | holds on the checked domain | cases `CTL-A-*`<br>cases `CTL-B-*` |
 | `CLM-6.3-HOEFF` | §6.3 Strategy 3 — sampling with error bounds | cited proof from the literature; exhaustive check on a bounded domain | holds on the checked domain | `tests/conformance/test_claims.py::test_claim_hoeffding_sample_size`<br>`tests/conformance/test_claims.py::test_claim_hoeffding_exact` |
@@ -82,8 +82,9 @@ not exist, or when a check is not referenced by any claim.
   *Domain:* instance sets of every one-label graph on 3 nodes (self-loops included) under SIMPLE Repeat, k ≤ 4; incomparability by one weighted witness per k ≤ 3.
 - **`CLM-3.4.2-CONE-SUBGRAPH`** — G_AB, G_A* and G_*B are subgraphs (every edge has both ends in the node set), and G_AB ⊆ G_A* ⊆ G_**, G_AB ⊆ G_*B ⊆ G_**.
   *Domain:* every directed graph on ≤ 3 nodes, self-loops included, every (A, B).
-- **`CLM-3.4.5-PROJ`** — h maps G_ab^I into G_AB^S: h_N(N_ab^I) ⊆ N_AB^S and h_E(E_ab^I) ⊆ E_AB^S.
-  *Note:* the proof was restated on reachability with the cones (#139); no check enumerates typed instance graphs.
+- **`CLM-3.4.5-PROJ`** — h maps G_ab^I into G_AB^S: h_N(N_ab^I) ⊆ N_AB^S and h_E(E_ab^I) ⊆ E_AB^S. For walks of at most h hops, reversed or not, the same holds with G_𝒜 (§3.4.6).
+  *Domain:* every graph with one edge label on ≤ 3 nodes, self-loops included, every typing of its nodes up to renaming the types, every (a, b); the schema graph is the image of the instance graph, the smallest that satisfies H1; for G_𝒜 every walk of ≤ h hops, h ≤ 3.
+  *Note:* a larger schema graph only adds walks, so its G_AB^S contains the one checked.
 - **`CLM-4.1-DUAL`** — Under on_empty = VACUOUS, AG φ = ¬EF ¬φ, AF φ = ¬EG ¬φ, AX φ = ¬EX ¬φ and A(φ U ψ) = ¬E(¬ψ U (¬φ ∧ ¬ψ)) ∧ ¬EG ¬ψ over maximal traces, and FORALL PREVIOUSLY φ = ¬EXISTS PREVIOUSLY ¬φ on G^T; under REQUIRE_WITNESS each FORALL form is its construction conjoined with EF TRUE (EX TRUE for NEXT, EXISTS PREVIOUSLY TRUE for PREVIOUSLY). The inner ¬ must be NotTrue.
   *Domain:* every one-label graph on 3 nodes without self-loops, every two-valued labelling of φ and ψ, start node fixed by symmetry, patterns Repeat(0|1, UNBOUNDED, SIMPLE) and one hop (one hop on G^T for PREVIOUSLY); finite traces only (the lasso of ADR 0001 is not modelled).
   *Note:* with Kleene ¬ instead of NotTrue the AG duality fails at a node where φ is UNKNOWN — the reason §4.1 reads the inner NOT as NotTrue.
@@ -155,6 +156,7 @@ None open.
 
 ### Corrected after a counterexample
 
+- **`CLM-3.4.5-PROJ`** (§3.4.5 Projection lemma): the text after the lemma said that every path instance between a and b is over G_AB^S; Sale ← Customer → Return is not, because the directed G_AB^S is empty there. The sentence now speaks of forward paths (#139).
 - **`CLM-8.1-KRIPKE`** (§8.1 Derived Kripke structure): the states were (node, position). On s ⇄ t with Repeat(e, 0, UNBOUNDED) that K_π has a cycle, and the only SIMPLE instances from s are (s) and (s, t) (#282).
 - **`CLM-8.6-SIMPLE-BOUND`** (§8.6 Finite traversal space): the bound was Σ_k |N_I|!/(|N_I|−k)!, which counts node sequences: nodes a, b and edges (a,b,x), (a,b,y), (a,b,z) give 5 simple path instances (2 of length 0, 3 of length 1) against 4; the corrected bound is 24. Then m counted an ordered pair only: edges (a,b) and (b,a) with reverse hops give 6 instances against 4 for m = 1; the bound for m = 2 is 12 (#282).
 - **`CLM-8.6-PATTERNS`** (§8.6 Finite traversal space): the bound Σ_j (2·|E_S|)^j counts hop sequences and not how Repeats group them: one edge type and one hop give 5 patterns against 3 (#282).

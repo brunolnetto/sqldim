@@ -97,12 +97,24 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "CLM-3.4.5-PROJ",
         "§3.4.5 Projection lemma",
-        "h maps G_ab^I into G_AB^S: h_N(N_ab^I) ⊆ N_AB^S and h_E(E_ab^I) ⊆ E_AB^S.",
-        (P,),
-        Status.UNCHECKED,
-        (),
-        note="the proof was restated on reachability with the cones (#139); no "
-        "check enumerates typed instance graphs",
+        "h maps G_ab^I into G_AB^S: h_N(N_ab^I) ⊆ N_AB^S and h_E(E_ab^I) ⊆ E_AB^S. "
+        "For walks of at most h hops, reversed or not, the same holds with G_𝒜 "
+        "(§3.4.6).",
+        (E, P),
+        Status.HOLDS,
+        (
+            "check:test_claim_projection_lemma",
+            "check:test_claim_projection_lemma_for_anchor_sets",
+            "check:test_claim_projection_of_a_reverse_hop_counterexample",
+        ),
+        "every graph with one edge label on ≤ 3 nodes, self-loops included, every "
+        "typing of its nodes up to renaming the types, every (a, b); the schema "
+        "graph is the image of the instance graph, the smallest that satisfies H1; "
+        "for G_𝒜 every walk of ≤ h hops, h ≤ 3",
+        "a larger schema graph only adds walks, so its G_AB^S contains the one checked",
+        "the text after the lemma said that every path instance between a and b is "
+        "over G_AB^S; Sale ← Customer → Return is not, because the directed G_AB^S "
+        "is empty there. The sentence now speaks of forward paths (#139)",
     ),
     Claim(
         "CLM-4.1-DUAL",
