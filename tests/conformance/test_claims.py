@@ -945,7 +945,7 @@ def test_claim_datalog_translation() -> None:
 
 
 def _four_nodes_four_edges() -> list[dict]:
-    """Every graph of 4 edges that touches 4 nodes, up to isomorphism, x ∈ {0, 1}.
+    """Every graph of 4 edges that touches 4 nodes, up to isomorphism, x ∈ {0, 1, 2}.
 
     Three nodes leave no room for a step after two SIMPLE iterations.
     """
@@ -959,8 +959,12 @@ def _four_nodes_four_edges() -> list[dict]:
     return [
         {"nodes": {v: {"x": x} for v, x in zip(names, xs)},
          "edges": [(a, b, "e") for a, b in es]}
-        for es in sorted(shapes) for xs in product((0, 1), repeat=4)
+        for es in sorted(shapes) for xs in product((0, 1, 2), repeat=4)
     ]  # fmt: skip
+
+
+# x = 1 until x = 2: with x = 0 neither holds, so UNTIL differs from EVENTUALLY
+_FUTURE = (("EVENTUALLY", _X1), (("UNTIL", ("prop", "x", "=", 2)), _X1), ("NEXT", _X1))
 
 
 def test_claim_datalog_translation_after_min_iterations() -> None:
@@ -968,7 +972,7 @@ def test_claim_datalog_translation_after_min_iterations() -> None:
         ("where", ("pp", mode, phi, (("repeat", "e", "fwd", lo, None, m),)))
         for lo in (1, 2, 3)
         for m in ("SIMPLE", "TRAIL")
-        for mode, phi in (("EVENTUALLY", _X1), (("UNTIL", _X1), _X0), ("NEXT", _X1))
+        for mode, phi in _FUTURE
     ]
     assert _agree(_four_nodes_four_edges(), queries, ("x",)) > 0
 
@@ -984,6 +988,73 @@ def test_claim_walk_min_one_counterexample() -> None:
     assert not _pp(g, "s", "EXISTS", "EVENTUALLY", PHI, REPEAT_1)
     trail = (("repeat", "e", "fwd", 1, None, "TRAIL"),)
     assert _pp(g, "s", "EXISTS", "EVENTUALLY", PHI, trail)
+
+
+def _two_label_graphs(most: int) -> list[dict]:
+    """Every graph with labels e and f on 3 nodes and at most *most* edges, without
+    self-loops, x ∈ {0, 1, 2}, up to renaming of the unlabelled graph."""
+    names = ("a", "b", "c")
+    renamings = [dict(zip(names, p)) for p in permutations(names)]
+    arcs = [(a, b, lab) for a, b in permutations(names, 2) for lab in "ef"]
+    shapes = {
+        min(tuple(sorted((r[a], r[b], lab) for a, b, lab in es)) for r in renamings)
+        for k in range(1, most + 1)
+        for es in combinations(arcs, k)
+    }
+    return [
+        {"nodes": {v: {"x": x} for v, x in zip(names, xs)}, "edges": list(es)}
+        for es in sorted(shapes) for xs in product((0, 1, 2), repeat=3)
+    ]  # fmt: skip
+
+
+def test_claim_datalog_translation_of_an_unbounded_last_element() -> None:
+    """Elements before an UNBOUNDED Repeat, over two edge labels (D4)."""
+    before = (
+        (("hop", "f", "fwd", True),),
+        (("hop", "e", "fwd", True),),
+        (("repeat", "f", "fwd", 0, 2, "SIMPLE"),),
+        (("repeat", "f", "fwd", 2, 2, "SIMPLE"),),
+    )
+    pps = [
+        ("pp", mode, phi, (*first, ("repeat", "e", "fwd", lo, None, m)))
+        for first in before
+        for lo in (0, 1, 2)
+        for m in ("SIMPLE", "TRAIL")
+        for mode, phi in _FUTURE
+    ]
+    queries = [("where", p) for p in pps]
+    queries += [("where", ("not", p)) for p in pps if p[1] != "NEXT"]
+    assert _agree(_two_label_graphs(3), queries, ("x",)) > 0
+
+
+def _path_goes_on_after_the_witness() -> bool:
+    """EF φ over ``Repeat(e, 0, UNBOUNDED)`` and then a hop f (D4).
+
+    The walk finds φ and comes back to the f-edge; no instance does, because it
+    would repeat a node (SIMPLE: s ⇄ p) or an edge (TRAIL: q → r).
+    """
+    graphs = {
+        "SIMPLE": (("s", "p", "e"), ("p", "s", "e"), ("s", "w", "f")),
+        "TRAIL": (("s", "q", "e"), ("q", "r", "e"), ("r", "p", "e"),
+                  ("p", "q", "e"), ("r", "w", "f")),
+    }  # fmt: skip
+    for mode, edges in graphs.items():
+        nodes = {v: {"p": v == "p"} for e in edges for v in e[:2]}
+        g = {"nodes": nodes, "edges": list(edges)}
+        pattern = (("repeat", "e", "fwd", 0, None, mode), ("hop", "f", "fwd", True))
+        e_only = {"nodes": nodes, "edges": [e for e in edges if e[2] == "e"]}
+        # walks: the nodes with an f-edge ahead, then those that reach p first
+        exits = _walk_fixpoint(e_only, {a for a, _b, lab in edges if lab == "f"}, None)
+        walks = _walk_fixpoint(e_only, {"p"} & exits, None)
+        if "s" not in walks or _pp(g, "s", "EXISTS", "EVENTUALLY", PHI, pattern):
+            return False
+        with pytest.raises(ValueError, match="D4"):
+            datalog.Translation().pathpred(("pp", "EVENTUALLY", _X1, pattern))
+    return True
+
+
+def test_claim_unbounded_repeat_before_another_element_counterexample() -> None:
+    assert _path_goes_on_after_the_witness()
 
 
 # --------------------------------------------------------------------------
@@ -1060,7 +1131,9 @@ def test_claim_fragment_conditions_are_used() -> None:
         "D1": lambda: _creates_a_value(lambda a, b: sum((a, b))),  # Agg SUM(x)
         "D2": lambda: _creates_a_value(lambda a, b: a * b),  # ArithExpr
         "D3": _maximal_trace_is_not_a_walk,
-        "D4": _two_hop_body_breaks_walk_reading,
+        "D4": lambda: (
+            _two_hop_body_breaks_walk_reading() and _path_goes_on_after_the_witness()
+        ),
         "D5": _strategy_selects_before_the_mode,
         "D6": _recursion_through_except,
     }

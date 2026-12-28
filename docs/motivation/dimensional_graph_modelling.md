@@ -3346,6 +3346,7 @@ D3  every PathPred is EXISTS with EVENTUALLY, NEXT or UNTIL, or the negation of 
     i.e. EF, EX, E(·U·) and AG, AX; never EG, AF or A(·U·), whose duals require EG;
     no SignaturePred;
 D4  every Repeat either has a finite max (any mode), or has UNBOUNDED max and a body of exactly one hop;
+    in a PathPred with EVENTUALLY or UNTIL, only the last element may be an UNBOUNDED Repeat;
 D5  every strategy is ALL (selecting a particular instance, as SHORTEST does with its tie-break,
     is not translated);
 D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
@@ -3378,12 +3379,16 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
   ```
 
   EF φ is the same program with φ for ψ and no condition on the earlier positions. `distinct` states SIMPLE or TRAIL for the first m iterations. `new` states that the step repeats nothing of them: under SIMPLE, `z` is none of `x, v₁, …, v_{m−1}`; under TRAIL, `(y, z)` is none of their m edges. Both are unions of conjunctions of `≠` literals, one rule each. The walk after `v_m` may repeat its own nodes; removing those cycles leaves the first m iterations untouched and introduces no node or edge, so the result is an instance of at least m iterations with the same witness. Conversely an instance splits into its first m iterations and a rest that repeats nothing of them.
-- Any finite witness extends to a maximal trace, so the finite-trace semantics of §4.1 gives the same answer. In a pattern with other hops, a Repeat is a relation between its entry and its exit node, built as above in two versions: with the conditions on its positions, for the part of the path up to the witness, and without them, for the part after it.
+- Any finite witness extends to a maximal trace, so the finite-trace semantics of §4.1 gives the same answer.
+- In a pattern of several elements, those before the last have a finite length (D4). They are conjunctions of edge literals as above, one body per choice of lengths, that end at the entry node of the last element. A witness among their positions needs only that the last element exists from there: for an UNBOUNDED Repeat, that `min` iterations do (`B`, or nothing for `min = 0`). A witness in the last element is found by its own program, read at the entry node, with φ on every earlier position under UNTIL.
+- In a Join no condition reads the iterations of a Repeat, only its end (§3.2). An UNBOUNDED Repeat anywhere in a path is there the relation between its entry and its exit node, by the same rules without φ, and removing cycles keeps both nodes.
 - A negated PathPred or EXCEPT is a negated IDB literal, placed in a stratum above the IDB it negates. Nesting depth bounds the number of strata, so the program is stratified. Safety holds because every variable of a negated literal is bound by the anchor or by a positive literal of the same rule.
 
 ∎
 
 *Why D4 is needed.* For a body of two or more hops, cutting a cycle out of a walk can break the body's label sequence. Existence of a *simple* path whose labels match `(aa)*` is NP-complete [19], whereas walk existence is in PTIME. `Repeat(body, ·, UNBOUNDED)` with a multi-hop body under SIMPLE or TRAIL is therefore outside `F_D`; under WALK it is rejected by R4 (§3.2).
+
+An UNBOUNDED Repeat before another element fails for another reason: the instance has to go on after the witness, and the part before the witness and the part after it may not share a node (SIMPLE) or an edge (TRAIL). On `s ⇄ p` with an `f`-edge from `s` only and φ at `p` only, `Repeat(e, 0, UNBOUNDED, SIMPLE)` followed by a hop `f` has the one instance that takes `f` at once, so EF φ is false; the walk `s, p, s` finds the witness and then the `f`-edge. Whether a simple path leads from `s` through a given node `p` to `t` is NP-complete. It contains the problem of two node-disjoint paths `s₁ → t₁` and `s₂ → t₂`, which is NP-complete [33]: let the only edges at a new node `p` be `t₁ → p` and `p → s₂`, and ask for a simple path from `s₁` through `p` to `t₂`. EF φ over such a pattern decides it: φ marks `p`, and the only `f`-edge leaves `t`. So unless PTIME = NP no `Datalog¬,≤` program computes this query under SIMPLE. For TRAIL the fixture `s → q → r → p → q` with an `f`-edge from `r` shows only that the walk rules are wrong.
 
 *Why the other conditions are there.* Without each one, a step of the proof fails:
 - *D1, D2.* An aggregate or an `ArithExpr` can produce a value that is neither in the database nor in the program. A safe program derives no such value [20].
@@ -3391,7 +3396,7 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
 - *D5.* A strategy other than ALL selects instances before the mode reads them, and the rules above read all instances.
 - *D6.* Recursion through EXCEPT, as in `P = N EXCEPT P`, is not stratified, and that equation has no solution.
 
-Only a created value in the result (D1, D2) rules out every `Datalog¬,≤` program. For D3–D6 the witnesses show that this translation does not apply, not that no program exists.
+Only a created value in the result (D1, D2) rules out every `Datalog¬,≤` program; the two NP-complete problems of D4 do so if PTIME ≠ NP. For D3, D5 and D6 the witnesses show that this translation does not apply, not that no program exists.
 
 **Theorem 2 (a class of Datalog programs expressible in Q_algebra).** Let a *path-recursive unary program* be a `Datalog¬,≤` program in which:
 - every IDB predicate is unary;
@@ -3417,6 +3422,7 @@ The bound does not extend beyond `F_D`, and for some constructs a polynomial bou
 | Construct | Known complexity | Consequence |
 |---|---|---|
 | Simple path matching a regular pattern, e.g. `Repeat(a·a, 1, UNBOUNDED, SIMPLE)` | NP-complete [19] | no PTIME claim; outside `F_D` |
+| Simple path through a given node: EF or E(·U·) over `Repeat(a, 0, UNBOUNDED, SIMPLE)` followed by another hop | NP-complete, from [33] (*Why D4 is needed*) | no PTIME claim; outside `F_D` |
 | Counting simple paths between two nodes: `DISTINCT_SIGNATURES`, `SIGNATURE_ENTROPY`, `COUNT(…, over=PATHS)` under ALL | #P-complete [18] | no PTIME claim; evaluated with `max_depth` and budget gate (§6.3) |
 | Enumerating instances under ALL | output can be exponential (§8.4) | cost is output-sensitive |
 | EG and the A-forms using it, over maximal simple paths | no bound established | no PTIME claim |
@@ -4606,6 +4612,8 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 [31] Manna, Z., Pnueli, A. (1990). A Hierarchy of Temporal Properties. *Proceedings of the 9th ACM Symposium on Principles of Distributed Computing (PODC)*, 377–408.
 
 [32] Sickert, S., Esparza, J. (2020). An Efficient Normalisation Procedure for Linear Temporal Logic and Very Weak Alternating Automata. *LICS 2020*. https://arxiv.org/abs/2005.00472 — Theorem 6, adapted from Černá and Pelánek, and Chang, Manna and Pnueli.
+
+[33] Fortune, S., Hopcroft, J., Wyllie, J. (1980). The Directed Subgraph Homeomorphism Problem. *Theoretical Computer Science*, 10(2), 111–121.
 
 
 ### 10.6  Changelog

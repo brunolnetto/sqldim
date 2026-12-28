@@ -17,6 +17,8 @@ Band 1 queries anchored on one node type, read literally:
 * ``Repeat(hop_e, 0, UNBOUNDED)`` is the unary recursion of the proof's table;
   with ``min = m ≥ 1`` the first *m* iterations are literals and the recursion
   starts after them, avoiding what the mode forbids it to revisit;
+* elements before an UNBOUNDED Repeat are unfolded as above, up to the entry
+  node of the Repeat, which must be the last element (D4);
 * a negated PathPred, and EXCEPT, is a negated IDB literal in a higher stratum.
 
 Nothing here imports ``sqldim``.  Queries are data:
@@ -317,15 +319,41 @@ class Translation:
 
     def pathpred(self, c: tuple) -> str:
         _, mode, phi, pattern = c
-        if len(pattern) == 1 and pattern[0][0] == "repeat" and pattern[0][4] is None:
-            return self._recursive(mode, phi, pattern[0])
-        return self._unfolded(mode, phi, pattern)
+        if mode == "NEXT":  # Succ(s) is one hop, whatever follows (§4.1)
+            return self._unfolded(mode, phi, (("hop", *pattern[0][1:3], True),))
+        unbounded = [e[0] == "repeat" and e[4] is None for e in pattern]
+        if any(unbounded[:-1]):
+            raise ValueError("not in F_D (D4): an UNBOUNDED Repeat is not last")
+        if not unbounded[-1]:
+            return self._unfolded(mode, phi, pattern)
+        last = self._recursive(mode, phi, pattern[-1])
+        return last if len(pattern) == 1 else self._then(mode, phi, pattern, last)
+
+    def _then(self, mode: Any, phi: tuple, pattern: tuple, inside: str) -> str:
+        """The elements before an UNBOUNDED Repeat, unfolded.  The witness is in
+        the Repeat (*inside*, at its entry node), or before it, and then the
+        Repeat has only to exist."""
+        _, label, _dir, lo, _hi, mode_ = pattern[-1]
+        r, exists = self._fresh("t"), self._fresh("m")
+        nodes = tuple(f"?x{i}" for i in range(lo + 1))
+        hops = [("pos", f"e_{label}", h) for h in zip(nodes, nodes[1:])]
+        for neq in _shape([("rep", label, lo, mode_, False)])[2]:
+            self._rule(exists, [("pos", "node", nodes[:1]), *hops, *neq], nodes[0])
+        for edges, positions, distinct in _shapes(pattern[:-1]):
+            path = [("pos", "node", ("?x0",))]
+            path += [("pos", f"e_{lab}", (a, b)) for a, b, lab in edges]
+            entry = (edges[-1][1] if edges else "?x0",)
+            until = mode != "EVENTUALLY"
+            before = [("pos", self.pred(phi), (v,)) for v in positions if until]
+            for neq in distinct:
+                self._rule(r, [*path, *neq, *before, ("pos", inside, entry)], "?x0")
+                for body in self._position_bodies(mode, phi, positions):
+                    self._rule(r, [*path, *neq, *body, ("pos", exists, entry)], "?x0")
+        return r
 
     def _recursive(self, mode: Any, phi: tuple, elem: tuple) -> str:
         _, label, direction, lo, _hi, mode_ = elem
         assert direction == "fwd" and mode_ in ("SIMPLE", "TRAIL")
-        if mode == "NEXT":  # Succ(s) is one hop, whatever min is (§4.1)
-            return self._unfolded(mode, phi, (("hop", label, direction, True),))
         if mode != "EVENTUALLY" and mode[0] != "UNTIL":
             raise ValueError(f"not in F_D here: {mode!r}")
         if lo == 0:
