@@ -165,7 +165,7 @@ class TestLLMPlanner:
 
     @staticmethod
     def _ask(
-        tools: Any, *plans: list[_PlannerStep], **view: Any
+        tools: Any, *plans: list[_PlannerStep], times: int = 1, **view: Any
     ) -> tuple[SupervisorPlan, str]:
         """The plan of a model that gives *plans* one after the other, and what it
         was told in between."""
@@ -174,9 +174,11 @@ class TestLLMPlanner:
         def model(messages: list[Any], info: AgentInfo) -> ModelResponse:
             parts = messages[-1].parts
             told.extend(str(p.content) for p in parts if p.part_kind == "retry-prompt")
-            out = _PlanResult(steps=plans[len(told)], confidence=1.0, reasoning="")
+            steps = plans[1 if told else 0]
+            out = _PlanResult(steps=steps, confidence=1.0, reasoning="")
             name = info.output_tools[0].name
-            return ModelResponse(parts=[ToolCallPart(name, out.model_dump())])
+            call = [ToolCallPart(name, out.model_dump()) for _ in range(times)]
+            return ModelResponse(parts=call)
 
         plan = LLMPlanner(FunctionModel(model)).propose(_view(tools=tools, **view))
         return plan, " ".join(told)
@@ -204,6 +206,13 @@ class TestLLMPlanner:
         plan, told = self._ask(_WITH_JOIN, self._QUESTIONS, again)
         assert [s.call_id for s in plan.steps] == [s.call_id for s in again]
         assert "q1, q2" in told and told.count("separate tables") == 1
+
+    def test_a_plan_given_twice_at_once_is_questioned(self) -> None:
+        """A model can write its output two times in one response (#369)."""
+        joined = [*self._QUESTIONS, self._JOINED]
+        plan, told = self._ask(_WITH_JOIN, self._QUESTIONS, joined, times=2)
+        assert [s.call_id for s in plan.steps] == ["q1", "q2", "c1"]
+        assert "separate tables" in told
 
     @pytest.mark.parametrize("unused", [["q1"], ["q1", "q2"]], ids=["one", "both"])
     def test_an_answered_question_is_not_asked_again(self, unused: list[str]) -> None:

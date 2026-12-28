@@ -370,16 +370,17 @@ class LLMPlanner:
     def _planned(self, view: PlannerView) -> _PlanResult:
         """The model's plan.  One whose questions nothing joins goes back once; a
         model that keeps it means separate questions."""
-        from pydantic_ai import ModelRetry  # lazy import
+        from pydantic_ai import ModelRetry, RunContext  # lazy import
 
         # one retry for an output that is not valid, and one for the notice
         agent = self._agent(_PlanResult, _PLANNER_SYSTEM_PROMPT, retries=2)
-        told: list[str] = []
+        told: list[int] = []  # the response that got the notice
 
-        def joined(out: _PlanResult) -> _PlanResult:
+        def joined(ctx: RunContext[None], out: _PlanResult) -> _PlanResult:
             notice = _notice(view, _requests(out))
-            if notice and not told:
-                told.append(notice)
+            # a response can hold the same plan twice: neither copy has been told
+            if notice and told in ([], [ctx.run_step]):
+                told[:] = [ctx.run_step]
                 raise ModelRetry(notice)
             return out
 
