@@ -579,6 +579,32 @@ async def test_an_invented_alias_is_refused_with_the_declared_ones() -> None:
     assert f"['client'] are not declared: the aliases are {aliases}" in retry
 
 
+async def test_an_entry_that_the_right_map_has_too_is_left_out() -> None:
+    """#374: the agent has nothing to move, and would use up its retries."""
+    props, nodes = GOOD["prop_terms"], GOOD["node_aliases"]
+    twice = GOOD | {
+        "node_aliases": nodes | props,  # type: ignore[operator]
+        "prop_terms": props | nodes,  # type: ignore[operator]
+    }
+    out, told = await _entity_run(SAID, twice)
+    assert len(told) == 1, "it is not sent back"
+    assert (out.prop_terms, out.node_aliases) == (props, nodes)
+
+
+@pytest.mark.parametrize("elsewhere", [{}, {"turnover": "c.region"}])
+async def test_an_entry_of_the_wrong_map_alone_is_sent_back(
+    elsewhere: dict[str, str],
+) -> None:
+    """Not in the right map, or with another reference there."""
+    props = GOOD["prop_terms"]
+    wrong = GOOD | {
+        "node_aliases": GOOD["node_aliases"] | props,  # type: ignore[operator]
+        "prop_terms": elsewhere,
+    }
+    _, told = await _entity_run(SAID, wrong, GOOD)
+    assert "move them to prop_terms" in str(told[1][0])
+
+
 EACH = "total turnover of each customer"
 TOTAL = GOOD | {"relations": []}
 

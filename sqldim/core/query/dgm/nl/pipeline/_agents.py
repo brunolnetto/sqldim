@@ -179,18 +179,25 @@ def _echoes(given: dict[str, str], known: set[str]) -> dict[str, str]:
 def _without_empty_entries(
     reg: GroundedEntityRegistry, out: EntityResolutionResult
 ) -> EntityResolutionResult:
-    """*out* without the entries that say only what ``unresolved`` says already,
-    and without the relations that no word states ("by")."""
-    asked = set(map(squash, out.unresolved))
-    known = _declared_refs(reg) | set(reg.alias_types)
+    """*out* without the entries that say only what another field says already, and
+    without the relations that no word states ("by").
 
-    def kept(given: dict[str, str]) -> dict[str, str]:
-        empty = {w for w in _echoes(given, known) if squash(w) in asked}
-        return {w: r for w, r in given.items() if w not in empty}
+    That is an entry whose words are unresolved too, and one in the wrong map that
+    the right one has as well.
+    """
+    asked = set(map(squash, out.unresolved))
+    refs, aliases = _declared_refs(reg), set(reg.alias_types)
+
+    def kept(
+        given: dict[str, str], other: dict[str, str], misplaced: set[str]
+    ) -> dict[str, str]:
+        empty = {w for w in _echoes(given, refs | aliases) if squash(w) in asked}
+        twice = {w for w, r in given.items() if r in misplaced and other.get(w) == r}
+        return {w: r for w, r in given.items() if w not in empty | twice}
 
     parts = {
-        "prop_terms": kept(out.prop_terms),
-        "node_aliases": kept(out.node_aliases),
+        "prop_terms": kept(out.prop_terms, out.node_aliases, aliases),
+        "node_aliases": kept(out.node_aliases, out.prop_terms, refs),
         "relations": [r for r in out.relations if says_something(r, reg.verb_terms)],
     }
     return out.model_copy(update=parts)
