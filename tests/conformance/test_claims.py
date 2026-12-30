@@ -27,7 +27,7 @@ from typing import Any
 
 import pytest
 
-from tests.conformance import claims, datalog, params, questions, qvalid
+from tests.conformance import claims, datalog, fragment, params, questions, qvalid
 from tests.conformance.cases import all_cases
 from tests.conformance.oracle import (
     REJECTED,
@@ -1145,6 +1145,250 @@ def _path_goes_on_after_the_witness() -> bool:
 
 def test_claim_unbounded_repeat_before_another_element_counterexample() -> None:
     assert _path_goes_on_after_the_witness()
+
+
+# --------------------------------------------------------------------------
+# §8.13 Theorem 1: the whole fragment (tests/conformance/fragment.py)
+# --------------------------------------------------------------------------
+
+_E, _EB, _F, _FB = ("e", "fwd"), ("e", "rev"), ("f", "fwd"), ("f", "rev")
+
+
+def _hop(h: tuple, read: bool = True) -> tuple:
+    return ("hop", h, read)
+
+
+def _rep(body: tuple, lo: int, hi: int | None, mode: str = "SIMPLE") -> tuple:
+    return ("repeat", body, lo, hi, mode)
+
+
+_FD_PATTERNS = (
+    (_hop(_E),),
+    (_hop(_FB),),
+    (_hop(_E), _hop(_FB)),
+    (_rep((_E, _F), 0, 2),),
+    (_rep((_E, _F), 1, 2, "TRAIL"),),
+    (_rep((_E, _EB), 1, 2, "TRAIL"),),
+    (_rep((_E, _EB), 1, 2, "WALK"),),
+    *((_rep((h,), lo, None, m),)
+      for h in (_E, _EB) for lo in (0, 1, 2) for m in ("SIMPLE", "TRAIL")),
+    *((_hop(_FB, read), _rep((_E,), lo, None))
+      for read in (True, False) for lo in (0, 1)),
+    (_rep((_F, _FB), 0, 2, "TRAIL"), _rep((_E,), 1, None, "TRAIL")),
+)  # fmt: skip
+"""Patterns that D4 admits in a PathPred with EVENTUALLY or UNTIL."""
+
+_FD_JOIN_ONLY = (
+    (_rep((_E,), 0, None), _hop(_F)),
+    (_rep((_E,), 1, None, "TRAIL"), _rep((_F,), 0, None)),
+)
+"""In a Join an UNBOUNDED Repeat may stand anywhere."""
+
+
+def _x(alias: str) -> tuple[str, str]:
+    return (alias, "x")
+
+
+def _cmp(alias: str, op: str, right: Any) -> tuple:
+    return ("cmp", _x(alias), op, right)
+
+
+def _query_leaf(start: tuple, joins: tuple = (), where: tuple = ("true",),
+                select: tuple = (), at: Any = None) -> tuple:  # fmt: skip
+    return ("leaf", start, joins, where, select or (*start, *(j[2] for j in joins)), at)
+
+
+_LESS = _cmp("a", "<", _x("b"))
+_OVER_TWO = (
+    ("true",),
+    _LESS,
+    ("not", _cmp("a", "<=", _x("b"))),
+    ("in", _x("b"), (0, 2)),
+    ("not", ("in", _x("b"), (0, 2))),
+    ("isnull", _x("b")),
+    ("isnotnull", _x("b")),
+    ("or", ("isnull", _x("b")), _cmp("a", "!=", _x("b"))),
+)
+
+
+def _join_queries(at: Any = None) -> list[tuple]:
+    every = (*_FD_PATTERNS, *_FD_JOIN_ONLY)
+    joins = [(("a", p, "b", o),) for p in every for o in (False, True)]
+    joins += [
+        (("a", p, "b", True), ("b", q, "c", True))
+        for p in _FD_PATTERNS[:3] for q in _FD_PATTERNS[:6]
+    ]  # fmt: skip
+    out = [_query_leaf(("a",), j, at=at) for j in joins]
+    for c in _OVER_TWO:  # one more alias, and a CrossJoin; a property in the result
+        out.append(_query_leaf(("a", "b"), (), c, at=at))
+        for optional in (False, True):
+            one = (("a", (_hop(_E),), "b", optional),)
+            out.append(_query_leaf(("a",), one, c, ("a", _x("b")), at))
+    return out
+
+
+def _nested_queries() -> list[tuple]:
+    """A PathPred on either alias; the sub_filter reads the tuple, or nests."""
+    away = ("and", _cmp("n", ">", _x("m")), _cmp("n", "!=", _x("a")))
+    nested = ("path", "m", "EVENTUALLY", (_rep((_E,), 1, None),), "n", away)
+    subs = [_cmp("m", "=", 1), _cmp("m", "=", _x("b"))]
+    subs += [("not", subs[1]), nested, ("not", nested)]
+    modes = ("EVENTUALLY", "NEXT", ("UNTIL", _cmp("m", "=", 2)), ("UNTIL", nested))
+    join = (("a", (_hop(_F),), "b", True),)
+    return [
+        _query_leaf(("a",), join, where)
+        for p, mode, phi in product(_FD_PATTERNS, modes, subs)
+        for where in (("path", "a", mode, p, "m", phi),
+                      ("not", ("path", "b", mode, p, "m", phi)))
+    ]  # fmt: skip
+
+
+def _composed_queries() -> list[tuple]:
+    leaves = [
+        _query_leaf(("a",), (("a", (_hop(_E),), "b", True),), select=(_x("a"), _x("b"))),
+        _query_leaf(("a", "b"), (), _LESS, (_x("a"), _x("b"))),
+        _query_leaf(("a",), (("a", (_rep((_E,), 0, None),), "b", False),),
+                    _cmp("a", "=", 1), (_x("b"), _x("a"))),
+    ]  # fmt: skip
+    out, w = [], ("ref", "w")
+    for q, r in product(leaves, repeat=2):
+        out += [(op, q, r) for op in ("union", "intersect", "except")]
+        out += [("join", q, r, i, j) for i in (0, 1) for j in (0, 1)]
+        out.append(("except", ("union", q, r), ("intersect", r, q)))
+        out.append(("with", "w", ("except", q, r), ("union", w, ("intersect", w, r))))
+        out.append(
+            ("with", "w", q, ("except", ("join", w, r, 1, 0), ("join", r, w, 0, 1)))
+        )
+    return out
+
+
+def _fd_graphs(step: int, values: tuple = (None, 0, 1, 2)) -> list[dict]:
+    """Every shape of at most 3 edges with labels e and f on 3 nodes, and every
+    *step*-th choice of x, starting at another one for each shape."""
+    shapes = {tuple(g["edges"]) for g in _two_label_graphs(3)}
+    names, choices = ("a", "b", "c"), list(product(values, repeat=3))
+    return [
+        {"nodes": {v: {"x": x} for v, x in zip(names, xs)}, "edges": list(es)}
+        for i, es in enumerate(sorted(shapes)) for xs in choices[i % step :: step]
+    ]  # fmt: skip
+
+
+def _long_graphs() -> list[dict]:
+    """e, f, e, f along five nodes, alone and with each other edge: two SIMPLE
+    iterations of a body of two hops need five nodes."""
+    names = "abcde"
+    chain = [(a, b, "ef"[i % 2]) for i, (a, b) in enumerate(zip(names, names[1:]))]
+    more = [(a, b, lab) for a, b in permutations(names, 2) for lab in "ef"]
+    nodes = {v: {"x": x} for v, x in zip(names, (0, 1, None, 1, 2))}
+    return [
+        {"nodes": nodes, "edges": [*chain, *extra]}
+        for extra in [[], *([e] for e in more if e not in chain)]
+    ]
+
+
+def _same_results(graphs: list[dict], queries: list[tuple], group: int = 40) -> Counter:
+    """The program of each query computes what the query means."""
+    seen: Counter = Counter()
+    for i in range(0, len(queries), group):
+        part, compiler = queries[i : i + group], fragment.Compiler()
+        heads = [compiler.query(q)[0] for q in part]
+        program = datalog.Program(compiler.rules)  # safe and stratified, or it raises
+        for g in graphs:
+            model = program.run(fragment.edb(g, ("x",)))
+            for q, head in zip(part, heads):
+                expected = fragment.answer(g, q)
+                assert fragment.result(model, head) == expected, (g, q)
+                seen["checked"] += 1
+                seen["with rows"] += bool(expected)
+    return seen
+
+
+def test_claim_fragment_reference_reads_paths_as_the_oracle() -> None:
+    """The meaning of a path in ``fragment.py`` is that of the oracle, on the
+    patterns that the oracle has: Repeats of one hop."""
+
+    def old(pattern: tuple) -> tuple:
+        return tuple(("hop", *e[1], e[2]) if e[0] == "hop"
+                     else ("repeat", *e[1][0], *e[2:]) for e in pattern)  # fmt: skip
+
+    elements = [_hop(h, read) for h in (_E, _FB) for read in (True, False)]
+    elements += [_rep((_E,), 1, 2, "WALK")]
+    elements += [
+        _rep((h,), lo, hi, m)
+        for h in (_E, _EB)
+        for lo, hi in ((0, None), (1, None), (2, None), (0, 2))
+        for m in ("SIMPLE", "TRAIL")
+    ]
+    patterns = [(a,) for a in elements] + list(product(elements, repeat=2))
+    until = (("UNTIL", _cmp("m", "=", 2)), ("UNTIL", ("prop", "x", "=", 2)))
+    modes = (("EVENTUALLY", "EVENTUALLY"), until, ("NEXT", "NEXT"))
+    for g in _fd_graphs(32):
+        for s, p, (mine, theirs) in product(g["nodes"], patterns, modes):
+            c = ("path", "c", mine, p, "m", _cmp("m", "=", 1))
+            case = {"quantifier": "EXISTS", "mode": theirs, "phi": _X1}
+            expected = ctl.evaluate(g, s, {**case, "pattern": old(p)})
+            assert fragment.truth(g, {"c": s}, c) == expected, (g, s, p, mine)
+
+
+def test_claim_datalog_inclusion_of_joins() -> None:
+    seen = _same_results(_fd_graphs(8), _join_queries())
+    assert seen["with rows"] > seen["checked"] // 2
+
+
+def test_claim_datalog_inclusion_of_joins_at_an_instant() -> None:
+    """Edges with a validity: only those valid at the instant are read."""
+    bounds = list(product((None, 1, 2), (None, 2, 3)))
+    graphs = [
+        {
+            **g,
+            "edges": [(*e, *bounds[(i + 2 * k) % 9]) for k, e in enumerate(g["edges"])],
+        }
+        for i, g in enumerate(_fd_graphs(32))
+    ]
+    for at in (0, 1, 2, 3):
+        assert _same_results(graphs, _join_queries(at))["with rows"]
+
+
+def test_claim_datalog_inclusion_of_nested_paths() -> None:
+    graphs, queries = _fd_graphs(64), _nested_queries()
+    seen: Counter = Counter()
+    for i in range(3):  # each query on a third of the graphs
+        seen += _same_results(graphs[i::3], queries[i::3])
+    assert seen["with rows"] > seen["checked"] // 2
+
+
+def test_claim_datalog_inclusion_of_long_bodies() -> None:
+    long = [_rep((_E, _F), 0, 2), _rep((_E, _F), 2, 2), _rep((_E, _F), 2, 2, "TRAIL"),
+            _rep((_E, _EB), 2, 2, "TRAIL"), _rep((_F, _E), 1, 2)]  # fmt: skip
+    queries = [_query_leaf(("a",), (("a", (p,), "b", True),)) for p in long]
+    for p, mode in product(long, ("EVENTUALLY", ("UNTIL", _cmp("m", "=", 2)))):
+        c = ("path", "a", mode, (p,), "m", _cmp("m", "=", 1))
+        queries += [_query_leaf(("a",), (), c), _query_leaf(("a",), (), ("not", c))]
+    assert _same_results(_long_graphs(), queries)["with rows"]
+
+
+def test_claim_datalog_inclusion_of_compositions() -> None:
+    assert _same_results(_fd_graphs(32), _composed_queries())["with rows"]
+
+
+def test_claim_datalog_inclusion_counterexample() -> None:
+    """D2 spoke of ScalarConds only, so CONCURRENT with a tolerance was in F_D.
+
+    A program sees the order of the values and its own constants.  Two graphs
+    that differ only in how far apart two values are give the same result.
+    """
+    edges = [("a", "b", "e"), ("b", "c", "e")]
+    near, far = (
+        {"nodes": {"a": {"x": 100}, "b": {"x": v}, "c": {"x": None}}, "edges": edges}
+        for v in (104, 108)
+    )
+    queries = [*_join_queries(), *_nested_queries()[::7]]
+    queries = [q for q in queries if all(isinstance(s, str) for s in q[4])]
+    assert _same_results([near, far], queries)["with rows"]
+    for q in queries:  # results of nodes, not of values
+        assert fragment.answer(near, q) == fragment.answer(far, q), q
+    concurrent = [allen.point("CONCURRENT", 100, v, 5) for v in (104, 108)]
+    assert concurrent == [True, False]
 
 
 # --------------------------------------------------------------------------
