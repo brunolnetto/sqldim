@@ -1703,6 +1703,28 @@ TrimCriterion ::= REACHABLE_BETWEEN(source: A, target: A)  -- Bound→Bound
 REACHABLE_FROM(A): restricts context to forward cone G_A* via BFS on G.
 REACHABLE_TO(B): restricts context to backward cone G_*B via BFS on G^T.
 
+**What a TrimJoin keeps (D75).** A TrimJoin removes nodes, and with them tuples. `K(J)` is the set of nodes that the trims of a Join `J` leave, and `G[K]` is the graph of the nodes in `K` and the edges between them, in the snapshot that the Join reads:
+
+```
+K(Anchor) = N        K(PathJoin over J) = K(TemporalJoin over J) = K(J)        K(CrossJoin(J₁, J₂)) = K(J₁) ∩ K(J₂)
+K(TrimJoin(J, criterion)) = { n ∈ K(J) | n meets the criterion in G[K(J)] }
+
+MIN_DEGREE(n, OUT | IN | BOTH)   at least n edges leave the node | enter it | the sum of both
+SINK_FREE                        MIN_DEGREE(1, OUT)
+SOURCE_FREE                      MIN_DEGREE(1, IN)
+REACHABLE_*                      the node is in the cone of §3.4.2, taken in G[K(J)]
+```
+
+- A tuple of `J` stays iff each of its aliases is NULL or bound to a node of `K(TrimJoin(J, criterion))`. The endpoint of a cone is the node of the tuple, so `K` can differ from tuple to tuple; a NULL endpoint has an empty cone.
+- Each node is judged once, and all on the same graph. A node that met the criterion stays, also if its only neighbour goes. A second TrimJoin around the first judges the nodes again, on the graph that the first one left.
+- A PathJoin and a Where read the whole snapshot, before or after a trim. A trim drops tuples and adds none.
+- The degree counts edges of every type, so SINK_FREE leaves no tuple if some alias has a type that is never the source of an edge, as a fact often is (§4.1).
+
+```
+a → b → c        TrimJoin(Anchor(T, x), SINK_FREE)                          x ∈ {a, b}
+                 TrimJoin(TrimJoin(Anchor(T, x), SINK_FREE), SINK_FREE)     x ∈ {a}
+```
+
 **A node with no path instance.** PathJoin extends each tuple of C by each instance of its path, so a tuple with no instance is dropped (D57). With `optional: true` the tuple is kept and `alias'` is bound to NULL: COUNT over `alias'` is 0 and every other aggregate over it is NULL. A PathJoin that starts at an alias bound by an optional PathJoin must be optional; otherwise it is rejected at construction. `Repeat` with `min = 0` has the zero-iteration instance, so its start node is always kept. In a constellation the rule applies within each fact branch, and DA4 decides the value of an absent branch (§5.2.2).
 
 ```
@@ -2302,11 +2324,11 @@ A materialisation (D46) therefore records its `write_id` as a table property in 
 
 ```
 if TrimJoin(REACHABLE_FROM(A)) and TrimJoin(REACHABLE_TO(B))
-both present on the same Join branch:
+both present on the same Join branch, with no degree criterion between them:
     replace with TrimJoin(REACHABLE_BETWEEN(A, B))
 ```
 
-Grounded in the lattice identity G_A* ∩ G_*B = G_AB (§8.7). Always correct; not a heuristic. Fires naturally when both constraints are added incrementally — the planner collapses them to the strictly smaller fixed-endpoint subgraph.
+Grounded in the lattice identity G_A* ∩ G_*B = G_AB (§8.7). Always correct; not a heuristic. MIN_DEGREE(2, BOTH) between the two counts the edges of one cone only, which is the count neither before nor after both (§5.2.1). Fires naturally when both constraints are added incrementally — the planner collapses them to the strictly smaller fixed-endpoint subgraph.
 
 **Rule 10 — PipelineArtifact state-aware write planning:**
 
@@ -3348,7 +3370,7 @@ where `∅` (empty result) is the additive identity and `Q_top` (all tuples in `
 *Fragment `F_D` of `Q_algebra`.* A composed query is in `F_D` iff:
 
 ```
-D1  every leaf is a Band 1 query (no GroupBy, Agg, Having, Window or Qualify) without TrimJoin;
+D1  every leaf is a Band 1 query (no GroupBy, Agg, Having, Window or Qualify);
 D2  every ScalarCond compares Refs and constants with =, ≠, <, ≤, >, ≥, IN, IsNull, IsNotNull,
     and every TemporalOrdering compares Refs and constants, CONCURRENT without a tolerance —
     no ArithExpr, no Func and no depth_alias (they create values outside the database);
@@ -3368,6 +3390,7 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
 - A conjunction of conditions is the body of one rule; a disjunction is one rule per disjunct; a join of two questions on a key is a rule whose body contains both IDB atoms sharing the key variable.
 - A comparison is a built-in literal. Three-valued semantics is respected by translating the T⁺ form of §6.1: a NULL property is an absent EDB fact, so a comparison on it fails, as in Kleene logic, and `IsNull` is negation of the property's existence.
 - The Join of a leaf is an IDB with one argument per alias. A PathJoin adds an argument: `J′(t̄, y) :- J(t̄), P(x, y)`, where `x` is the alias it starts from and `P` relates the two ends of its path. A CrossJoin has the literals of both sides. A snapshot at an instant reads the edges with `valid_from ≤ τ`, or absent, and `τ < valid_to`, or absent; τ is a constant of the program.
+- A TrimJoin around `J` adds the IDB `K′(t̄, x)` of the nodes it leaves for a tuple (§5.2.1), read from the edges between nodes of the inner `K(t̄, x)`. MIN_DEGREE(n, ·) is `n` edge literals of any type, one rule for each choice of types, with `≠` between two of the same type and direction. A cone is a recursion with one rule for each edge type. The tuples that stay are `J′(t̄) :- J(t̄), ¬Lost(t̄)`, with `Lost(t̄) :- J(t̄), tᵢ ≠ ⊥, ¬K′(t̄, tᵢ)` for each alias. A trim adds strata and no recursion between them.
 - A result can hold NULL: the alias of an optional PathJoin without an instance, and a property without a value. The program writes a constant `⊥` that is no value of the database: `J′(t̄, ⊥) :- J(t̄), ¬P′(x)`, with `P′(x) :- P(x, y)`. No EDB fact holds `⊥`, so a comparison on it fails, IsNull is true, and no path starts there. UNION, INTERSECT and EXCEPT treat two NULLs as equal, and so do the rules; a JOIN on a key does not, so its rule also has `k ≠ ⊥`.
 - A `sub_filter` may read the aliases of the Join and those of the paths around it (§3.5). The IDBs of a PathPred then carry these aliases as further arguments, which no rule changes: `Rφ(t̄, x) :- E_e(x, y), Rφ(t̄, y)`. The rules below leave `t̄` out. A nested PathPred is the same construction with one more alias in `t̄`.
 - WITH names the IDB of a result, which later rules read.
@@ -3406,7 +3429,6 @@ An UNBOUNDED Repeat before another element fails for another reason: the instanc
 
 *Why the other conditions are there.* Without each one, a step of the proof fails:
 - *D1, D2.* An aggregate or an `ArithExpr` can produce a value that is neither in the database nor in the program. A safe program derives no such value [20]. A tolerance needs arithmetic too: `|a − b| ≤ 5` holds for 100 and 104 and not for 100 and 108. A `Datalog¬,≤` program sees only the order of the values and its own constants, so where these are smaller it gives both graphs the same nodes.
-- *D1, TrimJoin.* A reachability criterion is a recursion over every edge type. For MIN_DEGREE, SINK_FREE and SOURCE_FREE, §5.2.1 does not say whether removing a node can make another one fail the criterion, so there is no result to translate.
 - *D3.* EG speaks about a whole maximal trace, so cycles cannot be cut from its witness. On `s ⇄ t → w` with φ at `s` and `t` only, the endless walk between `s` and `t` stays in φ, but every maximal simple trace ends at `w`.
 - *D5.* A strategy other than ALL selects instances before the mode reads them, and the rules above read all instances.
 - *D6.* Recursion through EXCEPT, as in `P = N EXCEPT P`, is not stratified, and that equation has no solution.
@@ -3425,7 +3447,7 @@ Every IDB of such a program is expressed by a Band 1 query anchored on `x`.
 *Programs outside this class* — IDBs of arity two or more, mutual or non-linear recursion, recursion along a multi-hop pattern or a union of edge types such as `(a | b)*` — are not claimed to be expressible.
 
 **Delimitation — the two sides are not equivalent.**
-- *Q_algebra ⊄ Datalog¬,≤.* "Total revenue per customer", `GroupBy [c.id] Agg SUM(s.revenue)`, returns sums that in general are not values of the database. The least model of a safe Datalog program contains only constants of the program and the database [20], so no `Datalog¬,≤` program computes it. Aggregation (Band 2), windows (Band 3), `ArithExpr`, EG and the A-forms that need it, SignaturePred, the strategies other than ALL, TrailExpr and GraphExpr, TrimJoin and CONCURRENT with a tolerance are all outside `F_D`.
+- *Q_algebra ⊄ Datalog¬,≤.* "Total revenue per customer", `GroupBy [c.id] Agg SUM(s.revenue)`, returns sums that in general are not values of the database. The least model of a safe Datalog program contains only constants of the program and the database [20], so no `Datalog¬,≤` program computes it. Aggregation (Band 2), windows (Band 3), `ArithExpr`, EG and the A-forms that need it, SignaturePred, the strategies other than ALL, TrailExpr and GraphExpr and CONCURRENT with a tolerance are all outside `F_D`.
 - *Datalog¬,≤ ⊄ Q_algebra* is not established either way. The same-generation program `sg(x,y) :- flat(x,y).  sg(x,y) :- up(x,u), sg(u,v), down(v,y).` defines pairs connected by the non-regular label language `upⁿ flat downⁿ`. The path patterns of §3 describe regular label sequences, and no composition expressing `sg` is known; the converse of Theorem 1 is claimed only for the class of Theorem 2.
 
 **Complexity.**
@@ -4312,13 +4334,11 @@ PathPred(t0, trace, EXISTS, ALL,
 TemporalContext(default_as_of='2024-06-30', node_resolution=STRICT, edge_resolution=LAX)
 
 Join:
-  TrimJoin(
-    Anchor(Customer, c)
-    PathJoin(c, VerbHop(Customer,'placed',Sale), s)                              -- dim → fact
-    PathJoin(s, VerbHop⁻¹(Sale,'included in',Product), d)                        -- fact → dim: reverse hop
-    PathJoin(d, BridgeHop(Product,'promoted in',Store,edge_alias=promo), st),
-    SINK_FREE
-  )
+  TrimJoin(Anchor(Customer, c), SINK_FREE)                                       -- customers with an outgoing edge;
+                                                                                 -- around s or st it would keep no tuple
+  PathJoin(c, VerbHop(Customer,'placed',Sale), s)                                -- dim → fact
+  PathJoin(s, VerbHop⁻¹(Sale,'included in',Product), d)                          -- fact → dim: reverse hop
+  PathJoin(d, BridgeHop(Product,'promoted in',Store,edge_alias=promo), st)
 Where:                                                    -- Band 1: PropRefs of C = {c, s, d, st, promo}
   AND(ScalarPred(PropRef(c.segment),(= "retail")),
       ScalarPred(PropRef(s.occurred_on.year),(= 2024)),
@@ -4582,6 +4602,8 @@ Pipeline lifecycle unification: each layer transition is modelled by a `Pipeline
 **D73** — In a new plan the language model gives only the calls that still have to run (issue #356). Code adds the calls that succeeded, and leaves out what the model writes under their `call_id`. The checks of §12.5 hold for the whole plan, as before. Copying the calls was left to the model, which changed them or left them out. Recorded in `docs/adr/0037-code-keeps-the-answered-calls.md`.
 
 **D74** — "The date on the order" says that the date belongs to the order (issue #364). If a question joins the names of two records with "on" or "of", and a reading connects the two by one edge, a route that connects them only through other records is not a reading, also when a word is left over. The words do not choose between two such edges. This narrows the rule of D66 on words left over. Recorded in `docs/adr/0038-a-record-of-another-record.md`.
+
+**D75** — MIN_DEGREE, SINK_FREE and SOURCE_FREE are judged once, on the graph before the trim (issue #139). A TrimJoin around another reads the graph that the inner one left. A trim only drops tuples: one stays if each alias is NULL or on a node that stays. Repeating the criterion until nothing changes was rejected, because SINK_FREE would then empty every graph without a cycle, such as a star schema. Recorded in `docs/adr/0039-a-degree-criterion-is-judged-once.md`.
 
 ### 10.5  References
 

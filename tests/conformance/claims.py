@@ -295,9 +295,12 @@ CLAIMS: tuple[Claim, ...] = (
         (
             "check:test_claim_cone_intersection_identity",
             "check:test_claim_cone_old_counterexample_now_holds",
+            "check:test_claim_cone_rule_on_nested_trims",
             "cases:CONE-*",
         ),
-        "every directed graph on ≤ 3 nodes, self-loops included, every (A, B)",
+        "every directed graph on ≤ 3 nodes, self-loops included, every (A, B); Rule 9 on "
+        "the tuples of nested TrimJoins, for every shape of at most 3 edges with two "
+        "labels on 3 nodes",
         "false under the simple-path reading of §3.4.2 before #139 (A→X, X→B, B→n, "
         "n→X); the spec now defines the cones by reachability",
     ),
@@ -499,27 +502,32 @@ CLAIMS: tuple[Claim, ...] = (
             "check:test_claim_datalog_inclusion_of_nested_paths",
             "check:test_claim_datalog_inclusion_of_long_bodies",
             "check:test_claim_datalog_inclusion_of_compositions",
+            "check:test_claim_datalog_inclusion_of_trims",
+            "check:test_claim_trim_criteria_are_judged_once",
+            "check:test_claim_trim_example_of_a_star",
             "check:test_claim_fragment_reference_reads_paths_as_the_oracle",
             "check:test_claim_datalog_inclusion_counterexample",
         ),
         "the program of the proof, built and run by `tests/conformance/fragment.py`, "
-        "against the meaning of the query on sets, for 1,169 queries: a Join of one or "
+        "against the meaning of the query on sets, for 1,544 queries: a Join of one or "
         "two PathJoins, optional or not, or a CrossJoin, with eight conditions over "
         "two aliases (IN, IsNull and IsNotNull included) and results with NULL; the "
         "same at four instants over edges with a validity; a PathPred, or its "
         "negation, on either alias, whose sub_filter reads the tuple of the Join or "
-        "nests a second PathPred; bodies of two hops; and JOIN, UNION, INTERSECT, EXCEPT "
+        "nests a second PathPred; bodies of two hops; one TrimJoin, or one around another, "
+        "with each of nine criteria; and JOIN, UNION, INTERSECT, EXCEPT "
         "and WITH over them. 26 patterns: hops in both directions, Repeats of one and "
         "of two hops, finite and UNBOUNDED, in every mode. On graphs with labels e and f: "
         "every shape of at most 3 edges on 3 nodes, with a part of the choices of "
         "x ∈ {NULL, 0, 1, 2}, and a chain of 5 nodes with each other edge — "
-        "109,141 comparisons",
+        "124,329 comparisons",
         "a sample of F_D, not all of it: one property, at most one nested PathPred, and "
-        "each family on a part of the graphs. Three anchors, TemporalOrdering, "
+        "each family on a part of the graphs. MIN_DEGREE above 2, a trim inside a "
+        "CrossJoin, three anchors, TemporalOrdering, "
         "properties of edges and versions of nodes rest on the proof",
         "D2 spoke of ScalarConds only, so CONCURRENT with a tolerance was in F_D, and "
-        "no program computes it. TrimJoin was in F_D and the proof did not treat it; "
-        "nor did it treat an optional PathJoin, NULL in a result, or a sub_filter that "
+        "no program computes it. The proof did not treat TrimJoin, whose degree "
+        "criteria had no definition (now D75); nor did it treat an optional PathJoin, NULL in a result, or a sub_filter that "
         "reads the Join (#139). An UNBOUNDED Repeat before another element: see "
         "CLM-8.13-D4",
     ),

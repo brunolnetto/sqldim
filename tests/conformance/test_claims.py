@@ -1286,6 +1286,48 @@ def _long_graphs() -> list[dict]:
     ]
 
 
+_TRIMS = (
+    *(("degree", n, d) for n in (1, 2) for d in ("OUT", "IN", "BOTH")),
+    ("from", "a"),
+    ("to", "b"),
+    ("between", "a", "b"),
+)
+_SINK_FREE = ("trim", ("degree", 1, "OUT"))
+
+
+def _trimmed_queries(at: Any = None) -> list[tuple]:
+    """A TrimJoin around a Join, one around another, and a path after one."""
+    out = []
+    for optional in (False, True):
+        first = ("a", (_hop(_E),), "b", optional)
+        second = ("b", (_hop(_FB),), "c", True)
+        for one in _TRIMS:
+            t1 = ("trim", one)
+            out.append(_query_leaf(("a",), (first, t1), select=("a", "b"), at=at))
+            out.append(
+                _query_leaf(("a",), (first, second, t1), _LESS, tuple("abc"), at)
+            )
+            for two in _TRIMS:
+                t2 = ("trim", two)
+                for joins in ((first, t1, t2), (first, t1, second, t2)):
+                    aliases = ("a", *(j[2] for j in joins if j[0] != "trim"))
+                    out.append(_query_leaf(("a",), joins, select=aliases, at=at))
+    nested = (
+        "path",
+        "a",
+        "EVENTUALLY",
+        (_rep((_E,), 0, None),),
+        "m",
+        _cmp("m", "=", 1),
+    )
+    for one in _TRIMS[:6]:  # before any path; and a Where, which reads the whole graph
+        joins = (("trim", one), ("a", (_hop(_E),), "b", False))
+        out.append(_query_leaf(("a",), joins, nested, ("a", "b"), at))
+    out += [_query_leaf(("a", "b"), (("trim", one),), at=at, select=("a", "b"))
+            for one in _TRIMS]  # fmt: skip
+    return out
+
+
 def _same_results(graphs: list[dict], queries: list[tuple], group: int = 40) -> Counter:
     """The program of each query computes what the query means."""
     seen: Counter = Counter()
@@ -1337,14 +1379,7 @@ def test_claim_datalog_inclusion_of_joins() -> None:
 
 def test_claim_datalog_inclusion_of_joins_at_an_instant() -> None:
     """Edges with a validity: only those valid at the instant are read."""
-    bounds = list(product((None, 1, 2), (None, 2, 3)))
-    graphs = [
-        {
-            **g,
-            "edges": [(*e, *bounds[(i + 2 * k) % 9]) for k, e in enumerate(g["edges"])],
-        }
-        for i, g in enumerate(_fd_graphs(32))
-    ]
+    graphs = _timed(_fd_graphs(32))
     for at in (0, 1, 2, 3):
         assert _same_results(graphs, _join_queries(at))["with rows"]
 
@@ -1369,6 +1404,112 @@ def test_claim_datalog_inclusion_of_long_bodies() -> None:
 
 def test_claim_datalog_inclusion_of_compositions() -> None:
     assert _same_results(_fd_graphs(32), _composed_queries())["with rows"]
+
+
+def _timed(graphs: list[dict]) -> list[dict]:
+    """Each graph with a validity on its edges: nine pairs of bounds in turn."""
+    bounds = list(product((None, 1, 2), (None, 2, 3)))
+    return [
+        {
+            **g,
+            "edges": [(*e, *bounds[(i + 2 * k) % 9]) for k, e in enumerate(g["edges"])],
+        }
+        for i, g in enumerate(graphs)
+    ]
+
+
+def test_claim_datalog_inclusion_of_trims() -> None:
+    graphs, timed = _fd_graphs(32), _timed(_fd_graphs(64))
+    for i in range(4):  # each query on a quarter of the graphs
+        now, at_two = _trimmed_queries()[i::4], _trimmed_queries(2)[i::4]
+        assert _same_results(graphs[i::4], now)["with rows"]
+        assert _same_results(timed[i::4], at_two)["with rows"]
+
+
+def _repeated(g: dict, criterion: tuple) -> frozenset:
+    """The other reading of a degree criterion: trim until nothing changes."""
+    kept = frozenset(g["nodes"])
+    while (now := fragment.trim(g, kept, {}, criterion)) != kept:
+        kept = now
+    return kept
+
+
+def _acyclic(g: dict) -> bool:
+    return not any(b in fragment.trim(g, g["nodes"], {"x": a}, ("to", "x")) and
+                   a in fragment.trim(g, g["nodes"], {"x": b}, ("to", "x"))
+                   for a, b, *_ in g["edges"])  # fmt: skip
+
+
+def test_claim_trim_criteria_are_judged_once() -> None:
+    """D75: one pass.  Repeating SINK_FREE leaves nothing of a graph without a
+    cycle, and the graph of a star schema has none."""
+    sink_free = _SINK_FREE[1]
+    chain = {
+        "nodes": {v: {} for v in "abc"},
+        "edges": [("a", "b", "e"), ("b", "c", "e")],
+    }
+    once = fragment.trim(chain, chain["nodes"], {}, sink_free)
+    assert once == {"a", "b"}  # b keeps its place though c is gone
+    assert fragment.trim(chain, once, {}, sink_free) == {"a"}  # a second TrimJoin
+    assert _repeated(chain, sink_free) == set()
+
+    seen: Counter = Counter()
+    for g in digraphs(3, loops=True):
+        once = fragment.trim(g, g["nodes"], {}, sink_free)
+        assert _repeated(g, sink_free) <= once == {e[0] for e in g["edges"]}
+        if _acyclic(g):
+            assert _repeated(g, sink_free) == set()
+            seen["differ"] += bool(once)
+        else:
+            assert _repeated(g, sink_free)
+            seen["cyclic"] += 1
+    assert seen["differ"] and seen["cyclic"]
+
+
+def test_claim_trim_example_of_a_star() -> None:
+    """§10.1 Example 7 had SINK_FREE around sales and stores, which are never
+    the source of an edge: no tuple was left.  Around the customer it keeps them."""
+    g = {
+        "nodes": {v: {} for v in ("c1", "c2", "s1", "p1", "t1")},
+        "edges": [("c1", "s1", "placed"), ("p1", "s1", "in"), ("p1", "t1", "promoted")],
+    }
+    paths = (
+        ("c", (_hop(("placed", "fwd")),), "s", False),
+        ("s", (_hop(("in", "rev")),), "d", False),
+        ("d", (_hop(("promoted", "fwd")),), "st", False),
+    )
+    select = ("c", "s", "d", "st")
+    around_all = _query_leaf(("c",), (*paths, _SINK_FREE), select=select)
+    around_customer = _query_leaf(("c",), (_SINK_FREE, *paths), select=select)
+    assert fragment.answer(g, around_all) == set()
+    assert fragment.answer(g, around_customer) == {("c1", "s1", "p1", "t1")}
+
+
+def test_claim_cone_rule_on_nested_trims() -> None:
+    """Rule 9 on tuples: REACHABLE_FROM and REACHABLE_TO, one directly around the
+    other, are REACHABLE_BETWEEN.  A degree criterion between them reads one cone,
+    and the merged cone may stand neither inside nor outside it."""
+    path, one, two = (
+        ("a", (_hop(_E),), "b", True),
+        *(("trim", c) for c in (("from", "a"), ("to", "b"))),
+    )
+    between = ("trim", ("between", "a", "b"))
+
+    def rows(g: dict, *trims: tuple) -> set:
+        joins = (path, ("a", (_hop(_FB),), "c", True), *trims)
+        return fragment.answer(g, _query_leaf(("a",), joins, select=("a", "b", "c")))
+
+    graphs = _fd_graphs(64, (1,) * 4)
+    for g in graphs:
+        assert rows(g, one, two) == rows(g, two, one) == rows(g, between), g
+        for after in (_SINK_FREE, ("trim", ("degree", 2, "BOTH"))):
+            assert rows(g, one, two, after) == rows(g, between, after), g
+    degree = ("trim", ("degree", 2, "BOTH"))
+    assert any(
+        rows(g, one, degree, two)
+        not in (rows(g, between, degree), rows(g, degree, between))
+        for g in graphs
+    )
 
 
 def test_claim_datalog_inclusion_counterexample() -> None:
