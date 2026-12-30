@@ -11,6 +11,8 @@ from sqldim.core.query.dgm.refs import _SQLExpr
 
 # Re-export algorithm classes for backward compatibility
 from sqldim.core.query.dgm.graph._algs import (  # noqa: F401
+    _checked_count,
+    _checked_direction,
     GraphAlgorithm,
     NodeAlg,
     PairAlg,
@@ -314,17 +316,19 @@ class REACHABLE_TO(TrimCriterion):
 class MIN_DEGREE(TrimCriterion):
     """Retain only nodes whose incident edge count meets a minimum threshold.
 
+    Each node is judged once, on the graph before the trim (§5.2.1, D75).
+
     Parameters
     ----------
     n:
-        Minimum degree (inclusive).
+        Minimum degree (inclusive), at least 1.
     direction:
         ``"IN"`` / ``"OUT"`` / ``"BOTH"`` (default).
     """
 
     def __init__(self, n: int, direction: str = "BOTH") -> None:
-        self.n = n
-        self.direction = direction
+        self.n = _checked_count(self, "n", n, "§5.2.1")
+        self.direction = _checked_direction(self, direction, "§5.2.1")
 
     def to_sql(self) -> str:
         return f"MIN_DEGREE(n={self.n}, direction={self.direction!r})"

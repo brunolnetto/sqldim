@@ -1709,7 +1709,7 @@ REACHABLE_TO(B): restricts context to backward cone G_*B via BFS on G^T.
 K(Anchor) = N        K(PathJoin over J) = K(TemporalJoin over J) = K(J)        K(CrossJoin(J₁, J₂)) = K(J₁) ∩ K(J₂)
 K(TrimJoin(J, criterion)) = { n ∈ K(J) | n meets the criterion in G[K(J)] }
 
-MIN_DEGREE(n, OUT | IN | BOTH)   at least n edges leave the node | enter it | the sum of both
+MIN_DEGREE(n, OUT | IN | BOTH)   at least n edges leave the node | enter it | the sum of both;  n ≥ 1
 SINK_FREE                        MIN_DEGREE(1, OUT)
 SOURCE_FREE                      MIN_DEGREE(1, IN)
 REACHABLE_*                      the node is in the cone of §3.4.2, taken in G[K(J)]
@@ -3716,6 +3716,7 @@ Family           Parameters                              Domain
 Π_strategy       per BoundPath strategy                  {ALL, SHORTEST, K_SHORTEST, MIN_WEIGHT}
                  per Repeat min, max, mode               ℕ; ℕ ∪ {UNBOUNDED}; {SIMPLE, TRAIL, WALK}
                  K_SHORTEST cardinality k                ℕ
+                 MIN_DEGREE n                            ℕ
 
 Π_filter         per constant of a ScalarPred            the values of the slot's type (§8.11):
                  (threshold, In element) or of an        ℝ, String, ...
@@ -3769,6 +3770,7 @@ The construction rules narrow a domain or relate slots:
 | min, max of a Repeat | max is UNBOUNDED, or max ≥ 1 and min ≤ max (R2, §3.2) |
 | mode, max of a Repeat | WALK only with a finite max (R4, §3.2) |
 | k of K_SHORTEST | k ≥ 1 (§3.3) |
+| n of MIN_DEGREE | n ≥ 1 (§5.2.1) |
 | strategy of a promoted path | SHORTEST or MIN_WEIGHT (§3.5) |
 | TemporalOrdering | the arguments that the relation takes; tolerance ≥ 0 (TO1–TO4, §3.2) |
 | algorithm arguments | iterations, max_depth ≥ 1; damping in (0, 1) (§4.2) |
@@ -4177,12 +4179,14 @@ Agg:
 **Example 3 — Backward cone: provenance of a high-value sale**
 
 ```
-Join: TrimJoin(Anchor(Sale, s), REACHABLE_TO(s))
+Join: Anchor(Sale, s)
 Where: ScalarPred(PropRef(s.revenue), (> 50000))
-GroupBy: [ τ_N(n) ]
+GroupBy: [ s.id ]
 Agg:
-  path_count := COUNT(n)
-  in_sigs    := GraphExpr(NodeExpr(INCOMING_SIGNATURES(max_depth=3), s))
+  in_sigs := GraphExpr(NodeExpr(INCOMING_SIGNATURES(max_depth=3), s))
+  dom_sig := GraphExpr(NodeExpr(DOMINANT_INCOMING_SIGNATURE(max_depth=3), s))
+-- Both read the backward cone G_*s. The nodes of a cone are no aliases of the Join: a TrimJoin binds none
+-- (§5.2.1), so counting them by type needs a PathJoin that ends at each type.
 ```
 
 **Example 4 — Cone containment (Rule 9 fires automatically)**
@@ -4399,7 +4403,7 @@ Qualify:                                                  -- top two customers o
 | Family | Key parameters | Domain |
 |---|---|---|
 | Π_temporal | as_of, node/edge resolution, scd_resolution, time_zone, TemporalOrdering | Timestamp; {STRICT, LAX}; {AS_WAS, AS_IS}; IANA zones; point/Allen |
-| Π_strategy | per-path Strategy, K_SHORTEST k | {ALL, SHORTEST, K_SHORTEST(k), MIN_WEIGHT}; ℕ |
+| Π_strategy | per-path Strategy, K_SHORTEST k, MIN_DEGREE n | {ALL, SHORTEST, K_SHORTEST(k), MIN_WEIGHT}; ℕ; ℕ |
 | Π_filter | constants of ScalarPreds, PathPred sub_filters | the values of the slot's type (ℝ, String, ...); recursive |
 | Π_agg | AggFn, TemporalWindow, GroupBy selection | {SUM,COUNT,AVG,MIN,MAX,PROD}; window variants; 𝒫(attrs) |
 | Π_window | PARTITION BY, ORDER BY, frame, NTILE n, offset, percentile p, Qualify threshold | subset; attr×dir; bounds; ℕ; ℕ; [0, 1]; ℝ |

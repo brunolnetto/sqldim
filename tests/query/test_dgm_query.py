@@ -1536,6 +1536,20 @@ class TestTrimCriterion:
         assert md.direction == "OUT"
         assert isinstance(md, TrimCriterion)
 
+    @pytest.mark.parametrize("n", [0, -1, 1.5, True, "2", None])
+    def test_min_degree_refuses_a_count_below_one(self, n):
+        from sqldim.core.query.dgm import MIN_DEGREE
+
+        with pytest.raises(SemanticError, match=r"MIN_DEGREE: n must be .*§5\.2\.1"):
+            MIN_DEGREE(n=n)
+
+    @pytest.mark.parametrize("direction", ["out", "SIDEWAYS", "", None])
+    def test_min_degree_refuses_another_direction(self, direction):
+        from sqldim.core.query.dgm import MIN_DEGREE
+
+        with pytest.raises(SemanticError, match=r"direction must be IN, OUT or BOTH"):
+            MIN_DEGREE(n=1, direction=direction)
+
     def test_min_degree_to_sql(self):
         from sqldim.core.query.dgm import MIN_DEGREE
 
