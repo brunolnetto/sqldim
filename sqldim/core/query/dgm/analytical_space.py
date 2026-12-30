@@ -327,6 +327,7 @@ def _fixed_parameters(has_edges: bool) -> list[str]:
         "STRATEGY.repeat_max: ℕ ∪ {UNBOUNDED}",
         "STRATEGY.repeat_mode: {SIMPLE, TRAIL, WALK}",
         "STRATEGY.k: ℕ",
+        "STRATEGY.min_degree_n: ℕ ≥ 1",
         "ALGORITHM.page_rank_damping: (0, 1)",
         "ALGORITHM.page_rank_iterations: ℕ",
         "ALGORITHM.k_shortest_k: ℕ",

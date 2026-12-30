@@ -20,15 +20,17 @@ from sqldim.exceptions import SemanticError
 _DIRECTIONS = ("IN", "OUT", "BOTH")
 
 
-def _refuse(alg: object, name: str, expected: str, value: object) -> SemanticError:
+def _refuse(
+    alg: object, name: str, expected: str, value: object, section: str = "§4.2"
+) -> SemanticError:
     return SemanticError(
-        f"{type(alg).__name__}: {name} must be {expected} (§4.2), got {value!r}"
+        f"{type(alg).__name__}: {name} must be {expected} ({section}), got {value!r}"
     )
 
 
-def _checked_count(alg: object, name: str, value: int) -> int:
+def _checked_count(alg: object, name: str, value: int, section: str = "§4.2") -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-        raise _refuse(alg, name, "a whole number of at least 1", value)
+        raise _refuse(alg, name, "a whole number of at least 1", value, section)
     return value
 
 
@@ -42,9 +44,9 @@ def _checked_damping(alg: object, value: float) -> float:
     return value
 
 
-def _checked_direction(alg: object, value: str) -> str:
+def _checked_direction(alg: object, value: str, section: str = "§4.2") -> str:
     if value not in _DIRECTIONS:
-        raise _refuse(alg, "direction", "IN, OUT or BOTH", value)
+        raise _refuse(alg, "direction", "IN, OUT or BOTH", value, section)
     return value
 
 

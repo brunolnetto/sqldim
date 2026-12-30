@@ -145,6 +145,7 @@ TERMS = {
         "STRATEGY.repeat_min", "STRATEGY.repeat_max", "STRATEGY.repeat_mode",
     ],
     "K_SHORTEST cardinality k": ["STRATEGY.k"],
+    "MIN_DEGREE n": ["STRATEGY.min_degree_n"],
     "per constant of a ScalarPred (threshold, In element) or of an "
     "SExpr elsewhere in q": ["FILTER.threshold"],
     "per PathPred sub_filter": ["FILTER.sub_filter"],
