@@ -11,11 +11,15 @@ It has two halves that share only the notation of a query:
   §8.13), on sets, by listing path instances;
 * :class:`Compiler` writes the ``Datalog¬,≤`` program of the proof.
 
+A criterion is ``("degree", n, direction)`` — SINK_FREE is ``n = 1`` with ``OUT``
+and SOURCE_FREE with ``IN`` — or ``("from", a)``, ``("to", b)``, ``("between", a, b)``.
+
 Nothing here imports ``sqldim``.  A query is one of
 
 * ``("leaf", start, joins, where, select, at)`` — *start* is a tuple of
   anchor aliases (two of them are a CrossJoin), *joins* a tuple of ``(alias,
-  pattern, alias', optional)``, *select* a tuple of aliases and of Refs, and
+  pattern, alias', optional)`` and of ``("trim", criterion)``, a TrimJoin around
+  the Join written so far, *select* a tuple of aliases and of Refs, and
   *at* the reference instant for the validity of edges, or ``None``;
 * ``(op, q, r)`` with *op* ``union``, ``intersect`` or ``except``;
 * ``("join", q, r, i, j)`` — on column *i* of *q* and *j* of *r*;
@@ -35,8 +39,9 @@ its alias, or if the pattern has no Repeat (§4.1).
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
-from itertools import product
+from itertools import combinations, combinations_with_replacement, product
 from typing import Any
 
 from tests.conformance.datalog import _NEGATED, Lit, Rule, _builtin
@@ -162,17 +167,51 @@ def _valid(e: tuple, at: Any) -> bool:
     return (lo is None or lo <= at) and (hi is None or at < hi)
 
 
+def trim(g: Mapping, kept: Iterable[str], t: Mapping, criterion: tuple) -> frozenset:
+    """§5.2.1: the nodes of *kept* that meet the criterion in the graph that
+    *kept* induces, each judged once and all on the same graph."""
+    nodes = set(kept)
+    edges = [e for e in g["edges"] if e[0] in nodes and e[1] in nodes]
+    if criterion[0] == "degree":
+        _, least, direction = criterion
+        out, into = Counter(e[0] for e in edges), Counter(e[1] for e in edges)
+        degree = {"OUT": out, "IN": into, "BOTH": out + into}[direction]
+        return frozenset(n for n in nodes if degree[n] >= least)
+
+    def cone(alias: str, i: int) -> set[str]:
+        seen = {t[alias]} & nodes  # NULL reaches nothing
+        while more := {e[1 - i] for e in edges if e[i] in seen} - seen:
+            seen |= more
+        return seen
+
+    ends = {"from": (0,), "to": (1,), "between": (0, 1)}[criterion[0]]
+    cones = [cone(a, i) for a, i in zip(criterion[1:], ends)]
+    return frozenset(set.intersection(*cones))
+
+
 def _leaf(g: Mapping, q: Q) -> set[tuple]:
     _, start, joins, where, select, at = q
     if at is not None:
         g = {"nodes": g["nodes"], "edges": [e for e in g["edges"] if _valid(e, at)]}
     tuples = [dict(zip(start, ns)) for ns in product(g["nodes"], repeat=len(start))]
-    for a, pattern, b, optional in joins:
+    every = frozenset(g["nodes"])
+    graphs = [every] * len(tuples)  # the nodes that the trims leave, for each tuple
+    for step in joins:
+        if step[0] == "trim":
+            left = [
+                (t, now)
+                for t, k in zip(tuples, graphs)
+                for now in [trim(g, k, t, step[1])]
+                if all(n is None or n in now for n in t.values())
+            ]
+            tuples, graphs = [t for t, _ in left], [k for _, k in left]
+            continue
+        a, pattern, b, optional = step
         longer = []
-        for t in tuples:
+        for t, k in zip(tuples, graphs):
             ends = [] if t[a] is None else [n for _, n in _instances(g, pattern, t[a])]
-            longer += [{**t, b: n} for n in ends or ([None] if optional else [])]
-        tuples = longer
+            longer += [({**t, b: n}, k) for n in ends or ([None] if optional else [])]
+        tuples, graphs = [t for t, _ in longer], [k for _, k in longer]
     return {
         tuple(_read(g, t, s) if isinstance(s, tuple) else t[s] for s in select)
         for t in tuples
@@ -231,7 +270,8 @@ class Compiler:
     holds the tuples of a scope: it makes every rule safe.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, edge_types: Iterable[str] = ("e", "f")) -> None:
+        self._types = tuple(edge_types)  # of G_S: a criterion reads every one
         self.rules: list[Rule] = []
         self._count = 0
         self._edges: dict[str, str] = {}
@@ -472,13 +512,66 @@ class Compiler:
         self._rule(out, (nodes[0], "?_y"), [("pos", s, (*nodes, "?_y"))])
         return out
 
+    def _trim(
+        self, criterion: tuple, scope: Scope, dom: str, graph: Lit
+    ) -> tuple[str, Lit]:
+        """The tuples that a TrimJoin keeps, and the nodes it leaves for them.
+
+        *graph* is the literal for a node ``?_x`` of the graph before it.
+        """
+        args, inside, kept = _vars(scope), self._new("in"), self._new("kept")
+        self._rule(inside, (*args, "?_x"), [("pos", dom, args), graph])
+
+        def at(p: str, n: str) -> Lit:
+            return ("pos", p, (*args, n))
+
+        if criterion[0] == "degree":
+            _, least, direction = criterion
+            ways = [
+                (label, d)
+                for label in self._types
+                for d, name in (("fwd", "OUT"), ("rev", "IN"))
+                if direction in (name, "BOTH")
+            ]
+            for choice in combinations_with_replacement(ways, least):
+                ends = [f"?_y{i}" for i in range(least)]
+                body = [at(inside, "?_x")]
+                for hop, n in zip(choice, ends):
+                    body += [self._edge(hop, "?_x", n), at(inside, n)]
+                for (h1, n1), (h2, n2) in combinations(zip(choice, ends), 2):
+                    body += [("cmp", "≠", n1, n2)] if h1 == h2 else []
+                self._rule(kept, (*args, "?_x"), body)
+        else:
+            ways_of = {"from": ("fwd",), "to": ("rev",), "between": ("fwd", "rev")}
+            cones = []
+            for alias, d in zip(criterion[1:], ways_of[criterion[0]]):
+                cones.append(self._new("cone"))
+                first = at(inside, f"?{alias}")
+                self._rule(cones[-1], (*args, f"?{alias}"), [first])
+                for label in self._types:
+                    step = self._edge((label, d), "?_x", "?_y")
+                    body = [at(cones[-1], "?_x"), step, at(inside, "?_y")]
+                    self._rule(cones[-1], (*args, "?_y"), body)
+            self._rule(kept, (*args, "?_x"), [at(c, "?_x") for c in cones])
+        lost, trimmed = self._new("lost"), self._new("join")
+        for v in args:  # an alias on a node that is gone; NULL is on none
+            off = [("cmp", "≠", v, NULL), ("neg", kept, (*args, v))]
+            self._rule(lost, args, [("pos", dom, args), *off])
+        self._rule(trimmed, args, [("pos", dom, args), ("neg", lost, args)])
+        return trimmed, at(kept, "?_x")
+
     def _leaf(self, q: Q) -> str:
         _, start, joins, where, select, at = q
         self._at, self._edges = at, {}
         scope: Scope = tuple(start)
         dom = self._new("join")
         self._rule(dom, _vars(scope), [("pos", "node", (v,)) for v in _vars(scope)])
-        for a, pattern, b, optional in joins:
+        graph: Lit = ("pos", "node", ("?_x",))
+        for join in joins:
+            if join[0] == "trim":
+                dom, graph = self._trim(join[1], scope, dom, graph)
+                continue
+            a, pattern, b, optional = join
             ends, wider, args = self._between(pattern), self._new("join"), _vars(scope)
             before: Lit = ("pos", dom, args)
             self._rule(
