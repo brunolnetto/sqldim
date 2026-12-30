@@ -1,0 +1,131 @@
+# The simulated shop of the DGM-AB dataset (AB-04, #204), for SOSE:
+#
+#     sose commerce-export --config tests/dgm_ab/sose/commerce.toml --output DIR
+#
+# The numbers are assumptions, not measurements of a real shop.  Some of them are
+# there because the reference model cannot hold what would happen without them.
+# projection.py refuses an export in which it does:
+#
+# * every visitor signs in (link_probability) and nobody cancels (after_purchase);
+# * the warehouses have stock enough that no parcel leaves with units short;
+# * the shop counts an order as delivered after the slowest possible parcel
+#   (delivery_lead_time), so no unit is returned before it arrived.
+#
+# The cut is at an hour when some work is open: an order not shipped, a line shipped
+# in part, and a parcel that is late and has not arrived.
+
+organization_id = "dgm_ab"
+root_seed = 204
+cutoff = "P88D"
+
+[storefront]
+start_at = "2024-01-15T00:00:00+00:00"
+tick_step = "PT1H"
+step_interval = "PT1H"
+cancellation_window = "PT2H"
+cancel_after = "PT1H"
+delivery_lead_time = "P12D"
+return_window = "P30D"
+return_after = "P3D"
+return_transit = "P2D"
+sessions = []  # no scripted visit: the workload makes them
+skus = [
+  { key = "trail_boot", unit_price_minor = 8990, allocation = 100000, weight = 3.0, brand = "Acme", category = "hiking_boots" },
+  { key = "sneaker", unit_price_minor = 4550, allocation = 100000, weight = 4.0, brand = "Acme", category = "shoes" },
+  { key = "tote", unit_price_minor = 3000, allocation = 100000, weight = 2.0, brand = "Bora", category = "bags" },
+  { key = "gift_wrap", unit_price_minor = 10, allocation = 100000, weight = 2.0, brand = "Bora" },
+]
+categories = [
+  { key = "all" },
+  { key = "shoes", parent = "all" },
+  { key = "boots", parent = "shoes" },
+  { key = "hiking_boots", parent = "boots" },
+  { key = "bags", parent = "all" },
+]
+accounts = { size = 60, link_probability = 1.0, change_probability = 0.15 }
+delivery_promise = { days = [3, 6], missing_probability = 0.1 }
+item_returns = { line_probability = 0.8, second_return_after = "P7D", second_return_probability = 0.6 }
+campaign_contacts = { prior_window = "P7D" }
+
+[workload]
+arrival = { kind = "poisson", rate = 5.0, per = "P1D" }
+horizon = { until = "P88D" }
+
+[workload.decisions]
+browse = { view_product = 0.35, add_to_cart = 0.5, leave = 0.15 }
+cart = { keep_browsing = 0.3, add_viewed = 0.25, remove_item = 0.02, checkout = 0.38, abandon_cart = 0.05 }
+pay = { submit_payment = 0.95, abandon_checkout = 0.05 }
+authorization = { authorize = 0.95, decline = 0.05 }
+after_purchase = { keep_order = 0.75, cancel_order = 0.0, return_order = 0.25 }
+
+[warehouse_fulfillment.storefront_intake]
+handling_time = "PT12H"
+split_probability = 0.3
+backorder_delay_min = "PT24H"
+backorder_delay_max = "PT72H"
+
+[warehouse_management.network]
+adjustment_probability = 0.05
+warehouses = [
+  { name = "main", country = "BR", substitute = "port" },
+  { name = "port", country = "BR", substitute = "main" },
+  { name = "hill", country = "BR" },
+  { name = "coast", country = "UY" },
+]
+routes = [
+  { origin = "main", destination = "port", hours = 4.0 },
+  { origin = "main", destination = "hill", hours = 1.5 },
+  { origin = "port", destination = "coast", hours = 1.0 },
+  { origin = "hill", destination = "coast", hours = 2.0 },
+]
+stock = [
+  { warehouse = "main", sku = "trail_boot", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "main", sku = "sneaker", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "main", sku = "tote", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "main", sku = "gift_wrap", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "port", sku = "trail_boot", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "port", sku = "sneaker", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "port", sku = "tote", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "port", sku = "gift_wrap", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "hill", sku = "trail_boot", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "hill", sku = "sneaker", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "hill", sku = "tote", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "hill", sku = "gift_wrap", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "coast", sku = "trail_boot", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "coast", sku = "sneaker", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "coast", sku = "tote", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+  { warehouse = "coast", sku = "gift_wrap", opening = 40, reorder_point = 30, reorder_quantity = 20 },
+]
+
+[p2p.population]
+suppliers = [
+  { supplier = "one", name = "One" },
+  { supplier = "two", name = "Two" },
+  { supplier = "three", name = "Three" },
+]
+contracts = [
+  { supplier = "one", sku = "trail_boot", unit_price_minor = 4100, currency = "BRL", lead_time = "P5D", valid_to = "2024-04-01T00:00:00+00:00" },
+  { supplier = "two", sku = "trail_boot", unit_price_minor = 3950, currency = "BRL", lead_time = "P7D", valid_from = "2024-04-01T00:00:00+00:00" },
+  { supplier = "one", sku = "sneaker", unit_price_minor = 2000, currency = "BRL", lead_time = "P5D" },
+  { supplier = "three", sku = "sneaker", unit_price_minor = 2100, currency = "BRL", lead_time = "P4D", valid_from = "2024-02-01T00:00:00+00:00", valid_to = "2024-03-01T00:00:00+00:00" },
+  { supplier = "three", sku = "tote", unit_price_minor = 1200, currency = "BRL", lead_time = "P6D" },
+  { supplier = "two", sku = "gift_wrap", unit_price_minor = 3, currency = "BRL", lead_time = "P3D" },
+]
+
+[logistics.fulfillment_intake]
+currency = "BRL"
+hubs = ["hub-north", "hub-south"]
+pickup_delay_min = "PT10M"
+pickup_delay_max = "PT1H"
+leg_time_min = "PT2H"
+leg_time_max = "PT12H"
+delay_probability = 0.15
+delay_min = "PT6H"
+delay_max = "PT24H"
+carrier_change_probability = 0.2
+freight_delay_min = "P1D"
+freight_delay_max = "P20D"
+carriers = [
+  { key = "fast", weight = 2.0, promised_transit = "PT48H", freight_base_minor = 1250, freight_per_unit_minor = 155 },
+  { key = "far", weight = 1.0, promised_transit = "PT72H", freight_base_minor = 990, freight_per_unit_minor = 85 },
+]

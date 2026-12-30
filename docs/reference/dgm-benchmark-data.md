@@ -6,14 +6,18 @@ must satisfy (issue #203). The columns and their types are in the
 rows, a small shop that shows the difficult situations, and data that must be
 refused.
 
-The shop is written by hand and has 8 order lines. It is not the dataset of the
-benchmark, which is #204 and must satisfy the same contract.
+The shop is written by hand and has 8 order lines. The dataset of the benchmark
+is another one, made by a [simulation](#the-simulated-dataset), and must satisfy
+the same contract.
 
 | Part | File |
 |---|---|
 | The contract | `tests/dgm_ab/contract.py` |
 | The shop, the edge cases and the invalid data | `tests/dgm_ab/edge_data.py` |
 | The checks | `tests/dgm_ab/test_contract.py` |
+| The simulated shop: its configuration | `tests/dgm_ab/sose/commerce.toml` |
+| From the simulation to the tables | `tests/dgm_ab/projection.py` |
+| Which edge cases a database has | `tests/dgm_ab/situations.py` |
 
 Tables marked *generated* come from those files. Regenerate them with
 `PYTHONPATH=. python -m tests.dgm_ab.data_page --write`; a test fails when they
@@ -239,6 +243,73 @@ above is broken by at least one of them.
 
 <!-- END GENERATED -->
 
+## The simulated dataset
+
+The rows come from [SOSE](https://github.com/brunolnetto/sose), which simulates an
+online shop, its warehouses, carriers and suppliers. SOSE exports what happened.
+`projection.py` turns that into the tables of the model:
+
+```bash
+sose commerce-export --config tests/dgm_ab/sose/commerce.toml --output DIR
+PYTHONPATH=. python -m tests.dgm_ab.projection DIR
+```
+
+The second command prints the rows of each table, the rules that they break, and
+the edge cases that they do not have. The data is not in the repository yet
+(#204).
+
+The projection adds no row that the simulation did not produce, except the
+calendar. These choices are its own:
+
+- **Parcels.** A parcel is one row for each item in it, and so is each of its
+  scans. A parcel with two items gives each scan twice.
+- **Freight.** The carrier sends one bill for a parcel. The items share it in
+  proportion to their units, in whole cents that add up to the bill.
+- **Campaigns.** Every contact before an order has the same credit.
+- **Returns.** A return is a row when the units are back, not when they are asked
+  for.
+- **Stock.** The stock of a day is that of its end. Units on order are those asked
+  of the suppliers and not received, over all warehouses.
+- **Warehouse.** The warehouse of a parcel is the one that sent it, also when
+  another one supplied some of the units.
+- **Names.** SOSE names no person, product or carrier. The name of a customer is a
+  number, and the others repeat the key.
+
+### Records that are refused
+
+The model has no place for these records. An export that has one is refused, so
+nothing is left out in silence. The configuration is chosen so that they do not
+happen.
+
+<!-- BEGIN GENERATED: tests/dgm_ab/data_page.py refused -->
+
+| Record | Why |
+|---|---|
+| `order-without-account` | An order of a visitor who did not sign in has no customer. |
+| `cancelled-order` | The model has no status of an order, so a cancelled one would count as a sale. |
+| `short-pick` | The carrier delivered units that the warehouse did not have. |
+| `several-currencies` | The model has no currency, so all amounts must share one. |
+| `unknown-reading` | A kind of reading that the projection does not know. |
+
+<!-- END GENERATED -->
+
+### Edge cases that it cannot have
+
+The simulation does not produce these situations. Only the shop written by hand
+has them.
+
+<!-- BEGIN GENERATED: tests/dgm_ab/data_page.py not_simulated -->
+
+| Case | Situation | Why the simulation has none |
+|---|---|---|
+| `customer-left` | A customer with no current version | No account is ever closed. |
+| `late-event` | A scan that is loaded after later scans | A reading is recorded in the order in which it happened. |
+| `exception-before-arrival` | A parcel with an exception that still arrived | A parcel can be delayed, and no reading says so. |
+| `stock-dates` | Warehouses counted on different days | The stock of every warehouse is known at the end of every day. |
+| `cause-across-parcels` | An exception that led to one in another parcel | The cause of a reading is in the same parcel. |
+
+<!-- END GENERATED -->
+
 ## Limits
 
 - The contract says what is valid in this shop. Some rules are choices of the
@@ -246,5 +317,5 @@ above is broken by at least one of them.
   no gap between two versions.
 - The shop shows each situation once or twice. It says nothing about volume,
   skew or performance.
-- A valid dataset can still lack a situation. The contract finds wrong rows. It
-  does not find missing cases.
+- A valid dataset can still lack a situation. The contract finds wrong rows, and
+  `situations.py` finds missing cases.
