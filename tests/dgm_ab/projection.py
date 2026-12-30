@@ -70,11 +70,8 @@ READS: dict[str, dict[str, str]] = {
     "entity.warehouse_network_site": _text("name", "country", "substitute"),
     "entity.warehouse_network_route": {
         **_text("origin", "destination"), "hours": "DOUBLE"},
-    "entity.warehouse_stock_position": {
-        **_text("entity_id", "warehouse", "sku", "created_at"),
-        "opening_on_hand": _INT},
-    "entity.warehouse_stock_movement": {
-        **_text("position_id", "moved_at"), "quantity": _INT},
+    "entity.warehouse_stock_count": {
+        **_text("warehouse", "sku", "counted_at"), "counted_units": _INT},
     "entity.warehouse_stock_pick": {**_text("entity_id"), "units_short": _INT},
     "entity.warehouse_replenishment": {
         **_text("sku", "state", "ordered_at", "received_at", "cancelled_at"),
@@ -96,8 +93,9 @@ STATUS = {
     "hub_departure": "IN_TRANSIT",
     "out_for_delivery": "IN_TRANSIT",
     "delivered": "DELIVERED",
+    "exception": "EXCEPTION",
 }
-"""The status of each kind of reading.  SOSE records no kind for an exception."""
+"""The status of each kind of reading."""
 
 _KINDS = ", ".join(f"'{k}'" for k in STATUS)
 
@@ -126,18 +124,22 @@ REFUSED: dict[str, tuple[str, str]] = {
         "A kind of reading that the projection does not know.",
         f"""SELECT DISTINCT kind FROM src.logistics_route_reading
             WHERE kind NOT IN ({_KINDS})"""),
+    "unknown-cause": (
+        "Only the first reading of a parcel may have a cause that is not a reading: "
+        "the hand-over.",
+        """SELECT r.entity_id FROM src.logistics_route_reading r
+           LEFT JOIN src.logistics_route_reading c ON c.entity_id = r.causation_id
+           WHERE r.sequence > 1 AND c.entity_id IS NULL"""),
 }  # fmt: skip
 """Records that the model cannot hold: why, and the query that finds them."""
 
 
 NOT_SIMULATED: dict[str, str] = {
-    "customer-left": "No account is ever closed.",
-    "late-event": "A reading is recorded in the order in which it happened.",
-    "exception-before-arrival": "A parcel can be delayed, and no reading says so.",
-    "stock-dates": "The stock of every warehouse is known at the end of every day.",
-    "cause-across-parcels": "The cause of a reading is in the same parcel.",
+    "late-event": "A reading is recorded in the order in which it happened (sose#1060).",
+    "cause-across-parcels": "The cause of a reading is in the same parcel (sose#1059).",
 }
-"""Edge cases that no configuration of SOSE 0.14.0 produces, and why."""
+"""Edge cases that no configuration of SOSE produces yet, why, and the issue that
+asks for each.  The projection already reads the records that they need."""
 
 
 class ExportRefused(ValueError):
@@ -216,6 +218,7 @@ _VIEWS: dict[str, str] = {
                src.utc(o.placed_at) AS instant,
                CAST(src.utc(o.promised_delivery_at) AS DATE) AS promised_on
         FROM src.storefront_order o, unnest(range(1, len(o.lines) + 1)) u(i)""",
+    # A version ends when the next one starts, or when the account is closed.
     "version": """
         SELECT row_number() OVER (ORDER BY a.account_number, r.revision) AS id,
                a.entity_id AS account_id, a.account_number, a.birth_year,
@@ -226,7 +229,7 @@ _VIEWS: dict[str, str] = {
         JOIN src.storefront_account_revision_state b
           ON b.entity_id = r.entity_id AND b.state = 'effective'
         LEFT JOIN src.storefront_account_revision_state e
-          ON e.entity_id = r.entity_id AND e.state = 'superseded'""",
+          ON e.entity_id = r.entity_id AND e.state IN ('superseded', 'ended')""",
     # One bill for each parcel, shared by its items in proportion to the units.
     # The parts are whole cents and add up to the bill.
     "parcel_line": """
@@ -246,19 +249,13 @@ _VIEWS: dict[str, str] = {
     # for each item in the parcel.
     "scan": """
         SELECT r.entity_id || '/' || split_part(p.id, '/', 2) AS id,
-               r.causation_id || '/' || split_part(p.id, '/', 2) AS cause_id,
+               r.entity_id AS reading, r.causation_id AS cause, delivery_id,
                p.id AS parcel_line, p.due_at, r.carrier, r.kind,
                src.utc(r.observed_at) AS instant, src.utc(s.entered_at) AS loaded_at
         FROM src.logistics_route_reading r
         JOIN src.parcel_line p USING (delivery_id)
         JOIN src.logistics_route_reading_state s
           ON s.entity_id = r.entity_id AND s.state = 'recorded'""",
-    # The days that the simulation saw to their end.
-    "closed_day": """
-        SELECT CAST(range AS DATE) AS day, range + INTERVAL 1 DAY AS closes
-        FROM range((SELECT date_trunc('day', MIN(src.utc(created_at)))
-                    FROM src.warehouse_stock_position),
-                   (SELECT date_trunc('day', instant) FROM src.cut), INTERVAL 1 DAY)""",
 }
 
 _STATUS = " ".join(f"WHEN '{kind}' THEN '{status}'" for kind, status in STATUS.items())
@@ -311,20 +308,17 @@ TABLES: dict[str, str] = {
                LEAD(id) OVER (PARTITION BY parcel_line ORDER BY instant), carrier,
                CASE kind {_STATUS} END, instant <= due_at, instant, loaded_at
         FROM src.scan""",
-    # The stock at the end of each day: the opening and the movements since.
+    # Each count of a warehouse.  One made at midnight is of the day that ends.
     # On order: asked of the suppliers and not received, over every warehouse.
     "fact_inventory_snapshot": """
-        SELECT d.day, p.warehouse, p.sku,
-               p.opening_on_hand + coalesce((
-                   SELECT SUM(m.quantity) FROM src.warehouse_stock_movement m
-                   WHERE m.position_id = p.entity_id
-                     AND src.utc(m.moved_at) < d.closes), 0),
+        SELECT CAST(c.at - INTERVAL 1 MICROSECOND AS DATE), warehouse, sku,
+               counted_units,
                coalesce((
                    SELECT SUM(r.quantity) FROM src.warehouse_replenishment r
-                   WHERE r.sku = p.sku AND src.utc(r.ordered_at) < d.closes
-                     AND coalesce(src.utc(r.received_at) >= d.closes, TRUE)
-                     AND coalesce(src.utc(r.cancelled_at) >= d.closes, TRUE)), 0)
-        FROM src.closed_day d, src.warehouse_stock_position p""",
+                   WHERE r.sku = c.sku AND src.utc(r.ordered_at) < c.at
+                     AND coalesce(src.utc(r.received_at) >= c.at, TRUE)
+                     AND coalesce(src.utc(r.cancelled_at) >= c.at, TRUE)), 0)
+        FROM (SELECT *, src.utc(counted_at) AS at FROM src.warehouse_stock_count) c""",
     "bridge_product_supplier": """
         SELECT sku, supplier, src.utc(valid_from), src.utc(valid_to)
         FROM src.p2p_supply_contract""",
@@ -336,10 +330,12 @@ TABLES: dict[str, str] = {
         GROUP BY l.id, c.campaign_key""",
     "bridge_warehouse_route": """
         SELECT origin, destination, hours FROM src.warehouse_network_route""",
-    # The cause of the first scan is the hand-over, which is not a scan.
+    # The cause of the first scan is the hand-over, which is not a scan.  In one
+    # parcel, the scans of an item cause those of the same item.  A problem that
+    # comes from another parcel comes from all of it, and reaches every item.
     "bridge_event_cause": """
-        SELECT s.cause_id, s.id FROM src.scan s
-        WHERE s.cause_id IN (SELECT id FROM src.scan)""",
+        SELECT c.id, e.id FROM src.scan e JOIN src.scan c ON c.reading = e.cause
+        WHERE c.parcel_line = e.parcel_line OR c.delivery_id <> e.delivery_id""",
     # Every day of the months in which something happens.
     "dim_date": """
         SELECT d, strftime(d, '%Y-%m'), year(d) || '-Q' || quarter(d), year(d)
@@ -361,11 +357,8 @@ def project(export: Path) -> duckdb.DuckDBPyConnection:
     try:
         _load(con, export)
         _refuse(con)
-        cut = json.loads((export / MANIFEST).read_text(encoding="utf-8"))["cut"]
         for statement in (*_MACROS, *model.ddl()):
             con.execute(statement)
-        con.execute("CREATE TABLE src.cut AS SELECT src.utc(?) AS instant",
-                    [cut["logical_time"]])  # fmt: skip
         for name, sql in _VIEWS.items():
             con.execute(f"CREATE TABLE src.{name} AS {sql}")
         for table, sql in TABLES.items():

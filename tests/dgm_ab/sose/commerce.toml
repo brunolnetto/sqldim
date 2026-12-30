@@ -6,10 +6,13 @@
 # there because the reference model cannot hold what would happen without them.
 # projection.py refuses an export in which it does:
 #
-# * every visitor signs in (link_probability) and nobody cancels (after_purchase);
+# * every visitor signs in (link_probability), or leaves if the account is closed
+#   (closed_account_visits), and nobody cancels (after_purchase);
 # * the warehouses have stock enough that no parcel leaves with units short;
 # * the shop counts an order as delivered after the slowest possible parcel
 #   (delivery_lead_time), so no unit is returned before it arrived.
+#
+# The main warehouse counts its stock every day, and each other one on its own days.
 #
 # The cut is at an hour when some work is open: an order not shipped, a line shipped
 # in part, and a parcel that is late and has not arrived.
@@ -42,7 +45,7 @@ categories = [
   { key = "hiking_boots", parent = "boots" },
   { key = "bags", parent = "all" },
 ]
-accounts = { size = 60, link_probability = 1.0, change_probability = 0.15 }
+accounts = { size = 60, link_probability = 1.0, change_probability = 0.15, checkout_change_probability = 0.1, closure_probability = 0.15, closed_account_visits = "leave" }
 delivery_promise = { days = [3, 6], missing_probability = 0.1 }
 item_returns = { line_probability = 0.8, second_return_after = "P7D", second_return_probability = 0.6 }
 campaign_contacts = { prior_window = "P7D" }
@@ -66,6 +69,11 @@ backorder_delay_max = "PT72H"
 
 [warehouse_management.network]
 adjustment_probability = 0.05
+count_calendars = [
+  { warehouse = "port", every_days = 7 },
+  { warehouse = "hill", every_days = 7, first_day = 4 },
+  { warehouse = "coast", every_days = 10 },
+]
 warehouses = [
   { name = "main", country = "BR", substitute = "port" },
   { name = "port", country = "BR", substitute = "main" },
@@ -123,6 +131,7 @@ delay_probability = 0.15
 delay_min = "PT6H"
 delay_max = "PT24H"
 carrier_change_probability = 0.2
+route_exceptions = { probability = 0.6 }
 freight_delay_min = "P1D"
 freight_delay_max = "P20D"
 carriers = [

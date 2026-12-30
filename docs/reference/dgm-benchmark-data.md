@@ -268,8 +268,12 @@ calendar. These choices are its own:
 - **Campaigns.** Every contact before an order has the same credit.
 - **Returns.** A return is a row when the units are back, not when they are asked
   for.
-- **Stock.** The stock of a day is that of its end. Units on order are those asked
-  of the suppliers and not received, over all warehouses.
+- **Stock.** A row is a count, and each warehouse has its own days to count. A
+  count at midnight is of the day that ends. Units on order are those asked of the
+  suppliers and not received, over all warehouses.
+- **Causes.** The scan of an item is caused by the scan before it of the same item.
+  A problem that comes from another parcel comes from all of its items, and reaches
+  every item of this one.
 - **Warehouse.** The warehouse of a parcel is the one that sent it, also when
   another one supplied some of the units.
 - **Names.** SOSE names no person, product or carrier. The name of a customer is a
@@ -291,23 +295,21 @@ happen.
 | `several-currencies` | The model has no currency, so all amounts must share one. |
 | `cancelled-reorder-without-date` | Until when a cancelled reorder was on order is not known. |
 | `unknown-reading` | A kind of reading that the projection does not know. |
+| `unknown-cause` | Only the first reading of a parcel may have a cause that is not a reading: the hand-over. |
 
 <!-- END GENERATED -->
 
-### Edge cases that it cannot have
+### Edge cases that it does not have yet
 
-The simulation does not produce these situations. Only the shop written by hand
-has them.
+The simulation does not produce these situations yet. Until it does, only the shop
+written by hand has them. The projection already reads the records that they need.
 
 <!-- BEGIN GENERATED: tests/dgm_ab/data_page.py not_simulated -->
 
 | Case | Situation | Why the simulation has none |
 |---|---|---|
-| `customer-left` | A customer with no current version | No account is ever closed. |
-| `late-event` | A scan that is loaded after later scans | A reading is recorded in the order in which it happened. |
-| `exception-before-arrival` | A parcel with an exception that still arrived | A parcel can be delayed, and no reading says so. |
-| `stock-dates` | Warehouses counted on different days | The stock of every warehouse is known at the end of every day. |
-| `cause-across-parcels` | An exception that led to one in another parcel | The cause of a reading is in the same parcel. |
+| `late-event` | A scan that is loaded after later scans | A reading is recorded in the order in which it happened (sose#1060). |
+| `cause-across-parcels` | An exception that led to one in another parcel | The cause of a reading is in the same parcel (sose#1059). |
 
 <!-- END GENERATED -->
 

@@ -29,9 +29,17 @@ def _entered(entity: str, state: str, at: str) -> dict[str, str]:
     return {"entity_id": entity, "state": state, "entered_at": at}
 
 
-def _reading(n: int, kind: str, at: str, cause: str, carrier: str) -> dict[str, Any]:
-    return {"entity_id": f"R{n}", "delivery_id": "D1", "sequence": n, "kind": kind,
-            "carrier": carrier, "observed_at": at, "causation_id": cause}  # fmt: skip
+def _reading(key: str, kind: str, at: str, cause: str, carrier: str) -> dict[str, Any]:
+    """Reading ``R2`` is the second one of parcel D1, and ``Q2`` that of D2."""
+    parcel = {"R": "D1", "Q": "D2"}[key[0]]
+    return {"entity_id": key, "delivery_id": parcel, "sequence": int(key[1]),
+            "kind": kind, "carrier": carrier, "observed_at": at,
+            "causation_id": cause}  # fmt: skip
+
+
+def _count(warehouse: str, at: str, units: int) -> dict[str, Any]:
+    return {"warehouse": warehouse, "sku": "boot", "counted_at": f"{at}:00+00:00",
+            "counted_units": units}  # fmt: skip
 
 
 def _returned(key: str, quantity: int, cents: int, reason: str | None) -> dict:
@@ -66,6 +74,7 @@ RECORDS: Records = {
         _entered("V1", "superseded", "2024-01-10T08:00:00+00:00"),
         _entered("V2", "effective", "2024-01-10T08:00:00+00:00"),
         _entered("V3", "effective", "2024-01-02T08:00:00+00:00"),
+        _entered("V3", "ended", "2024-01-12T08:00:00+00:00"),  # the account is closed
     ],
     "entity.storefront_category": [
         {"entity_id": "K1", "category_key": "all", "parent_category_id": None},
@@ -111,14 +120,21 @@ RECORDS: Records = {
          "items": [{"line": 0, "quantity": 1, "sku": "boot"}]},
     ],
     "entity.logistics_route_reading": [
-        _reading(1, "picked_up", "2024-01-03T10:20:00+00:00", "message", "fast"),
-        _reading(2, "carrier_handoff", "2024-01-04T09:00:00+00:00", "R1", "far"),
-        _reading(3, "delivered", "2024-01-05T10:00:01+00:00", "R2", "far"),
+        _reading("R1", "picked_up", "2024-01-03T10:20:00+00:00", "message", "fast"),
+        _reading("R2", "carrier_handoff", "2024-01-04T09:00:00+00:00", "R1", "far"),
+        _reading("R3", "exception", "2024-01-04T12:00:00+00:00", "R2", "far"),
+        _reading("R4", "delivered", "2024-01-05T10:00:01+00:00", "R3", "far"),
+        # the problem of D1 reaches D2, and is known before the pickup of D2
+        _reading("Q1", "picked_up", "2024-01-04T10:30:00+00:00", "message", "far"),
+        _reading("Q2", "exception", "2024-01-04T12:30:00+00:00", "R3", "far"),
     ],
     "state_entry.logistics_route_reading": [
         _entered("R1", "recorded", "2024-01-03T11:00:00+00:00"),
         _entered("R2", "recorded", "2024-01-04T09:00:00+00:00"),
-        _entered("R3", "recorded", "2024-01-05T11:00:00+00:00"),
+        _entered("R3", "recorded", "2024-01-04T13:00:00+00:00"),
+        _entered("R4", "recorded", "2024-01-05T11:00:00+00:00"),
+        _entered("Q1", "recorded", "2024-01-04T15:00:00+00:00"),
+        _entered("Q2", "recorded", "2024-01-04T13:00:00+00:00"),
     ],
     "entity.logistics_freight_charge": [
         {"delivery_id": "D1", "currency": "BRL", "amount_minor": 1001},
@@ -130,15 +146,13 @@ RECORDS: Records = {
     "entity.warehouse_network_route": [
         {"origin": "main", "destination": "port", "hours": 1.5},
     ],
-    "entity.warehouse_stock_position": [
-        {"entity_id": "P1", "warehouse": "main", "sku": "boot", "opening_on_hand": 10,
-         "created_at": "2024-01-01T00:00:00+00:00"},
-        {"entity_id": "P2", "warehouse": "port", "sku": "boot", "opening_on_hand": 4,
-         "created_at": "2024-01-01T00:00:00+00:00"},
-    ],
-    "entity.warehouse_stock_movement": [
-        {"position_id": "P1", "quantity": -2, "moved_at": at}
-        for at in ("2024-01-02T00:00:00+00:00", "2024-01-03T10:00:00+00:00")
+    "entity.warehouse_stock_count": [
+        _count("main", "2024-01-02T00:00", 10),
+        _count("main", "2024-01-04T00:00", 6),
+        _count("main", "2024-01-06T00:00", 5),
+        _count("port", "2024-01-06T12:00", 4),
+        _count("port", "2024-01-08T10:00", 3),
+        _count("port", "2024-01-12T00:00", 2),
     ],
     "entity.warehouse_stock_pick": [{"entity_id": "W1", "units_short": 0}],
     "entity.warehouse_replenishment": [
@@ -201,8 +215,8 @@ def test_versions_are_numbered_and_meet(con: duckdb.DuckDBPyConnection) -> None:
     assert rows(con, "dim_customer") == [
         (1, "A1", "Customer 1", "north", "home", 1990, start, change, False),
         (2, "A1", "Customer 1", "south", "home", 1990, change, None, True),
-        (3, "A2", "Customer 2", "north", "home", None, datetime(2024, 1, 2, 8), None,
-         True),
+        (3, "A2", "Customer 2", "north", "home", None, datetime(2024, 1, 2, 8),
+         datetime(2024, 1, 12, 8), False),  # closed: no version is current
     ]  # fmt: skip
 
 
@@ -239,19 +253,36 @@ def test_a_scan_is_one_row_for_each_item_of_the_parcel(
 ) -> None:
     some = "event_id, shipment_line_id, next_event_id, carrier_id, status, on_time"
     assert rows(con, "fact_delivery_event", some) == [
+        ("Q1/0", "D2/0", "Q2/0", "far", "PICKED_UP", True),
+        ("Q2/0", "D2/0", None, "far", "EXCEPTION", True),
         ("R1/0", "D1/0", "R2/0", "fast", "PICKED_UP", True),
         ("R1/1", "D1/1", "R2/1", "fast", "PICKED_UP", True),
         ("R2/0", "D1/0", "R3/0", "far", "IN_TRANSIT", True),
         ("R2/1", "D1/1", "R3/1", "far", "IN_TRANSIT", True),
-        ("R3/0", "D1/0", None, "far", "DELIVERED", False),  # one second late
-        ("R3/1", "D1/1", None, "far", "DELIVERED", False),
+        ("R3/0", "D1/0", "R4/0", "far", "EXCEPTION", True),
+        ("R3/1", "D1/1", "R4/1", "far", "EXCEPTION", True),
+        ("R4/0", "D1/0", None, "far", "DELIVERED", False),  # one second late
+        ("R4/1", "D1/1", None, "far", "DELIVERED", False),
     ]
     assert rows(con, "fact_delivery_event", "DISTINCT occurred_at, loaded_at")[0] == (
         datetime(2024, 1, 3, 10, 20),
         datetime(2024, 1, 3, 11),
     )
-    causes = [("R1/0", "R2/0"), ("R1/1", "R2/1"), ("R2/0", "R3/0"), ("R2/1", "R3/1")]
-    assert rows(con, "bridge_event_cause") == causes
+
+
+def test_a_cause_is_of_the_same_item_or_of_all_items_of_another_parcel(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    assert rows(con, "bridge_event_cause") == [
+        ("R1/0", "R2/0"),
+        ("R1/1", "R2/1"),
+        ("R2/0", "R3/0"),
+        ("R2/1", "R3/1"),
+        ("R3/0", "Q2/0"),
+        ("R3/0", "R4/0"),
+        ("R3/1", "Q2/0"),
+        ("R3/1", "R4/1"),
+    ]
 
 
 def test_a_return_counts_when_the_units_are_back(
@@ -264,18 +295,16 @@ def test_a_return_counts_when_the_units_are_back(
     ]
 
 
-def test_stock_is_read_at_the_end_of_each_day(con: duckdb.DuckDBPyConnection) -> None:
-    """A movement at midnight belongs to the day that starts."""
-    stock = {
-        (day.day, w): (n, ordered)
-        for day, w, _, n, ordered in rows(con, "fact_inventory_snapshot")
-    }
-    assert {d for d, _ in stock} == set(range(1, 12))  # the 12th did not end
-    assert [stock[d, "main"][0] for d in (1, 2, 3, 11)] == [10, 8, 6, 6]
-    assert {stock[d, "port"][0] for d in range(1, 12)} == {4}
-    for w in ("main", "port"):  # a figure of the network, the same in each warehouse
-        ordered = [stock[d, w][1] for d in range(1, 12)]
-        assert ordered == [0, 5, 5, 0, 7, 0, 0, 9, 9, 9, 9]
+def test_stock_is_what_each_count_found(con: duckdb.DuckDBPyConnection) -> None:
+    """A count at midnight is of the day that ends, and before what happens then."""
+    assert rows(con, "fact_inventory_snapshot") == [
+        (date(2024, 1, 1), "main", "boot", 10, 0),
+        (date(2024, 1, 3), "main", "boot", 6, 5),  # received at that midnight
+        (date(2024, 1, 5), "main", "boot", 5, 7),
+        (date(2024, 1, 6), "port", "boot", 4, 0),  # cancelled at 10:00
+        (date(2024, 1, 8), "port", "boot", 3, 0),  # ordered at that instant
+        (date(2024, 1, 11), "port", "boot", 2, 9),
+    ]
 
 
 def test_the_other_tables(con: duckdb.DuckDBPyConnection) -> None:
@@ -331,6 +360,9 @@ BAD: dict[str, Callable[[Records], None]] = {
         "entity.warehouse_replenishment", "state", "cancelled"
     ),
     "unknown-reading": _set("entity.logistics_route_reading", "kind", "lost"),
+    "unknown-cause": lambda records: records["entity.logistics_route_reading"][
+        1
+    ].update(causation_id="message"),
 }
 
 
@@ -403,6 +435,16 @@ def test_each_edge_case_is_found_in_the_shop() -> None:
 
 def test_what_the_simulation_lacks_is_an_edge_case_of_the_shop() -> None:
     assert set(projection.NOT_SIMULATED) <= set(situations.SITUATIONS)
+
+
+def test_the_records_of_the_hard_cases_become_the_cases(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    """The data is not missing them because of the projection."""
+    hard = {"customer-left", "late-event", "exception-before-arrival", "stock-dates",
+            "cause-across-parcels"}  # fmt: skip
+    assert set(projection.NOT_SIMULATED) <= hard
+    assert hard.isdisjoint(situations.missing(con))
 
 
 def test_a_situation_that_is_not_there_is_reported() -> None:
