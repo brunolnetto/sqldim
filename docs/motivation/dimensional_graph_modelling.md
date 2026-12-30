@@ -3343,13 +3343,14 @@ where `∅` (empty result) is the additive identity and `Q_top` (all tuples in `
 
 **Relation to Datalog.** The question algebra is compared below with a precisely defined Datalog class. The result is an inclusion for a stated fragment and a converse for a stated class of programs — not an equivalence.
 
-*Datalog class.* `Datalog¬,≤` denotes Datalog with stratified negation and the built-in comparison predicates `=, ≠, <, ≤` over constants, with safe rules, evaluated under the stratified (perfect-model) semantics [13, 20]. The extensional database is the relational encoding of `G_I` given by the mapping of §2.6: one relation per node type (entity key and properties) and one binary relation per edge type.
+*Datalog class.* `Datalog¬,≤` denotes Datalog with stratified negation and the built-in comparison predicates `=, ≠, <, ≤` over constants, with safe rules, evaluated under the stratified (perfect-model) semantics [13, 20]. The extensional database is the relational encoding of `G_I` given by the mapping of §2.6: one relation per node type (entity key and properties) and one per edge type (its two ends, its properties and its validity).
 
 *Fragment `F_D` of `Q_algebra`.* A composed query is in `F_D` iff:
 
 ```
-D1  every leaf is a Band 1 query (no GroupBy, Agg, Having, Window or Qualify);
-D2  every ScalarCond compares Refs and constants with =, ≠, <, ≤, >, ≥, IN, IsNull, IsNotNull —
+D1  every leaf is a Band 1 query (no GroupBy, Agg, Having, Window or Qualify) without TrimJoin;
+D2  every ScalarCond compares Refs and constants with =, ≠, <, ≤, >, ≥, IN, IsNull, IsNotNull,
+    and every TemporalOrdering compares Refs and constants, CONCURRENT without a tolerance —
     no ArithExpr, no Func and no depth_alias (they create values outside the database);
 D3  every PathPred is EXISTS with EVENTUALLY, NEXT or UNTIL, or the negation of one —
     i.e. EF, EX, E(·U·) and AG, AX; never EG, AF or A(·U·), whose duals require EG;
@@ -3366,6 +3367,10 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
 *Proof, by construction on the structure of the query.*
 - A conjunction of conditions is the body of one rule; a disjunction is one rule per disjunct; a join of two questions on a key is a rule whose body contains both IDB atoms sharing the key variable.
 - A comparison is a built-in literal. Three-valued semantics is respected by translating the T⁺ form of §6.1: a NULL property is an absent EDB fact, so a comparison on it fails, as in Kleene logic, and `IsNull` is negation of the property's existence.
+- The Join of a leaf is an IDB with one argument per alias. A PathJoin adds an argument: `J′(t̄, y) :- J(t̄), P(x, y)`, where `x` is the alias it starts from and `P` relates the two ends of its path. A CrossJoin has the literals of both sides. A snapshot at an instant reads the edges with `valid_from ≤ τ`, or absent, and `τ < valid_to`, or absent; τ is a constant of the program.
+- A result can hold NULL: the alias of an optional PathJoin without an instance, and a property without a value. The program writes a constant `⊥` that is no value of the database: `J′(t̄, ⊥) :- J(t̄), ¬P′(x)`, with `P′(x) :- P(x, y)`. No EDB fact holds `⊥`, so a comparison on it fails, IsNull is true, and no path starts there. UNION, INTERSECT and EXCEPT treat two NULLs as equal, and so do the rules; a JOIN on a key does not, so its rule also has `k ≠ ⊥`.
+- A `sub_filter` may read the aliases of the Join and those of the paths around it (§3.5). The IDBs of a PathPred then carry these aliases as further arguments, which no rule changes: `Rφ(t̄, x) :- E_e(x, y), Rφ(t̄, y)`. The rules below leave `t̄` out. A nested PathPred is the same construction with one more alias in `t̄`.
+- WITH names the IDB of a result, which later rules read.
 - A fixed-length path is a conjunction of edge literals. Under SIMPLE, the distinctness of its nodes is a conjunction of `≠` literals. Under TRAIL, two edges of one type differ when their sources or their targets do, so distinctness is a union of such conjunctions. A Repeat with finite max is the union of these bodies for each admitted length.
 - NEXT reads the nodes one hop away (§4.1), so EX φ is one rule, whatever the Repeat's bounds are.
 - A Repeat with a one-hop body `e`, `min = 0` and UNBOUNDED max is a unary recursion, with the base and the per-position conditions of the mode:
@@ -3391,7 +3396,7 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
 - Any finite witness extends to a maximal trace, so the finite-trace semantics of §4.1 gives the same answer.
 - In a pattern of several elements, those before the last have a finite length (D4). They are conjunctions of edge literals as above, one body per choice of lengths, that end at the entry node of the last element. A witness among their positions needs only that the last element exists from there: for an UNBOUNDED Repeat, that `min` iterations do (`B`, or nothing for `min = 0`). A witness in the last element is found by its own program, read at the entry node, with φ on every earlier position under UNTIL.
 - In a Join no condition reads the iterations of a Repeat, only its end (§3.2). An UNBOUNDED Repeat anywhere in a path is there the relation between its entry and its exit node, by the same rules without φ, and removing cycles keeps both nodes.
-- A negated PathPred or EXCEPT is a negated IDB literal, placed in a stratum above the IDB it negates. Nesting depth bounds the number of strata, so the program is stratified. Safety holds because every variable of a negated literal is bound by the anchor or by a positive literal of the same rule.
+- A negated PathPred or EXCEPT is a negated IDB literal, placed in a stratum above the IDB it negates. The query is a finite term and an IDB reads only those of its parts, so the program is stratified. Safety holds because every rule of a condition has the IDB of the tuples it is read on, `J(t̄)` or `J(t̄), node(x)`, as a positive literal.
 
 ∎
 
@@ -3400,12 +3405,13 @@ D6  compositions use JOIN, UNION, INTERSECT, EXCEPT and non-recursive WITH.
 An UNBOUNDED Repeat before another element fails for another reason: the instance has to go on after the witness, and the part before the witness and the part after it may not share a node (SIMPLE) or an edge (TRAIL). On `s ⇄ p` with an `f`-edge from `s` only and φ at `p` only, `Repeat(e, 0, UNBOUNDED, SIMPLE)` followed by a hop `f` has the one instance that takes `f` at once, so EF φ is false; the walk `s, p, s` finds the witness and then the `f`-edge. Whether a simple path leads from `s` through a given node `p` to `t` is NP-complete. It contains the problem of two node-disjoint paths `s₁ → t₁` and `s₂ → t₂`, which is NP-complete [33]: let the only edges at a new node `p` be `t₁ → p` and `p → s₂`, and ask for a simple path from `s₁` through `p` to `t₂`. EF φ over such a pattern decides it: φ marks `p`, and the only `f`-edge leaves `t`. So unless PTIME = NP no `Datalog¬,≤` program computes this query under SIMPLE. For TRAIL the fixture `s → q → r → p → q` with an `f`-edge from `r` shows only that the walk rules are wrong.
 
 *Why the other conditions are there.* Without each one, a step of the proof fails:
-- *D1, D2.* An aggregate or an `ArithExpr` can produce a value that is neither in the database nor in the program. A safe program derives no such value [20].
+- *D1, D2.* An aggregate or an `ArithExpr` can produce a value that is neither in the database nor in the program. A safe program derives no such value [20]. A tolerance needs arithmetic too: `|a − b| ≤ 5` holds for 100 and 104 and not for 100 and 108. A `Datalog¬,≤` program sees only the order of the values and its own constants, so where these are smaller it gives both graphs the same nodes.
+- *D1, TrimJoin.* A reachability criterion is a recursion over every edge type. For MIN_DEGREE, SINK_FREE and SOURCE_FREE, §5.2.1 does not say whether removing a node can make another one fail the criterion, so there is no result to translate.
 - *D3.* EG speaks about a whole maximal trace, so cycles cannot be cut from its witness. On `s ⇄ t → w` with φ at `s` and `t` only, the endless walk between `s` and `t` stays in φ, but every maximal simple trace ends at `w`.
 - *D5.* A strategy other than ALL selects instances before the mode reads them, and the rules above read all instances.
 - *D6.* Recursion through EXCEPT, as in `P = N EXCEPT P`, is not stratified, and that equation has no solution.
 
-Only a created value in the result (D1, D2) rules out every `Datalog¬,≤` program; the two NP-complete problems of D4 do so if PTIME ≠ NP. For D3, D5 and D6 the witnesses show that this translation does not apply, not that no program exists.
+Only a created value in the result (D1, D2) and a tolerance (D2) rule out every `Datalog¬,≤` program; the two NP-complete problems of D4 do so if PTIME ≠ NP. For D3, D5 and D6 the witnesses show that this translation does not apply, not that no program exists.
 
 **Theorem 2 (a class of Datalog programs expressible in Q_algebra).** Let a *path-recursive unary program* be a `Datalog¬,≤` program in which:
 - every IDB predicate is unary;
@@ -3419,12 +3425,12 @@ Every IDB of such a program is expressed by a Band 1 query anchored on `x`.
 *Programs outside this class* — IDBs of arity two or more, mutual or non-linear recursion, recursion along a multi-hop pattern or a union of edge types such as `(a | b)*` — are not claimed to be expressible.
 
 **Delimitation — the two sides are not equivalent.**
-- *Q_algebra ⊄ Datalog¬,≤.* "Total revenue per customer", `GroupBy [c.id] Agg SUM(s.revenue)`, returns sums that in general are not values of the database. The least model of a safe Datalog program contains only constants of the program and the database [20], so no `Datalog¬,≤` program computes it. Aggregation (Band 2), windows (Band 3), `ArithExpr`, EG and the A-forms that need it, SignaturePred, the strategies other than ALL, TrailExpr and GraphExpr are all outside `F_D`.
+- *Q_algebra ⊄ Datalog¬,≤.* "Total revenue per customer", `GroupBy [c.id] Agg SUM(s.revenue)`, returns sums that in general are not values of the database. The least model of a safe Datalog program contains only constants of the program and the database [20], so no `Datalog¬,≤` program computes it. Aggregation (Band 2), windows (Band 3), `ArithExpr`, EG and the A-forms that need it, SignaturePred, the strategies other than ALL, TrailExpr and GraphExpr, TrimJoin and CONCURRENT with a tolerance are all outside `F_D`.
 - *Datalog¬,≤ ⊄ Q_algebra* is not established either way. The same-generation program `sg(x,y) :- flat(x,y).  sg(x,y) :- up(x,u), sg(u,v), down(v,y).` defines pairs connected by the non-regular label language `upⁿ flat downⁿ`. The path patterns of §3 describe regular label sequences, and no composition expressing `sg` is known; the converse of Theorem 1 is claimed only for the class of Theorem 2.
 
 **Complexity.**
 
-**Corollary (data complexity of F_D).** For a fixed query in `F_D`, evaluation is in polynomial time in the size of `G_I`, since the program of Theorem 1 depends on the query alone and stratified Datalog with comparisons has polynomial data complexity [20]. The degree of the polynomial grows with `min`, because the predicates of the proof carry the first `min` iterations as arguments.
+**Corollary (data complexity of F_D).** For a fixed query in `F_D`, evaluation is in polynomial time in the size of `G_I`, since the program of Theorem 1 depends on the query alone and stratified Datalog with comparisons has polynomial data complexity [20]. The degree of the polynomial grows with `min`, because the predicates of the proof carry the first `min` iterations as arguments, and with the number of aliases a condition can read.
 
 The bound does not extend beyond `F_D`, and for some constructs a polynomial bound is not expected:
 

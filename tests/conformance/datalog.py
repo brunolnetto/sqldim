@@ -6,7 +6,7 @@ components of the dependency graph, in order), each to its least fixpoint.  It r
 translation that needed either would fail the check instead of passing.
 
 :class:`Translation` builds the program of the proof of Theorem 1 for unary
-Band 1 queries anchored on one node type, read literally:
+Band 1 queries anchored on one node type, read literally (:mod:`fragment` has the rest of ``F_D``):
 
 * a condition is translated in the T⁺ form of §6.1 — one IDB for "TRUE" and
   one for "FALSE" — so a NULL property is an absent EDB fact and NOT swaps
@@ -149,29 +149,23 @@ def _value(t: Any, env: Mapping[str, Any]) -> Any:
     return env[t] if _is_var(t) else t
 
 
-def _match(args: tuple, fact: tuple, env: dict) -> dict | None:
-    out = dict(env)
-    for a, v in zip(args, fact):
-        if _is_var(a):
-            if a in out and out[a] != v:
-                return None
-            out[a] = v
-        elif a != v:
-            return None
-    return out
-
-
 def _compile(rule: Rule) -> tuple:
-    """The positive literals in order, each followed by the negated and
+    """The positive literals in order, each with the places whose value is known
+    before it, the variables it binds with their places, and the negated and
     built-in literals whose variables it completes (filtered early)."""
     (head, head_args), body = rule
     rest = [lit for lit in body if lit[0] != "pos"]
     steps, bound = [], set()
     for _, pred, args in (lit for lit in body if lit[0] == "pos"):
-        bound |= {a for a in args if _is_var(a)}
+        known = [(i, a) for i, a in enumerate(args) if a in bound or not _is_var(a)]
+        new: dict[str, list[int]] = {}
+        for i, a in enumerate(args):
+            if _is_var(a) and a not in bound:
+                new.setdefault(a, []).append(i)
+        bound |= set(new)
         ready = [lit for lit in rest if _vars(lit) <= bound]
         rest = [lit for lit in rest if lit not in ready]
-        steps.append((pred, args, ready))
+        steps.append((pred, known, list(new.items()), ready))
     return head, head_args, steps
 
 
@@ -190,17 +184,21 @@ def _holds(lit: Lit, env: Mapping[str, Any], db: Mapping[str, set]) -> bool:
 def _fire(compiled: tuple, db: Mapping[str, set]) -> set[tuple]:
     _head, head_args, steps = compiled
     envs: list[dict] = [{}]
-    for pred, args, ready in steps:
+    for pred, known, new, ready in steps:
+        index: dict[tuple, list[dict]] = {}
+        for fact in db.get(pred, ()):
+            if all(fact[i] == fact[at[0]] for _, at in new for i in at[1:]):
+                values = {a: fact[at[0]] for a, at in new}
+                index.setdefault(tuple(fact[i] for i, _ in known), []).append(values)
         envs = [
-            e2
+            env
             for e in envs
-            for f in db.get(pred, ())
-            if (e2 := _match(args, f, e)) is not None
-            and all(_holds(lit, e2, db) for lit in ready)
+            for values in index.get(tuple(_value(a, e) for _, a in known), ())
+            if (env := {**e, **values}) and all(_holds(lit, env, db) for lit in ready)
         ]
         if not envs:
             return set()
-    return {tuple(env[a] for a in head_args) for env in envs}
+    return {tuple(_value(a, env) for a in head_args) for env in envs}
 
 
 class Program:

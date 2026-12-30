@@ -491,14 +491,37 @@ CLAIMS: tuple[Claim, ...] = (
         "CLM-8.13-T1",
         "§8.13 Theorem 1 (F_D ⊆ Datalog¬,≤)",
         "Every query in F_D has a stratified Datalog program computing it.",
-        (P,),
-        Status.UNCHECKED,
-        (),
-        note="the translation is executed on a bounded sub-fragment "
-        "(CLM-8.13-TRANSL) and its walk/simple step on its own (CLM-8.13-WALK); "
-        "F_D as a whole — Joins over several anchors and PathJoins, IN, nested "
-        "sub_filters, outer Refs, non-recursive WITH — "
-        "is not. Until #139 the theorem was false: see CLM-8.13-D4",
+        (E, P),
+        Status.HOLDS,
+        (
+            "check:test_claim_datalog_inclusion_of_joins",
+            "check:test_claim_datalog_inclusion_of_joins_at_an_instant",
+            "check:test_claim_datalog_inclusion_of_nested_paths",
+            "check:test_claim_datalog_inclusion_of_long_bodies",
+            "check:test_claim_datalog_inclusion_of_compositions",
+            "check:test_claim_fragment_reference_reads_paths_as_the_oracle",
+            "check:test_claim_datalog_inclusion_counterexample",
+        ),
+        "the program of the proof, built and run by `tests/conformance/fragment.py`, "
+        "against the meaning of the query on sets, for 1,169 queries: a Join of one or "
+        "two PathJoins, optional or not, or a CrossJoin, with eight conditions over "
+        "two aliases (IN, IsNull and IsNotNull included) and results with NULL; the "
+        "same at four instants over edges with a validity; a PathPred, or its "
+        "negation, on either alias, whose sub_filter reads the tuple of the Join or "
+        "nests a second PathPred; bodies of two hops; and JOIN, UNION, INTERSECT, EXCEPT "
+        "and WITH over them. 26 patterns: hops in both directions, Repeats of one and "
+        "of two hops, finite and UNBOUNDED, in every mode. On graphs with labels e and f: "
+        "every shape of at most 3 edges on 3 nodes, with a part of the choices of "
+        "x ∈ {NULL, 0, 1, 2}, and a chain of 5 nodes with each other edge — "
+        "109,141 comparisons",
+        "a sample of F_D, not all of it: one property, at most one nested PathPred, and "
+        "each family on a part of the graphs. Three anchors, TemporalOrdering, "
+        "properties of edges and versions of nodes rest on the proof",
+        "D2 spoke of ScalarConds only, so CONCURRENT with a tolerance was in F_D, and "
+        "no program computes it. TrimJoin was in F_D and the proof did not treat it; "
+        "nor did it treat an optional PathJoin, NULL in a result, or a sub_filter that "
+        "reads the Join (#139). An UNBOUNDED Repeat before another element: see "
+        "CLM-8.13-D4",
     ),
     Claim(
         "CLM-8.13-TRANSL",
