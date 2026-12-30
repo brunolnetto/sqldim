@@ -433,17 +433,11 @@ def test_each_edge_case_is_found_in_the_shop() -> None:
         assert situations.missing(shop) == []
 
 
-def test_what_the_simulation_lacks_is_an_edge_case_of_the_shop() -> None:
-    assert set(projection.NOT_SIMULATED) <= set(situations.SITUATIONS)
-
-
 def test_the_records_of_the_hard_cases_become_the_cases(
     con: duckdb.DuckDBPyConnection,
 ) -> None:
-    """The data is not missing them because of the projection."""
     hard = {"customer-left", "late-event", "exception-before-arrival", "stock-dates",
             "cause-across-parcels"}  # fmt: skip
-    assert set(projection.NOT_SIMULATED) <= hard
     assert hard.isdisjoint(situations.missing(con))
 
 

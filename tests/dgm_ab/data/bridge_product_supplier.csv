@@ -1,0 +1,7 @@
+product_id,supplier_id,valid_from,valid_to
+gift_wrap,two,,
+sneaker,one,,
+sneaker,three,2024-02-01 00:00:00,2024-03-01 00:00:00
+tote,three,,
+trail_boot,one,,2024-04-01 00:00:00
+trail_boot,two,2024-04-01 00:00:00,

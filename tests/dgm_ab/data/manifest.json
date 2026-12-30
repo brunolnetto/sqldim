@@ -1,0 +1,86 @@
+{
+  "version": "simulated-1",
+  "sose": {
+    "commit": "53e29586e58d3c9c06671ab6be1eed3bcad1e65f",
+    "version": "0.14.0"
+  },
+  "root_seed": 204,
+  "cut": "2024-04-12T00:00:00+00:00",
+  "config_sha256": "101b0dda04538b1da33a67c056b4df6c19eebaa3c27acc99f1cc0e3c05274f7e",
+  "export_sha256": "043cb3f891ea8599c825b5b43e804eeeb6ab3896840b1078ad89cf49e1588185",
+  "projection_sha256": "ab1824c6e1b59ff224556b23543898a58dc3eb328f0d9902274ce11db51338a7",
+  "made_with": {
+    "python": "3.12.15",
+    "duckdb": "2.0.1"
+  },
+  "tables": {
+    "dim_customer": {
+      "rows": 137,
+      "sha256": "e9a6ee1d47525ef19c2fa47e66aa84a22f18f83c518b81c1edc4eef4c03ff769"
+    },
+    "dim_product": {
+      "rows": 4,
+      "sha256": "4b61665fcaf918dfc6cf99b72a651300bf4020c4aef40c4b23ab0e826858e574"
+    },
+    "dim_category": {
+      "rows": 5,
+      "sha256": "59d81fde614e53a975507b90ccdad9cc2c6d8a4e1dc71ed4e18c8217df0dabb5"
+    },
+    "dim_date": {
+      "rows": 121,
+      "sha256": "48fccfbda7b52a627de4b91b835207cc152a01716a3bae9c1b654830042f7777"
+    },
+    "dim_carrier": {
+      "rows": 2,
+      "sha256": "7fcd5ccdd99cda6befb5572396db0ee465b6a56a0f905085fec274602fe17ef6"
+    },
+    "dim_warehouse": {
+      "rows": 4,
+      "sha256": "0b6e79f0042cf4d806dad5ff9e3a7dbde24221aae3ee3618c88266605a6cc71e"
+    },
+    "dim_supplier": {
+      "rows": 3,
+      "sha256": "22545b8649c6ca88981d081a8191674edb0e8198f3ea7be48be77c20a1d849a1"
+    },
+    "dim_campaign": {
+      "rows": 2,
+      "sha256": "e059753e6828c1226a4b38159ee0739d7e327a50d1e42b65795a4bb0cad3a0de"
+    },
+    "fact_order_line": {
+      "rows": 294,
+      "sha256": "a214be1dc8324d4754a115a54eb8786b94df62fd43b2f365894775acd069af62"
+    },
+    "fact_shipment_line": {
+      "rows": 325,
+      "sha256": "e4691b22259345e5cdfd1a205599b54d3525a331602f2e5fa13b0ef1b8e1a065"
+    },
+    "fact_return_line": {
+      "rows": 68,
+      "sha256": "2cb660624590834d47bc58d65d23f76c768ba255874f155ee414474eb12b4e1b"
+    },
+    "fact_delivery_event": {
+      "rows": 1888,
+      "sha256": "15ce99113ca7f3ed533175ec0e66a3d13dc7ff880a6deec3def48e1296c51231"
+    },
+    "fact_inventory_snapshot": {
+      "rows": 492,
+      "sha256": "aa1556dd58d76ccb00d9b19909baaf19fe7bb82562a509c1fbd616ae8fa9542d"
+    },
+    "bridge_product_supplier": {
+      "rows": 6,
+      "sha256": "ed67d1af498f0520b5d64fe61db13d66aa4fe2dd95a6f54cbabf3c36f5067cfb"
+    },
+    "bridge_order_campaign": {
+      "rows": 438,
+      "sha256": "5929fd83ee8059f7e91681f3d0b0bfd83f2c964d1106a5892fce88200c55ff8e"
+    },
+    "bridge_warehouse_route": {
+      "rows": 4,
+      "sha256": "225ca901caa0f837377495664a1fe0bae54762c38293207ffd6549a4c8039aad"
+    },
+    "bridge_event_cause": {
+      "rows": 1570,
+      "sha256": "ac9fb4cf3013e143b3b64c25e2b34ef9bb96928c9dee1818f459b00101c66ab3"
+    }
+  }
+}

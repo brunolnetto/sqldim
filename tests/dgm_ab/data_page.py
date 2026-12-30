@@ -10,10 +10,10 @@ from __future__ import annotations
 import re
 import sys
 
-from tests.dgm_ab import contract, evidence
+from tests.dgm_ab import contract, dataset, evidence
 from tests.dgm_ab.edge_data import EDGE_CASES, INVALID
 from tests.dgm_ab.page import _table
-from tests.dgm_ab.projection import NOT_SIMULATED, REFUSED
+from tests.dgm_ab.projection import REFUSED
 
 DOC = evidence.ROOT / "docs" / "reference" / "dgm-benchmark-data.md"
 _BLOCK = re.compile(
@@ -76,15 +76,15 @@ def refused() -> list[str]:
     return _table(("Record", "Why"), rows)
 
 
-def not_simulated() -> list[str]:
-    title = {c.slug: c.title for c in EDGE_CASES}
-    rows = [(f"`{n}`", title[n], why) for n, why in NOT_SIMULATED.items()]
-    return _table(("Case", "Situation", "Why the simulation has none"), rows)
+def simulated() -> list[str]:
+    tables = dataset.manifest()["tables"]
+    rows = [(f"`{name}`", str(about["rows"])) for name, about in tables.items()]
+    return _table(("Table", "Rows"), rows)
 
 
 BLOCKS = {
     f.__name__: f
-    for f in (grains, nulls, times, rules, edge_cases, invalid, refused, not_simulated)
+    for f in (grains, nulls, times, rules, edge_cases, invalid, refused, simulated)
 }
 
 
