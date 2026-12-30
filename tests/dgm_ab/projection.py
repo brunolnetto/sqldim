@@ -134,14 +134,6 @@ REFUSED: dict[str, tuple[str, str]] = {
 """Records that the model cannot hold: why, and the query that finds them."""
 
 
-NOT_SIMULATED: dict[str, str] = {
-    "late-event": "A reading is recorded in the order in which it happened (sose#1060).",
-    "cause-across-parcels": "The cause of a reading is in the same parcel (sose#1059).",
-}
-"""Edge cases that no configuration of SOSE produces yet, why, and the issue that
-asks for each.  The projection already reads the records that they need."""
-
-
 class ExportRefused(ValueError):
     """The export is damaged, of another version, or has a record of REFUSED."""
 

@@ -1,0 +1,5 @@
+warehouse_id,name,country,backup_id
+coast,coast,UY,
+hill,hill,BR,
+main,main,BR,port
+port,port,BR,main

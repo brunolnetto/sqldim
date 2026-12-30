@@ -1,0 +1,5 @@
+from_id,to_id,hours
+hill,coast,2.0
+main,hill,1.5
+main,port,4.0
+port,coast,1.0

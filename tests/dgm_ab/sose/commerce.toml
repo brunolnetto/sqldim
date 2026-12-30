@@ -131,7 +131,8 @@ delay_probability = 0.15
 delay_min = "PT6H"
 delay_max = "PT24H"
 carrier_change_probability = 0.2
-route_exceptions = { probability = 0.6 }
+recording_lag = { probability = 0.2, lag_min = "PT1H", lag_max = "PT12H" }
+route_exceptions = { probability = 0.6, spread = { probability = 0.25, within = "PT2H" } }
 freight_delay_min = "P1D"
 freight_delay_max = "P20D"
 carriers = [

@@ -1,5 +1,6 @@
 *.json
 !tests/dgm_ab/reports/*.json
+!tests/dgm_ab/data/manifest.json
 quality_report.*
 report.json
 coverage.json

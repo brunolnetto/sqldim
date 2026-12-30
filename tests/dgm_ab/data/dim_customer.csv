@@ -1,0 +1,138 @@
+customer_version_id,customer_id,name,region,segment,birth_year,valid_from,valid_to,is_current
+1,1735ab93-a148-5895-877c-1f26630cf4a3,Customer 0,south,small_business,1980,2024-01-16 02:00:00,2024-03-22 10:00:00,false
+2,1735ab93-a148-5895-877c-1f26630cf4a3,Customer 0,south,consumer,1980,2024-03-22 10:00:00,2024-03-22 18:00:00,false
+3,1735ab93-a148-5895-877c-1f26630cf4a3,Customer 0,south,corporate,1980,2024-03-22 18:00:00,,true
+4,638d5138-9b2c-5aec-890e-edb8cca91b07,Customer 1,west,small_business,1994,2024-01-27 19:00:00,,true
+5,52be227c-2227-558c-8212-8dbd0b659fd3,Customer 2,south,consumer,1970,2024-01-18 22:00:00,2024-02-18 14:00:00,false
+6,52be227c-2227-558c-8212-8dbd0b659fd3,Customer 2,north,consumer,1970,2024-02-18 14:00:00,2024-02-18 17:00:00,false
+7,52be227c-2227-558c-8212-8dbd0b659fd3,Customer 2,west,consumer,1970,2024-02-18 17:00:00,2024-02-22 10:00:00,false
+8,52be227c-2227-558c-8212-8dbd0b659fd3,Customer 2,west,small_business,1970,2024-02-22 10:00:00,2024-03-18 04:00:00,false
+9,52be227c-2227-558c-8212-8dbd0b659fd3,Customer 2,west,consumer,1970,2024-03-18 04:00:00,,true
+10,ac2784b3-ef6a-5dec-8eee-c922dc8188cf,Customer 3,north,small_business,1973,2024-01-25 17:00:00,2024-02-27 12:00:00,false
+11,ac2784b3-ef6a-5dec-8eee-c922dc8188cf,Customer 3,north,consumer,1973,2024-02-27 12:00:00,2024-04-04 20:00:00,false
+12,ac2784b3-ef6a-5dec-8eee-c922dc8188cf,Customer 3,north,corporate,1973,2024-04-04 20:00:00,2024-04-04 23:00:00,false
+13,ac2784b3-ef6a-5dec-8eee-c922dc8188cf,Customer 3,north,consumer,1973,2024-04-04 23:00:00,,true
+14,6a2aa382-c4b3-56bd-9418-86219c90795f,Customer 4,north,consumer,1991,2024-03-11 03:00:00,2024-04-11 14:00:00,false
+15,6a2aa382-c4b3-56bd-9418-86219c90795f,Customer 4,east,consumer,1991,2024-04-11 14:00:00,,true
+16,d1e674c8-6460-519d-b1a6-68ab39dcd3bc,Customer 5,north,corporate,1993,2024-01-27 13:00:00,2024-01-27 19:00:00,false
+17,d1e674c8-6460-519d-b1a6-68ab39dcd3bc,Customer 5,south,corporate,1993,2024-01-27 19:00:00,2024-02-14 04:00:00,false
+18,d1e674c8-6460-519d-b1a6-68ab39dcd3bc,Customer 5,north,corporate,1993,2024-02-14 04:00:00,2024-04-10 10:00:00,false
+19,d1e674c8-6460-519d-b1a6-68ab39dcd3bc,Customer 5,north,small_business,1993,2024-04-10 10:00:00,,true
+20,c7d138b2-0bb6-5f1f-9313-b3ecb6b7b8af,Customer 6,north,small_business,1991,2024-01-15 16:00:00,2024-01-27 10:00:00,false
+21,c7d138b2-0bb6-5f1f-9313-b3ecb6b7b8af,Customer 6,north,corporate,1991,2024-01-27 10:00:00,2024-02-05 01:00:00,false
+22,c7d138b2-0bb6-5f1f-9313-b3ecb6b7b8af,Customer 6,north,small_business,1991,2024-02-05 01:00:00,2024-03-01 18:00:00,false
+23,c7d138b2-0bb6-5f1f-9313-b3ecb6b7b8af,Customer 6,south,small_business,1991,2024-03-01 18:00:00,,true
+24,4e95defc-d10e-5dd9-9354-65f74b85d3a9,Customer 7,west,small_business,1962,2024-01-23 11:00:00,2024-03-27 05:00:00,false
+25,4e95defc-d10e-5dd9-9354-65f74b85d3a9,Customer 7,east,small_business,1962,2024-03-27 05:00:00,2024-03-31 23:00:00,false
+26,4e95defc-d10e-5dd9-9354-65f74b85d3a9,Customer 7,west,small_business,1962,2024-03-31 23:00:00,,true
+27,6abd8394-4cd5-5f98-a523-6def9dc179dc,Customer 8,north,small_business,2003,2024-01-27 10:00:00,2024-02-10 02:00:00,false
+28,6abd8394-4cd5-5f98-a523-6def9dc179dc,Customer 8,north,consumer,2003,2024-02-10 02:00:00,,true
+29,027f3339-66fd-55d9-bdf0-ddfbcf22a436,Customer 9,west,corporate,1966,2024-02-25 00:00:00,,true
+30,855cd114-3995-520f-a243-4afc214d54c4,Customer 10,north,small_business,1956,2024-02-26 08:00:00,,true
+31,923db978-2e1d-5dbf-aa28-10f47fbb25e3,Customer 11,west,corporate,1962,2024-01-15 05:00:00,2024-02-08 11:00:00,false
+32,923db978-2e1d-5dbf-aa28-10f47fbb25e3,Customer 11,west,consumer,1962,2024-02-08 11:00:00,,true
+33,0fcfef20-7f12-545a-afa7-b371ae62869a,Customer 12,west,consumer,1969,2024-01-30 04:00:00,2024-03-06 23:00:00,false
+34,0fcfef20-7f12-545a-afa7-b371ae62869a,Customer 12,south,consumer,1969,2024-03-06 23:00:00,,true
+35,b97ebed2-c2fb-5aa4-b140-1bde8c927b1b,Customer 13,east,corporate,1999,2024-01-24 20:00:00,2024-01-25 00:00:00,false
+36,b97ebed2-c2fb-5aa4-b140-1bde8c927b1b,Customer 13,east,consumer,1999,2024-01-25 00:00:00,2024-02-08 02:00:00,false
+37,b97ebed2-c2fb-5aa4-b140-1bde8c927b1b,Customer 13,west,consumer,1999,2024-02-08 02:00:00,2024-02-08 07:00:00,false
+38,b97ebed2-c2fb-5aa4-b140-1bde8c927b1b,Customer 13,east,consumer,1999,2024-02-08 07:00:00,2024-03-14 20:00:00,false
+39,b97ebed2-c2fb-5aa4-b140-1bde8c927b1b,Customer 13,east,corporate,1999,2024-03-14 20:00:00,2024-03-24 14:00:00,false
+40,45003d90-bee1-565c-acf0-a3852d9c1a31,Customer 14,north,corporate,1966,2024-01-23 01:00:00,2024-03-30 06:00:00,false
+41,e04eb3c8-d164-50dd-9898-2ff3ef080202,Customer 15,east,small_business,1983,2024-02-17 22:00:00,2024-03-27 07:00:00,false
+42,e04eb3c8-d164-50dd-9898-2ff3ef080202,Customer 15,north,small_business,1983,2024-03-27 07:00:00,,true
+43,97912e70-25ea-5f38-bb21-d7e237721ea0,Customer 16,east,corporate,1981,2024-01-15 16:00:00,,true
+44,4428be7f-7d1b-5ef8-8f3a-80dd8d7866da,Customer 17,south,small_business,2000,2024-01-21 17:00:00,2024-02-24 18:00:00,false
+45,4428be7f-7d1b-5ef8-8f3a-80dd8d7866da,Customer 17,south,corporate,2000,2024-02-24 18:00:00,2024-04-02 03:00:00,false
+46,4428be7f-7d1b-5ef8-8f3a-80dd8d7866da,Customer 17,south,consumer,2000,2024-04-02 03:00:00,,true
+47,aa22a11f-d961-5ca3-9bca-fa6d059221de,Customer 18,west,consumer,1972,2024-02-05 22:00:00,2024-02-13 09:00:00,false
+48,aa22a11f-d961-5ca3-9bca-fa6d059221de,Customer 18,west,corporate,1972,2024-02-13 09:00:00,,true
+49,5348553b-508b-57df-ac12-4c5b720394bf,Customer 19,west,consumer,2006,2024-01-25 03:00:00,,true
+50,71e927af-fd1c-5525-b040-b9f0852d0481,Customer 20,east,small_business,1965,2024-02-04 07:00:00,2024-02-04 11:00:00,false
+51,71e927af-fd1c-5525-b040-b9f0852d0481,Customer 20,south,small_business,1965,2024-02-04 11:00:00,2024-03-09 16:00:00,false
+52,71e927af-fd1c-5525-b040-b9f0852d0481,Customer 20,west,small_business,1965,2024-03-09 16:00:00,2024-03-27 20:00:00,false
+53,71e927af-fd1c-5525-b040-b9f0852d0481,Customer 20,west,consumer,1965,2024-03-27 20:00:00,,true
+54,86ef440d-f454-55c8-9812-02b204ce1d9d,Customer 21,west,small_business,1985,2024-01-29 07:00:00,2024-02-03 01:00:00,false
+55,86ef440d-f454-55c8-9812-02b204ce1d9d,Customer 21,west,corporate,1985,2024-02-03 01:00:00,2024-03-09 08:00:00,false
+56,4b28dbe9-3148-55c1-9b82-d2a988ad2ac5,Customer 22,west,corporate,1994,2024-01-21 01:00:00,2024-01-21 13:00:00,false
+57,4b28dbe9-3148-55c1-9b82-d2a988ad2ac5,Customer 22,west,consumer,1994,2024-01-21 13:00:00,2024-03-31 21:00:00,false
+58,4b28dbe9-3148-55c1-9b82-d2a988ad2ac5,Customer 22,north,consumer,1994,2024-03-31 21:00:00,,true
+59,74ea4e93-7063-54b8-9eb0-bab77bca4a30,Customer 23,west,consumer,,2024-01-29 09:00:00,2024-02-29 15:00:00,false
+60,74ea4e93-7063-54b8-9eb0-bab77bca4a30,Customer 23,west,small_business,,2024-02-29 15:00:00,,true
+61,ca6a2d67-b91c-51b7-aca3-af67fbb405e5,Customer 24,east,consumer,1962,2024-02-09 11:00:00,2024-02-17 18:00:00,false
+62,a841bf8a-8f7c-5820-9bce-9dd4b93f42eb,Customer 25,east,small_business,1975,2024-01-15 19:00:00,,true
+63,cf29ee67-dce4-5e24-b0a5-a3efdee2e48e,Customer 26,west,small_business,2005,2024-01-16 07:00:00,2024-02-11 23:00:00,false
+64,cf29ee67-dce4-5e24-b0a5-a3efdee2e48e,Customer 26,north,small_business,2005,2024-02-11 23:00:00,,true
+65,594d0fd4-80b4-5808-9bfc-66ad502d1b0f,Customer 27,north,consumer,2002,2024-02-04 18:00:00,2024-02-21 16:00:00,false
+66,594d0fd4-80b4-5808-9bfc-66ad502d1b0f,Customer 27,north,corporate,2002,2024-02-21 16:00:00,2024-03-11 01:00:00,false
+67,594d0fd4-80b4-5808-9bfc-66ad502d1b0f,Customer 27,east,corporate,2002,2024-03-11 01:00:00,2024-04-02 12:00:00,false
+68,594d0fd4-80b4-5808-9bfc-66ad502d1b0f,Customer 27,north,corporate,2002,2024-04-02 12:00:00,,true
+69,b1b2f4d9-7036-5719-9eef-8924bef4bc02,Customer 28,north,consumer,1986,2024-01-15 03:00:00,2024-01-21 18:00:00,false
+70,b1b2f4d9-7036-5719-9eef-8924bef4bc02,Customer 28,south,consumer,1986,2024-01-21 18:00:00,2024-02-15 18:00:00,false
+71,b1b2f4d9-7036-5719-9eef-8924bef4bc02,Customer 28,south,corporate,1986,2024-02-15 18:00:00,,true
+72,e8612421-624e-5407-975c-8fdd962f461c,Customer 29,south,consumer,,2024-01-31 17:00:00,2024-04-02 13:00:00,false
+73,e8612421-624e-5407-975c-8fdd962f461c,Customer 29,south,corporate,,2024-04-02 13:00:00,,true
+74,3efe2331-d716-5d1c-bd9f-6183483c8163,Customer 30,north,corporate,1951,2024-01-29 22:00:00,2024-03-28 11:00:00,false
+75,3efe2331-d716-5d1c-bd9f-6183483c8163,Customer 30,east,corporate,1951,2024-03-28 11:00:00,2024-03-28 20:00:00,false
+76,3efe2331-d716-5d1c-bd9f-6183483c8163,Customer 30,north,corporate,1951,2024-03-28 20:00:00,,true
+77,a1dce9a5-aa93-5d1c-af25-410889623997,Customer 31,north,corporate,2005,2024-01-23 16:00:00,2024-02-15 06:00:00,false
+78,a1dce9a5-aa93-5d1c-af25-410889623997,Customer 31,east,corporate,2005,2024-02-15 06:00:00,2024-04-10 22:00:00,false
+79,a1dce9a5-aa93-5d1c-af25-410889623997,Customer 31,east,small_business,2005,2024-04-10 22:00:00,,true
+80,3c414770-6e0d-5448-94c9-93520bfc0f50,Customer 32,west,consumer,1996,2024-01-20 14:00:00,,true
+81,2dc1cd2b-0c5f-5499-9e34-255957317053,Customer 33,north,small_business,1983,2024-01-20 15:00:00,2024-01-20 21:00:00,false
+82,2dc1cd2b-0c5f-5499-9e34-255957317053,Customer 33,north,corporate,1983,2024-01-20 21:00:00,2024-03-19 10:00:00,false
+83,2dc1cd2b-0c5f-5499-9e34-255957317053,Customer 33,east,corporate,1983,2024-03-19 10:00:00,2024-04-10 14:00:00,false
+84,2dc1cd2b-0c5f-5499-9e34-255957317053,Customer 33,west,corporate,1983,2024-04-10 14:00:00,,true
+85,3af670e6-5d29-576e-81b6-7eddd6f28bf0,Customer 34,west,small_business,1963,2024-01-18 19:00:00,2024-02-09 14:00:00,false
+86,d972672f-ad65-5ec6-9c60-b412c8d34b45,Customer 35,south,small_business,1973,2024-01-18 12:00:00,2024-01-18 15:00:00,false
+87,d972672f-ad65-5ec6-9c60-b412c8d34b45,Customer 35,south,corporate,1973,2024-01-18 15:00:00,,true
+88,660f9e24-9529-5baa-abec-fad25dd68ec0,Customer 36,north,consumer,1956,2024-01-19 03:00:00,2024-03-29 08:00:00,false
+89,660f9e24-9529-5baa-abec-fad25dd68ec0,Customer 36,south,consumer,1956,2024-03-29 08:00:00,,true
+90,835f2df1-020b-5093-b4b6-552ccb60adeb,Customer 37,west,consumer,1960,2024-01-15 02:00:00,2024-04-05 17:00:00,false
+91,835f2df1-020b-5093-b4b6-552ccb60adeb,Customer 37,west,small_business,1960,2024-04-05 17:00:00,,true
+92,9b978898-47c1-5f54-a445-5c0eb0422c5f,Customer 38,east,small_business,1995,2024-01-18 20:00:00,2024-01-31 16:00:00,false
+93,9b978898-47c1-5f54-a445-5c0eb0422c5f,Customer 38,east,consumer,1995,2024-01-31 16:00:00,2024-02-09 14:00:00,false
+94,9b978898-47c1-5f54-a445-5c0eb0422c5f,Customer 38,east,corporate,1995,2024-02-09 14:00:00,,true
+95,ed438910-4160-5869-b61d-41d3b0157dfd,Customer 39,north,corporate,1974,2024-01-16 00:00:00,,true
+96,d7a86ea7-0ea5-54bc-b8b9-b1be2797f305,Customer 40,south,corporate,1952,2024-01-26 11:00:00,2024-02-03 08:00:00,false
+97,d7a86ea7-0ea5-54bc-b8b9-b1be2797f305,Customer 40,south,small_business,1952,2024-02-03 08:00:00,2024-03-01 23:00:00,false
+98,d7a86ea7-0ea5-54bc-b8b9-b1be2797f305,Customer 40,south,consumer,1952,2024-03-01 23:00:00,2024-03-17 20:00:00,false
+99,d7a86ea7-0ea5-54bc-b8b9-b1be2797f305,Customer 40,south,corporate,1952,2024-03-17 20:00:00,,true
+100,b2f617ee-60c1-5991-a834-10f994d27272,Customer 41,west,small_business,1963,2024-01-21 12:00:00,2024-03-14 16:00:00,false
+101,b2f617ee-60c1-5991-a834-10f994d27272,Customer 41,west,corporate,1963,2024-03-14 16:00:00,,true
+102,3a54819e-81fa-576c-b339-2949c9557ddd,Customer 42,east,consumer,1978,2024-01-29 11:00:00,2024-03-11 01:00:00,false
+103,3a54819e-81fa-576c-b339-2949c9557ddd,Customer 42,east,small_business,1978,2024-03-11 01:00:00,2024-04-01 01:00:00,false
+104,a2b76681-d632-5fb8-8ab8-95e76d2a5d75,Customer 43,east,consumer,1957,2024-01-17 14:00:00,2024-03-23 16:00:00,false
+105,51db0b8d-68d1-5138-ad1c-05c62d36cf27,Customer 44,north,small_business,1971,2024-02-05 05:00:00,,true
+106,400cb36f-cfea-51b6-b7bb-0203d1429c00,Customer 45,east,consumer,1951,2024-01-19 16:00:00,2024-02-03 03:00:00,false
+107,400cb36f-cfea-51b6-b7bb-0203d1429c00,Customer 45,east,corporate,1951,2024-02-03 03:00:00,2024-03-24 08:00:00,false
+108,400cb36f-cfea-51b6-b7bb-0203d1429c00,Customer 45,east,consumer,1951,2024-03-24 08:00:00,,true
+109,c8505aec-9659-50c8-bffd-1118cb407d75,Customer 46,west,small_business,,2024-01-17 14:00:00,,true
+110,0a09fdaa-d152-5795-8e3d-39cee51c8c1b,Customer 47,east,small_business,1982,2024-02-15 15:00:00,2024-02-16 03:00:00,false
+111,0a09fdaa-d152-5795-8e3d-39cee51c8c1b,Customer 47,south,small_business,1982,2024-02-16 03:00:00,2024-03-11 00:00:00,false
+112,0a09fdaa-d152-5795-8e3d-39cee51c8c1b,Customer 47,south,corporate,1982,2024-03-11 00:00:00,,true
+113,f899b087-f633-5ee6-93ed-934424df52d4,Customer 48,east,corporate,,2024-01-19 23:00:00,2024-03-30 14:00:00,false
+114,f899b087-f633-5ee6-93ed-934424df52d4,Customer 48,east,small_business,,2024-03-30 14:00:00,2024-04-02 11:00:00,false
+115,f899b087-f633-5ee6-93ed-934424df52d4,Customer 48,east,consumer,,2024-04-02 11:00:00,,true
+116,1500cee1-041f-5aae-8adb-63bd834b3a4e,Customer 49,east,consumer,1970,2024-01-26 20:00:00,2024-03-09 06:00:00,false
+117,1500cee1-041f-5aae-8adb-63bd834b3a4e,Customer 49,west,consumer,1970,2024-03-09 06:00:00,,true
+118,620403e2-b482-58ec-bb4a-cad5a33f4245,Customer 50,east,consumer,,2024-01-20 10:00:00,2024-01-31 07:00:00,false
+119,620403e2-b482-58ec-bb4a-cad5a33f4245,Customer 50,east,corporate,,2024-01-31 07:00:00,2024-03-20 13:00:00,false
+120,620403e2-b482-58ec-bb4a-cad5a33f4245,Customer 50,north,corporate,,2024-03-20 13:00:00,,true
+121,5fba53af-4da8-55ef-8466-f1055fa56038,Customer 51,north,consumer,1997,2024-01-20 04:00:00,2024-03-08 04:00:00,false
+122,5fba53af-4da8-55ef-8466-f1055fa56038,Customer 51,east,consumer,1997,2024-03-08 04:00:00,,true
+123,cbb081b7-0d92-5cf1-88f1-c156400b4092,Customer 52,south,corporate,1955,2024-02-03 07:00:00,2024-02-14 03:00:00,false
+124,cbb081b7-0d92-5cf1-88f1-c156400b4092,Customer 52,south,small_business,1955,2024-02-14 03:00:00,,true
+125,5d70dadc-f5c0-5081-8e5a-3cb01d9af206,Customer 53,south,consumer,1964,2024-01-23 17:00:00,2024-02-17 14:00:00,false
+126,5d70dadc-f5c0-5081-8e5a-3cb01d9af206,Customer 53,south,corporate,1964,2024-02-17 14:00:00,2024-03-09 16:00:00,false
+127,5d70dadc-f5c0-5081-8e5a-3cb01d9af206,Customer 53,south,consumer,1964,2024-03-09 16:00:00,,true
+128,0d194986-36d1-5687-b951-ff2d9e64ef22,Customer 54,south,consumer,1962,2024-01-26 21:00:00,2024-02-28 23:00:00,false
+129,bdf4b800-699f-5f81-93ef-c826c8037c03,Customer 55,west,corporate,1970,2024-01-21 21:00:00,2024-03-05 20:00:00,false
+130,bdf4b800-699f-5f81-93ef-c826c8037c03,Customer 55,west,consumer,1970,2024-03-05 20:00:00,2024-03-17 07:00:00,false
+131,bdf4b800-699f-5f81-93ef-c826c8037c03,Customer 55,west,small_business,1970,2024-03-17 07:00:00,,true
+132,852304e2-0f17-54d4-9227-d282ae1498f4,Customer 56,north,corporate,1987,2024-01-31 23:00:00,,true
+133,f7cfbd18-81ee-572d-b4d9-fedecbbee965,Customer 57,east,consumer,2001,2024-01-18 18:00:00,,true
+134,8dedbc3a-f957-5835-a57c-5d27416fd6de,Customer 58,east,small_business,1972,2024-01-21 09:00:00,2024-02-21 07:00:00,false
+135,8dedbc3a-f957-5835-a57c-5d27416fd6de,Customer 58,west,small_business,1972,2024-02-21 07:00:00,,true
+136,e7884593-2c43-5c35-933e-65830a8978b8,Customer 59,west,small_business,1987,2024-01-22 07:00:00,2024-02-25 13:00:00,false
+137,e7884593-2c43-5c35-933e-65830a8978b8,Customer 59,west,corporate,1987,2024-02-25 13:00:00,,true

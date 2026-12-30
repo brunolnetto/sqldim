@@ -18,6 +18,7 @@ the same contract.
 | The simulated shop: its configuration | `tests/dgm_ab/sose/commerce.toml` |
 | From the simulation to the tables | `tests/dgm_ab/projection.py` |
 | Which edge cases a database has | `tests/dgm_ab/situations.py` |
+| The simulated data | `tests/dgm_ab/data/`, read by `tests/dgm_ab/dataset.py` |
 
 Tables marked *generated* come from those files. Regenerate them with
 `PYTHONPATH=. python -m tests.dgm_ab.data_page --write`; a test fails when they
@@ -252,11 +253,13 @@ online shop, its warehouses, carriers and suppliers. SOSE exports what happened.
 ```bash
 sose commerce-export --config tests/dgm_ab/sose/commerce.toml --output DIR
 PYTHONPATH=. python -m tests.dgm_ab.projection DIR
+PYTHONPATH=. python -m tests.dgm_ab.dataset DIR
 ```
 
 The second command prints the rows of each table, the rules that they break, and
-the edge cases that they do not have. The data is not in the repository yet
-(#204).
+the edge cases that they do not have. The third one writes the
+[files of the benchmark](#the-frozen-data). It refuses an export that breaks a rule,
+lacks an edge case or was made with another configuration.
 
 The projection adds no row that the simulation did not produce, except the
 calendar. These choices are its own:
@@ -299,19 +302,41 @@ happen.
 
 <!-- END GENERATED -->
 
-### Edge cases that it does not have yet
+### The frozen data
 
-The simulation does not produce these situations yet. Until it does, only the shop
-written by hand has them. The projection already reads the records that they need.
+The benchmark reads the files of `tests/dgm_ab/data/` and never runs the simulation.
+The manifest there says the version and commit of SOSE, the seed, the hash of the
+configuration, and the rows and hash of each file. `dataset.load()` checks every
+hash and gives a database with these tables:
 
-<!-- BEGIN GENERATED: tests/dgm_ab/data_page.py not_simulated -->
+<!-- BEGIN GENERATED: tests/dgm_ab/data_page.py simulated -->
 
-| Case | Situation | Why the simulation has none |
-|---|---|---|
-| `late-event` | A scan that is loaded after later scans | A reading is recorded in the order in which it happened (sose#1060). |
-| `cause-across-parcels` | An exception that led to one in another parcel | The cause of a reading is in the same parcel (sose#1059). |
+| Table | Rows |
+|---|---|
+| `dim_customer` | 137 |
+| `dim_product` | 4 |
+| `dim_category` | 5 |
+| `dim_date` | 121 |
+| `dim_carrier` | 2 |
+| `dim_warehouse` | 4 |
+| `dim_supplier` | 3 |
+| `dim_campaign` | 2 |
+| `fact_order_line` | 294 |
+| `fact_shipment_line` | 325 |
+| `fact_return_line` | 68 |
+| `fact_delivery_event` | 1888 |
+| `fact_inventory_snapshot` | 492 |
+| `bridge_product_supplier` | 6 |
+| `bridge_order_campaign` | 438 |
+| `bridge_warehouse_route` | 4 |
+| `bridge_event_cause` | 1570 |
 
 <!-- END GENERATED -->
+
+The data satisfies the whole contract and has every edge case of the list above.
+Tests check both, and that the configuration and the projection are still those that
+made the data. After a change in one of them, make the data again and raise
+`dataset.VERSION`.
 
 ## Limits
 
