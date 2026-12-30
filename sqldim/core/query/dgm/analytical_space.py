@@ -69,6 +69,15 @@ PREDICATE_TERMS: tuple[str, ...] = ("PathPred", "SignaturePred") + tuple(
     f"TemporalMode.{m}" for m in TEMPORAL_MODES
 )
 
+TEMPORAL_CONTEXT: dict[str, str] = {
+    "as_of": "Timestamp",
+    "node_resolution": "{LAX, STRICT}",
+    "edge_resolution": "{LAX, STRICT}",
+    "scd_resolution": "{AS_IS, AS_WAS}",
+    "time_zone": "IANA zone name",
+}
+"""The parameters that every question has (Π_temporal, §8.15), with their domains."""
+
 VOCABULARIES: tuple[str, ...] = ("V_N", "V_E", "V_P", "V_Pred", "V_Op", "V_Par")
 """The six vocabularies of §8.16.1, in table order."""
 
@@ -298,21 +307,21 @@ def _set(values: Iterable[str]) -> str:
 
 
 def _fixed_parameters(has_edges: bool) -> list[str]:
-    temporal = [
-        "TEMPORAL.as_of: Timestamp",
-        "TEMPORAL.node_resolution: {LAX, STRICT}",
-        "TEMPORAL.edge_resolution: {LAX, STRICT}",
-    ]
+    temporal = [f"TEMPORAL.{k}: {domain}" for k, domain in TEMPORAL_CONTEXT.items()]
     window = [
         "WINDOW.partition_by: subset of Band 2 output attributes",
         "WINDOW.order_by: attribute × {ASC, DESC}",
         "WINDOW.frame: {RANGE, ROWS} × bounds",
+        "WINDOW.ntile_n: ℕ ≥ 1",
+        "WINDOW.lead_lag_offset: ℕ ≥ 1",
+        "WINDOW.percentile_p: [0, 1]",
         "WINDOW.qualify_threshold: ℝ",
     ]
     if not has_edges:
         return temporal + window
     paths = [
         "TEMPORAL.hop_ordering: point | Allen",
+        "FILTER.sub_filter: FILTER, per PathPred",
         "STRATEGY.strategy: {ALL, K_SHORTEST(k), MIN_WEIGHT, SHORTEST}",
         "STRATEGY.repeat_min: ℕ",
         "STRATEGY.repeat_max: ℕ ∪ {UNBOUNDED}",

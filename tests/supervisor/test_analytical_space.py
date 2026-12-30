@@ -9,6 +9,8 @@ Every non-success is typed (D42).
 from __future__ import annotations
 
 import asyncio
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -129,6 +131,56 @@ def _request(arguments: dict[str, Any]) -> ToolCallRequest:
     return bound.steps[0]
 
 
+SPEC = Path(__file__).parents[2] / "docs/motivation/dimensional_graph_modelling.md"
+
+TERMS = {
+    "as_of": ["TEMPORAL.as_of"],
+    "node_resolution": ["TEMPORAL.node_resolution"],
+    "edge_resolution": ["TEMPORAL.edge_resolution"],
+    "scd_resolution": ["TEMPORAL.scd_resolution"],
+    "time_zone": ["TEMPORAL.time_zone"],
+    "per-hop TemporalOrdering": ["TEMPORAL.hop_ordering"],
+    "per BoundPath strategy": ["STRATEGY.strategy"],
+    "per Repeat min, max, mode": [
+        "STRATEGY.repeat_min", "STRATEGY.repeat_max", "STRATEGY.repeat_mode",
+    ],
+    "K_SHORTEST cardinality k": ["STRATEGY.k"],
+    "per constant of a ScalarPred (threshold, In element) or of an "
+    "SExpr elsewhere in q": ["FILTER.threshold"],
+    "per PathPred sub_filter": ["FILTER.sub_filter"],
+    "per Agg slot function": ["AGGREGATION.agg_fn"],
+    "per TemporalAgg window": ["AGGREGATION.temporal_window"],
+    "GroupBy attribute selection": ["AGGREGATION.group_by"],
+    "PARTITION BY": ["WINDOW.partition_by"],
+    "ORDER BY": ["WINDOW.order_by"],
+    "frame": ["WINDOW.frame"],
+    "NTILE n; LEAD and LAG offset": ["WINDOW.ntile_n", "WINDOW.lead_lag_offset"],
+    "PERCENTILE_CONT, PERCENTILE_DISC p": ["WINDOW.percentile_p"],
+    "Qualify threshold": ["WINDOW.qualify_threshold"],
+    "PAGE_RANK damping": ["ALGORITHM.page_rank_damping"],
+    "PAGE_RANK iterations": ["ALGORITHM.page_rank_iterations"],
+    "K_SHORTEST k": ["ALGORITHM.k_shortest_k"],
+    "SIGNATURE_ENTROPY max_depth": ["ALGORITHM.signature_entropy_max_depth"],
+    "COMMUNITY_LABEL variant": ["ALGORITHM.community_label_variant"],
+}  # fmt: skip
+"""The rows of the table of §8.15, and the terms of ``V_Par`` for each."""
+
+
+def _table_of_parameters() -> list[str]:
+    """The column *Parameters*; a line that starts in lower case after an open
+    parenthesis or without a domain of its own continues the row above."""
+    text = SPEC.read_text(encoding="utf-8")
+    table = text.partition("Family           Parameters")[2].partition("```")[0]
+    rows: list[str] = []
+    for line in table.splitlines()[2:]:
+        cell = re.split(r"\s{2,}", line[17:].rstrip(), maxsplit=1)[0]
+        if cell.startswith(("(", "SExpr")):
+            rows[-1] += f" {cell}"
+        elif cell:
+            rows.append(cell)
+    return rows
+
+
 def _run(
     arguments: dict[str, Any],
     sources: dict[str, Source],
@@ -224,6 +276,16 @@ class TestKnownSchema:
         # AS3 and k ≥ 2.
         assert all(2 <= len(s) <= DEFAULT_POLICY.max_anchors for s in sets)
         assert sets == sorted(sets, key=lambda s: (len(s), s))
+
+    def test_every_parameter_of_the_table_is_listed(self) -> None:
+        """#384: a row added to §8.15 needs a term here, and in ``V_Par``."""
+        assert set(_table_of_parameters()) == set(TERMS)
+        vocab = decompose(retail())["V_Par"]
+        for row, terms in TERMS.items():
+            for term in terms:
+                assert any(p.startswith(term) for p in vocab), (row, term)
+        listed = {p.partition(":")[0].partition("[")[0] for p in vocab}
+        assert listed == {term for terms in TERMS.values() for term in terms}
 
     def test_sigma_projections_are_applied_and_listed(self) -> None:
         schema = retail(
