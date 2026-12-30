@@ -23,6 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from sqldim.core.query.dgm.analytical_space import TEMPORAL_CONTEXT
 from sqldim.core.query.dgm.nl.pipeline import (
     BudgetDecisionModel,
     DGMRuntime,
@@ -78,13 +79,10 @@ NAME = "dgm_sensitivity_sweep"
 # The source question
 # ---------------------------------------------------------------------------
 
-_TEMPORAL = frozenset({"as_of", "node_resolution", "edge_resolution"})
-"""Parameters that every question has (§8.15), and no slot of a skeleton holds."""
-
 
 def _check_parameter(source: Answered, parameter: str) -> None:
     known = sorted(source.question["parameters"])
-    if parameter in _TEMPORAL:
+    if parameter in TEMPORAL_CONTEXT:  # every question has it, no slot holds it
         raise CallFailed(
             ToolErrorKind.UNSUPPORTED,
             f"a sweep cannot vary {parameter!r} yet: it varies the thresholds of "
