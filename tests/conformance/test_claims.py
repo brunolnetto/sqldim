@@ -21,12 +21,13 @@ import sys
 from collections import Counter, deque
 from fractions import Fraction
 from fnmatch import fnmatch
+from functools import cache, partial
 from itertools import combinations, permutations, product
 from typing import Any
 
 import pytest
 
-from tests.conformance import claims, datalog, params, qvalid
+from tests.conformance import claims, datalog, params, questions, qvalid
 from tests.conformance.cases import all_cases
 from tests.conformance.oracle import (
     REJECTED,
@@ -1490,6 +1491,11 @@ _QVALID_SCHEMAS = {
         ("A", "placed", "F"),
         {("F", "ref"): "DEGENERATE"},
     ),
+    "an Integer and a Real, compared with each other": _schema(
+        {"A": ("dim", {"age": "Integer"}), "F": ("fact", {"rev": "Real"})},
+        ("A", "placed", "F"),
+        {("F", "rev"): "ADDITIVE"},
+    ),
 }
 
 
@@ -1679,6 +1685,217 @@ def test_claim_enumerated_filters_counterexample() -> None:
     assert negated in every and stated in every
     assert _basic(negated) == _basic(stated)
     assert not qvalid.well_stated(negated) and qvalid.well_stated(stated)
+
+
+# --------------------------------------------------------------------------
+# §8.11 membership and coverage (one query at a time: tests/conformance/questions.py)
+# --------------------------------------------------------------------------
+
+JUDGED = {
+    "§2.4 AD3",
+    "§2.4 a Degenerate attribute is not a measure",
+    "§2.4 dimension attribute over ENTITIES only",
+    "§2.4 no GroupBy on BRONZE",
+    "§2.4 no StatFn of this attribute",
+    "§2.4 no SUM of a dimension attribute",
+    "§4.1 PathPred in Band 1 only",
+    "§4.1 Ref of the band",
+    "§4.1 one type on both sides",
+    "§4.1 ordered type",
+    "§4.1 past mode on a time-ordered path only",
+    "§4.2 NodeArg with COUNT only",
+    "§4.2 numeric argument",
+    "§4.2 ordered argument",
+    "§5.2.3 numeric percentile",
+    "§5.2.3 order required",
+    "§5.2.3 ordered key",
+    "§5.2.3 ordered percentile",
+    "§5.2.3 scope of Band 3",
+}
+"""The rules that decide membership; the others are about constants."""
+
+
+def _vanished(q: tuple, skeleton: tuple) -> bool:
+    """The Where of *q* reads something that its Boolean function does not."""
+    return bool(questions.reads(q[0])) and not skeleton[0][0]
+
+
+def test_claim_question_membership() -> None:
+    """Part 2: judged one at a time, a skeleton is a member iff it is listed."""
+    alone: set[str] = set()
+    for name, schema in _QVALID_SCHEMAS.items():
+        listed = qvalid.Domain(schema).skeletons()
+        written, found = questions.Written(schema), set()
+        for q in written.queries(qvalid.GRADE):
+            q = tuple(questions.numbered(b, t)[0] for b, t in zip("123", q))
+            broken = questions.problems(written.judge, q)
+            if len(broken) == 1:
+                alone |= broken
+            try:
+                skeleton, _slots = questions.abstract(q)
+            except questions.NotListed:
+                continue
+            member = not broken and not written.judge.warned(q)
+            if member:
+                found.add(skeleton)
+            elif not _vanished(q, skeleton):
+                assert skeleton not in listed, (name, q, broken)
+        assert found == listed, name
+    assert alone == JUDGED  # each rule is the only one to refuse some candidate
+
+
+CONSTANTS = tuple(
+    ("lit", t, v)
+    for t, v in (("Int", 1), ("Real", 0.5), ("Int", 2), ("Bool", True), ("String", "m"))
+)
+"""One slot takes each; two slots take each pair of the 1st, the 3rd and the 5th."""
+
+VALUES = {
+    "Int": (None, 0, 0.5, 1, 1.5, 2, 3),
+    "Real": (None, 0, 0.5, 1, 1.5, 2, 3),
+    "String": (None, "a", "m", "z"),
+    "Bool": (None, False, True),
+}
+
+
+def _concrete(written: questions.Written):
+    """Every skeleton that breaks no rule, with every constant in every slot."""
+    for q in written.queries(qvalid.GRADE):
+        parts = [questions.numbered(b, t) for b, t in zip("123", q)]
+        if questions.problems(written.judge, tuple(t for t, _ in parts)):
+            continue  # a constant cannot repair a rule that reads none
+        some = CONSTANTS if sum(len(s) for _, s in parts) < 2 else CONSTANTS[::2]
+        for values in product(*(product(some, repeat=len(s)) for _, s in parts)):
+            yield tuple(
+                questions.with_constants(t, tuple(zip(slots, vs)))
+                for (t, slots), vs in zip(parts, values)
+            )
+
+
+def _same_filter(judge: questions.Judge, tree: tuple, fn: tuple, pi: tuple) -> bool:
+    """*tree* and f(π) keep the same tuples, NULL included."""
+    reads = sorted(questions.reads(tree), key=qvalid.key)
+    values = [
+        (False, True) if r[0] == "path" else VALUES[questions.result_type(judge, r)]
+        for r in reads
+    ]
+    return all(
+        kleene.is_true(questions.holds(tree, env)) == questions.keeps(fn, dict(pi), env)
+        for env in (dict(zip(reads, vs)) for vs in product(*values))
+    )
+
+
+def _same_query(same, q: tuple, skeleton: tuple, pi: dict) -> bool:
+    """Q = q(π): the same clauses, and filters that keep the same tuples."""
+    (where, b2, b3), (s1, s2, s3) = q, skeleton
+    filters = [("where", where, s1)]
+    if b2 is not None:
+        if (set(b2[0]), set(b2[1])) != (s2[0], s2[1]):
+            return False
+        filters.append(("having", b2[2], s2[2]))
+    if b3 is not None:
+        if questions.windows_of(b3) != {(w, pi.get(("window", w))) for w in s3[0]}:
+            return False
+        filters.append(("qualify", b3[1], s3[1]))
+    return all(
+        same(tree, fn, tuple((a, c) for (b, a), c in pi.items() if b == band))
+        for band, tree, fn in filters
+    )
+
+
+def test_claim_question_coverage() -> None:
+    """Part 3: Q can be constructed iff q is listed and π is valid; Q = q(π)."""
+    seen: Counter = Counter()
+    for name, schema in _QVALID_SCHEMAS.items():
+        listed, written = qvalid.Domain(schema).skeletons(), questions.Written(schema)
+        judge = written.judge
+        same = cache(partial(_same_filter, judge))
+        for q in _concrete(written):
+            try:
+                skeleton, pi = questions.abstract(q)
+            except questions.NotListed as reason:
+                seen[str(reason)] += 1
+                continue
+            if judge.warned(q) or questions.wider(judge, pi):
+                seen["AVG with a warning" if judge.warned(q) else "a wider slot"] += 1
+                continue
+            constructed = not questions.problems(judge, q)
+            valid = all(questions.admitted(judge, s, c) for s, c in pi.items())
+            seen["constructed" if constructed else "refused"] += 1
+            assert constructed == (skeleton in listed and valid), (name, q)
+            if constructed:
+                assert _same_query(same, q, skeleton, pi), (name, q)
+    # what §12.3 leaves out, although no rule refuses it
+    assert set(seen) == {"constructed", "refused", "AVG with a warning", "a wider slot",
+                         "two slots for one operator", "two Refs compared both ways"}  # fmt: skip
+
+
+def _truth(tree: tuple, reads: tuple, domain: tuple) -> tuple[bool, ...]:
+    """Which tuples the filter *tree* keeps."""
+    envs = (dict(zip(reads, vs)) for vs in product(domain, repeat=len(reads)))
+    return tuple(kleene.is_true(questions.holds(tree, env)) for env in envs)
+
+
+def test_claim_question_coverage_counterexample() -> None:
+    """Valid queries that part 3 or the construction left out as first written."""
+    x = ("prop", "a1", "x")
+    one, two, half = (("lit", t, v) for t, v in (("Int", 1), ("Int", 2), ("Real", 0.5)))
+
+    # part 3 asked only for a scope in G_AB: a query on A alone has it.  A node
+    # without an edge is in its result and in none whose Join connects A and B.
+    alone = {"nodes": {"a": {}}, "edges": []}
+    assert paths.instances(alone, "a", ()) and not paths.instances(alone, "a", HOP)
+
+    # Π_filter took a threshold from the property's domain: no Int does what 0.5 does
+    ints = tuple(range(FAMILY))
+    never = _truth(("cmp", x, "=", half), (x,), ints)
+    assert not any(never)
+    assert all(
+        any(_truth(("cmp", x, "=", ("lit", "Int", c)), (x,), ints)) for c in ints
+    )
+
+    # Π had no slot for n: two queries with other results had one q and one π
+    def ranked(n: int) -> tuple:
+        window = ("win", ("rank", "NTILE", ("lit", "Int", n)), (), ((x, "ASC"),))
+        return questions.ALWAYS, None, ((window,), questions.ALWAYS)
+
+    (q2, pi2), (q3, pi3) = questions.abstract(ranked(2)), questions.abstract(ranked(3))
+    assert q2 == q3 and {band for band, _ in [*pi2, *pi3]} == {"window"}
+    assert [i * 2 // 4 for i in range(4)] != [i * 3 // 4 for i in range(4)]  # buckets
+
+    # each operator is written once, and the canonical form needs two slots for `=`
+    twice = ("and", ("cmp", x, "=", one), ("not", ("cmp", x, "≠", two)))
+    with pytest.raises(questions.NotListed, match="two slots"):
+        questions.abstract((twice, None, None))
+
+    # (b) had only comparisons: none is TRUE on NULL, so IsNull(x) was not a member
+    leaves = [("cmp", x, op, c) for op in qvalid.OPS for c in (one, two)]
+    leaves += [("not", t) for t in leaves]
+    trees = [*leaves, *((op, *ts) for op in ("and", "or")
+                        for ts in combinations(leaves, 2))]  # fmt: skip
+    assert not any(_truth(t, (x,), (None,))[0] for t in trees)
+
+
+def test_claim_two_refs_compared_both_ways() -> None:
+    """§12.3 leaves out ``x < y`` beside ``x ≥ y``: an ordered type loses nothing,
+    and Bool loses "both have a value"."""
+    x, y = ("prop", "a1", "x"), ("prop", "a2", "y")
+
+    def compare(op: str) -> tuple:
+        return ("cmp", x, op, y)
+
+    numbers, truths = (None, 1, 2, 3), (None, False, True)
+    for op, strict in (("≥", ">"), ("≤", "<")):
+        assert _truth(compare(op), (x, y), numbers) == _truth(
+            ("or", compare("="), compare(strict)), (x, y), numbers
+        )
+    assert _truth(compare("≠"), (x, y), numbers) == _truth(
+        ("or", compare("<"), compare(">")), (x, y), numbers
+    )
+    both = _truth(("or", compare("="), compare("≠")), (x, y), truths)
+    assert both == tuple(None not in vs for vs in product(truths, repeat=2))
+    single = [compare("="), compare("≠"), questions.ALWAYS, questions.NEVER]
+    assert both not in [_truth(t, (x, y), truths) for t in single]
 
 
 # --------------------------------------------------------------------------

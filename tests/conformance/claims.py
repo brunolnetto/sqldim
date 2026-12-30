@@ -340,15 +340,37 @@ CLAIMS: tuple[Claim, ...] = (
         "CLM-8.11-QC",
         "§8.11 Question completeness theorem",
         "Under QH1–QH6 Q_valid(A, B) is finite and enumerable from the schema, "
-        "membership is decidable, and every concrete query over G_AB is q(π).",
-        (P,),
-        Status.UNCHECKED,
-        (),
-        note="until #282 the hypotheses did not bound the nesting of PathPreds, the "
-        "joins, the slots per atom or the length of lists, and the theorem was "
-        "false. The theorem as a whole is not checked: CLM-8.11-ENUM checks that "
-        "the §12.3 construction lists Q_valid on a bounded domain; membership "
-        "(part 2) and coverage (part 3) have no independent check",
+        "membership is decidable, and every concrete query whose Join connects A and "
+        "B over G_AB is q(π), up to the canonical form.",
+        (E, P),
+        Status.HOLDS,
+        (
+            "check:test_claim_question_membership",
+            "check:test_claim_question_coverage",
+            "check:test_claim_two_refs_compared_both_ways",
+            "check:test_claim_question_coverage_counterexample",
+        ),
+        "the seven schemas and the Join of CLM-8.11-ENUM, grade ≤ 2. Membership: "
+        "`tests/conformance/questions.py` judges 182,122 skeletons as written, right "
+        "or wrong, one at a time by the clauses of §2.4, §4.1, §4.2 and §5.2.3; those "
+        "it accepts are the 6,496 of the enumeration. Coverage: every one that breaks "
+        "no rule, with each of five constants in a slot (three where there are two "
+        "slots), 71,088 queries; 29,660 can be constructed, and each is a listed "
+        "skeleton with valid values that has the same clauses and keeps the same "
+        "tuples, NULL included; 34,666 are refused, and none of them is",
+        "part 1 is CLM-8.11-ENUM. The check covers the part of Q_valid that §12.3 "
+        "lists; 6,762 of the queries are valid and outside it: a Real compared with "
+        "an Int, one operator with two constants, an AVG with a warning, two "
+        "Refs compared both ways. Longer paths, expressions of depth ≥ 1, In, "
+        "IsNull, IsNotNull, Holds, SignaturePred, nested PathPreds and grade ≥ 3 rest "
+        "on the proof. A query about one type alone lies in no question space",
+        "the hypotheses did not bound the nesting of PathPreds, the joins, the slots "
+        "per atom or the length of lists (#282). Part 3 covered a query on A alone; "
+        "§8.15 had no slot for the arguments of NTILE, LEAD, LAG and the "
+        "percentiles, nor for scd_resolution and time_zone, and gave a threshold the "
+        "property's domain, which has no 0.5 for an Int; the bounds "
+        "of QH3 were not said to count the canonical form; the construction left "
+        "out IsNull, IsNotNull and Holds (#139)",
     ),
     Claim(
         "CLM-8.11-ENUM",
@@ -367,10 +389,10 @@ CLAIMS: tuple[Claim, ...] = (
         "an enumeration written from §8.11, §12.3, §4.1, §4.2 and §5.2.3 in "
         "`tests/conformance/qvalid.py` (no `sqldim`), compared as a set and a "
         "count with the lattice's generator: every skeleton of grade ≤ 2 over "
-        "two anchors and one edge type with h = 1 (one Join), for six schemas "
+        "two anchors and one edge type with h = 1 (one Join), for seven schemas "
         "— no properties; a numeric dimension attribute; a String property on "
         "a BRONZE dimension and a Boolean; an ADDITIVE measure; a NON_ADDITIVE "
-        "measure; a Degenerate attribute — 4,004 skeletons, none missing, "
+        "measure; a Degenerate attribute; an Integer and a Real — 6,496 skeletons, none missing, "
         "none extra, none twice; every filter of at most two BDD nodes over the six "
         "operators on a slot, the six on two Refs and one PathPred, compared "
         "after the rewriting of §6.1 and up to renaming slots",
