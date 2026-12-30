@@ -42,7 +42,8 @@ def _returned(key: str, quantity: int, cents: int, reason: str | None) -> dict:
 def _reorder(
     quantity: int, at: str, received: str | None, cancelled: str | None
 ) -> dict:
-    return {"sku": "boot", "quantity": quantity, "ordered_at": at,
+    state = "received" if received else "cancelled" if cancelled else "ordered"
+    return {"sku": "boot", "state": state, "quantity": quantity, "ordered_at": at,
             "received_at": received, "cancelled_at": cancelled}  # fmt: skip
 
 
@@ -326,6 +327,9 @@ BAD: dict[str, Callable[[Records], None]] = {
     "cancelled-order": _set("entity.storefront_order", "state", "cancelled"),
     "short-pick": _set("entity.warehouse_stock_pick", "units_short", 1),
     "several-currencies": _set("entity.p2p_supply_contract", "currency", "USD"),
+    "cancelled-reorder-without-date": _set(
+        "entity.warehouse_replenishment", "state", "cancelled"
+    ),
     "unknown-reading": _set("entity.logistics_route_reading", "kind", "lost"),
 }
 
@@ -364,6 +368,26 @@ def test_a_missing_dataset_or_column_is_not_read_as_empty(tmp_path: Path) -> Non
         del row["reason"]
     with pytest.raises(ExportRefused, match="return_line with reason$"):
         project(write(tmp_path / "b", records))
+
+
+def test_a_column_that_no_record_has_is_read_as_null(tmp_path: Path) -> None:
+    """SOSE writes ``cancelled_at`` only if some reorder was cancelled."""
+    never, absent = copy.deepcopy(RECORDS), copy.deepcopy(RECORDS)
+    name = "entity.warehouse_replenishment"
+    for records in (never, absent):
+        records[name] = [r for r in records[name] if r["state"] != "cancelled"]
+    for row in absent[name]:
+        del row["cancelled_at"]
+    table = "fact_inventory_snapshot"
+    with (
+        project(write(tmp_path / "null", never)) as one,
+        project(write(tmp_path / "absent", absent)) as other,
+    ):
+        assert rows(one, table) == rows(other, table)
+
+    absent[name][0]["state"] = "cancelled"  # but a cancelled one needs its date
+    with pytest.raises(ExportRefused, match="^cancelled-reorder-without-date"):
+        project(write(tmp_path / "cancelled", absent))
 
 
 # --------------------------------------------------------------------------

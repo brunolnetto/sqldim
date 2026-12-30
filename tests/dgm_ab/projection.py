@@ -77,13 +77,17 @@ READS: dict[str, dict[str, str]] = {
         **_text("position_id", "moved_at"), "quantity": _INT},
     "entity.warehouse_stock_pick": {**_text("entity_id"), "units_short": _INT},
     "entity.warehouse_replenishment": {
-        **_text("sku", "ordered_at", "received_at", "cancelled_at"),
+        **_text("sku", "state", "ordered_at", "received_at", "cancelled_at"),
         "quantity": _INT},
     "entity.p2p_supplier": _text("supplier", "name"),
     "entity.p2p_supply_contract": _text(
         "supplier", "sku", "currency", "valid_from", "valid_to"),
 }  # fmt: skip
 """The datasets that the projection reads, with the columns of each."""
+
+WHEN_OBSERVED = {"entity.warehouse_replenishment": {"cancelled_at"}}
+"""Columns that SOSE leaves out of an export in which no record has a value for
+them.  They are read as NULL.  Any other column that is not there is an error."""
 
 STATUS = {
     "picked_up": "PICKED_UP",
@@ -114,6 +118,10 @@ REFUSED: dict[str, tuple[str, str]] = {
                SELECT currency FROM src.logistics_freight_charge
                UNION ALL SELECT currency FROM src.p2p_supply_contract
            ) HAVING COUNT(DISTINCT currency) > 1"""),
+    "cancelled-reorder-without-date": (
+        "Until when a cancelled reorder was on order is not known.",
+        """SELECT sku FROM src.warehouse_replenishment
+           WHERE state = 'cancelled' AND cancelled_at IS NULL"""),
     "unknown-reading": (
         "A kind of reading that the projection does not know.",
         f"""SELECT DISTINCT kind FROM src.logistics_route_reading
@@ -170,8 +178,8 @@ def _load(con: duckdb.DuckDBPyConnection, export: Path) -> None:
     con.execute("CREATE SCHEMA src")
     for name, columns in READS.items():
         path, declared = datasets.get(name, (None, set()))
-        if path is None or not set(columns) <= declared:
-            lacking = sorted(set(columns) - declared)
+        lacking = sorted(set(columns) - declared - WHEN_OBSERVED.get(name, set()))
+        if path is None or lacking:
             raise ExportRefused(f"the export has no {name} with {', '.join(lacking)}")
         con.execute(
             f"CREATE TABLE {_table(name)} AS SELECT * FROM read_json("

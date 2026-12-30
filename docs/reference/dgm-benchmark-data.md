@@ -289,6 +289,7 @@ happen.
 | `cancelled-order` | The model has no status of an order, so a cancelled one would count as a sale. |
 | `short-pick` | The carrier delivered units that the warehouse did not have. |
 | `several-currencies` | The model has no currency, so all amounts must share one. |
+| `cancelled-reorder-without-date` | Until when a cancelled reorder was on order is not known. |
 | `unknown-reading` | A kind of reading that the projection does not know. |
 
 <!-- END GENERATED -->
